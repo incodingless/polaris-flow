@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}build
 description: "按已评审的实施计划 tasks.md 完成编码实现。当用户要求按计划写代码、实施某个 change、开始编码时使用。不要用于：改需求（走 specify）、改计划（走 tasks）、验收与测试（走 verify）。"
-version: 0.1
+version: 0.2
 ---
 
 # Polaris 工作流 - 阶段：构建（build）
@@ -246,7 +246,12 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
    - 无越界：未勾选 `> N.M` 的后续批次任务；未改动本批 Files 之外的文件？
    - 越界 → **阻断**：列出越界项，纠正（撤销越界勾选 / 回退越界改动）后再继续；不静默吞掉。
 
-4. 落盘批次游标（走脚本，**禁止**直接编辑 `state.yaml`）：
+4. **人工验证暂停检查**（本批标题含 `<!-- HV-M 触发点 -->` 时）：从 tasks.md 头部「人工验证节点」清单读 HV-M 的验证动作 / 验证人 / 耗时，按 `./policies/decision-point.md` 暂停并展示给用户，等人工反馈：
+   - 用户反馈「通过」→ 继续（进第 5 步落盘游标 + 下一批）
+   - 用户反馈「有问题」（附现象）→ **不落盘游标**，回本批修复（同 apply 的 pause 机制）
+   - **不自动判 HV 通过**——HV 本意就是「自动执行之外的人给第二只眼」
+
+5. 落盘批次游标（走脚本，**禁止**直接编辑 `state.yaml`）：
 
    ```bash
    node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
@@ -254,7 +259,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
      --set runtime.build.current_batch=<N+1>
    ```
 
-5. 下一批。
+6. 下一批。
 
 全部批次完成（含 Documentation Sync 勾选）→ 进 Step 5。
 

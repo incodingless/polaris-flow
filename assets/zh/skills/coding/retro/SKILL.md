@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}retro
 description: "复盘与度量回顾：聚合 `.polaris/metrics/` 与 `.polaris/overrides.log`，输出可追溯的复盘报告与改进建议。独立的服务型只读技能，由用户直接调用，不经调度、不推进阶段。当用户要求看度量、复盘、回顾、分析 override 分布或要改进建议时使用。不要用于：伪造不存在的 metrics、写业务实现、替代 verify / ship 做验收与交付。"
-version: 0.1
+version: 0.2
 ---
 
 # Polaris 工作流 - 阶段：复盘（retro）
@@ -125,6 +125,7 @@ test -f .polaris/overrides.log && wc -l < .polaris/overrides.log || echo 0
 2. **分 scorer 趋势**：对 5 个标准名分别取最近 N 次 `score`（`audit-violation-rate` / `constitution-violation-count` / `test-coverage` / `complexity` / `doc-sync`；JSON 里名称以实际 `scorer` 字段为准）  
 3. **Constitution**：汇总 `audit.violations` 与 `audit.total_checks`；按 task_id 分桶  
 4. **低分项**：`overall_score` 或任一 scorer 持续偏低（相对同范围均值或显式阈值）的条目，供 Step 5 使用  
+5. **健康度分级 + 环比**：对每个 scorer 取最近一次 `score`（0–100，越高越好）分级——🟢 ≥80 · 🟡 60–79 · 🔴 <60；环比与上一个时间窗口（前一个 change，或 monthly 场景的上一月均值）比——↑ 升 ≥+5 · → 持平（±5 内）· ↓ 降 ≤−5；仅单条记录趋势写「—」。结果写入报告「健康度仪表盘」节，供 Step 5 定位低分维度
 
 全部表格与数字标记 `[MACHINE_VERIFIED]`。缺字段写「字段缺失」，不得默认 0 除非 JSON 里真是 0。
 

@@ -28,6 +28,7 @@
 - 双语言（2026-11-09 敲定）：**现在只写中文版**（`assets/zh/skills/`）；英文版不存在维护义务，待中文版稳定后再写，期间不同步。旧约定「确认后再同步英文」作废。zh 资产变动就 bump 版本号 + Changelog（patch=修 Bug/文案/内部重构，minor=新增能力，major=破坏性）。
 - 候选呈现（手定）：单行 `<task_id> (工作流：<mode_label>，阶段：<phase_label>，技能：<skill_label>)`。
 - 每轮改动后跑 26/26 技能测试通过方可提交。
+- skill 级 version（2026-11-25 敲定）：SKILL.md frontmatter 的 `version` **各自独立维护、不用统一**——改哪个技能就哪个 bump 1 个小版本（minor），不追求族内一致；项目级（package.json）仍是发布锚点，与 skill 级解耦。
 
 ## state.yaml 写入（2026-10-16 审计）
 - state 不套骨架：字段靠增量长出，「字段缺失」是常态，不是异常。

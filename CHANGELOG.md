@@ -1,5 +1,18 @@
 # Changelog
 
+## What's Changed [0.10.0] - 2026-11-25
+
+### Added
+
+- **verify 技能新增「测试削弱检测」**: 原 Step 7.2 三段判读的 c 段只查「删测试 / 加 skip / 注释断言」，漏掉更隐蔽的「改断言变宽松 / 改期望值匹配 bug / 改测试数据」——AI 靠改松判卷标准骗绿灯（Harness 官方 Trust Gate 抓的 reward-hacking 典型案例）。现 c 段升级为「测试削弱检测」并补齐方向性判读：删 / 禁 / 注释默认 Critical（除非能证明覆盖代码本次同步删除），改断言 / 改数据默认列清单交人工确认（防误杀 spec 变更导致的合理改断言）；判定口诀是「更容易过」而非「改了测试」。检测范围从单元轨专属扩展到契约 / 集成 / 功能轨（Step 11 / 12 显式声明 c 段仍生效，Step 13 经「判读同 Step 11」继承）
+- **codereview 技能新增「排查指引」段**: 报告模板新增可选节「排查指引」（§6），rubric 补对应判据——只对复杂根因的 Critical / Major（缓存 / 并发 / 时序 / 配置 / 异步等「看着对、跑起来才错」的问题）写，每条格式「如果 [症状] · 大概率在 [位置] · 看 [字段 / 方法 / 日志]」，禁止「如果出问题就看代码」这类水话。给未来接手的人留一张排障地图（借鉴 Harness peer-reviewer 的「排查指引」设计），不计入评分但空洞需返工
+- **retro 技能新增「健康度仪表盘」**: 复盘报告新增「健康度仪表盘」节，对 5 个 scorer（audit-violation-rate / constitution-violation-count / test-coverage / complexity / doc-sync）的最近值做 🟢🟡🔴 分级（🟢 ≥80 · 🟡 60–79 · 🔴 <60，0–100 越高越好，🔴 线与 verify 的 `thresholds.solo.warn_below=60` 对齐）并算环比（±5 内持平，单条记录写「—」）。把原先平铺的 scorer 趋势表升级为「一眼看健康状态 + 变好变坏」的仪表盘（借鉴 Harness 五维健康度设计，按 polaris-flow 已有 scorer 维度重定义，不照抄五维口径）
+- **verify 技能强化功能测试实物验收**: Step 13 补三处「防假收官」检查——① 运行态新鲜度前置（连已运行服务时校对实例是否 STALE，防测了旧服务）；② 深度点击（E2E 不只 goto 顶层 URL，按 spec 用户故事真实点击走完入口页→子页→子交互，查子页所有接口）；③ 真实服务实物（涉真实外部服务时必须跑至少 1 次真实调用拿 runId/traceId 证据，mock 反向契约 grep 0 命中）。Step 16 补「UI 实物验收」（涉 UI 的 change 需肉眼验收 + 截图 ≥2 张）。借鉴 Harness L1 门禁的 4.0/4e/4f 设计，按 polaris-flow 的「环境由项目负责」原则落地为轻量可选项
+- **tasks 技能新增「人工验证节点（HV）」**: 规划阶段显式标出 HV——涉真实外部服务或用户可见 UI 的 change 须列 ≥ 2 个（首个用户故事 MVP + 收官前），纯内部重构写「无」。tasks.md 头部新增「人工验证节点」清单，厘清分工：HV 是规划时布点、verify Step 16 是验证时收口。防「执行代理一路自动跑到收官才让用户验收」（借鉴 Harness planner 的 HV 强制识别）
+- **verify 技能新增「模块边界检查」**: 新增 `policies/boundary-scope.md`，定义可选的 `scope.yaml`（in_scope / out_of_scope 模块路径前缀）——存在且非空时，Step 15 走读 diff 检查 in_scope 是否新增对 out_of_scope 的跨模块引用，命中记 Major。防「改 A 模块顺手让 A 依赖了本该冻结的 B 模块」（借鉴 Harness 的模块边界纪律）。刻意轻实现：LLM 走读非机械 sensor（不写依赖图扫描脚本、不建 boundary-reviewer sub-agent、不引入 known_violations 防扩大），均留挂点
+- **verify 模块边界检查补机械扫描 + known_violations**: 新增 `scripts/boundary-scan.mjs`（语言无关提取 import/require/use/include 并按 out_of_scope 目录名片段粗筛），scope.yaml 新增 known_violations 基线字段，检查规则从纯 LLM 走读升级为「脚本粗筛 + LLM 复核 + known_violations 对照」（NEW/EXPANDED 记 Major，KNOWN 不阻断）
+- **build 技能新增 HV 暂停 + tasks 补触发点标记**: tasks 的 HV 触发批次标题加 `<!-- HV-M 触发点 -->` 注释，build 逐批循环（4.A.2）在该批完成后暂停等人工验证（通过才落盘游标、不通过回本批修复），补上增量 D 遗留的「HV 执行暂停」一环
+
 ## What's Changed [0.9.3] - 2026-11-23
 
 ### Added
