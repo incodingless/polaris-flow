@@ -280,7 +280,9 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
 
   assertNotRunningAsRoot();
   const projectPath = path.resolve(rawPath || process.cwd());
-  const langHint = options.lang;
+  // 交互输出语言默认中文；--lang 显式传 en/zh 时跟随。不传时不能落到 t() 的 en 兜底，
+  // 否则 init 的 banner / 范围提问 / 语言提问全变英文（与「help 默认中文」的口径不一致）
+  const langHint = options.lang ?? 'zh';
 
   if (!options.json) {
     log(`\n${POLARIS_BANNER}`);

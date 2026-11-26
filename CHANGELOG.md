@@ -25,6 +25,8 @@
 
 - **coding 族修复人工验证节点（HV）闭环断裂**: HV 暂停检查原先只写在 build 分批派发（4.A.2）路径，单批派发（4.A.1）与 inline（4.B）模式完全失效——而 build Step 2.3 默认推荐单批派发，导致涉真实外部服务 / UI 的 change 规划的 ≥2 个 HV 在默认路径下永远等不到人看。现将 HV 收口上移到 build Step 4 共同出口（4.C）：分批模式保持批间暂停，单批 / inline 模式在全部完成后一次收口。同时补齐 verify Step 16 缺失的「HV 清单逐项签收」动作，兑现 tasks 承诺的「验证收口」——三环「tasks 布点 → build 触发 → verify 收口」现已闭环
 
+- **`polaris init` 交互输出默认中文**: 此前 init 的输出语言取 `--lang`，未传时落到 i18n 的英文兜底，导致 banner / 安装范围提问 / 技能语言提问全英文，与 `polaris --help` 默认中文的口径不一致。现默认中文，`--lang en` 时输出英文
+
 ## What's Changed [0.9.3] - 2026-11-23
 
 ### Added
