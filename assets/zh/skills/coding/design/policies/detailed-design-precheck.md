@@ -32,9 +32,9 @@
 | # | 条件 |
 |---|------|
 | N1 | `detailed-design.md` 对实现方案、风险、测试、边界已写清，无大段「见专项 / TBD / 后续补充」 |
-| N2 | 四个分面（领域模型 / 数据模型 / 仓储 / 接口契约）均**未命中 §3 未给侧**：主文档已给出该变更涉及的关键要素，无「整块没写」的分面 |
+| N2 | 分面（领域模型 / 数据模型 / 仓储 / 接口契约；`requirement_type=technical` 另加「技术组件」）均**未命中 §3 未给侧**：主文档已给出该变更涉及的关键要素，无「整块没写」的分面 |
 | N3 | proposal / 高层 design 中的 API 清单、存储要点、模块划分已在 `detailed-design.md` 内展开到可指导 tasks/build |
-| N4 | 四个分面均**未命中 §3 过载侧**：已给出的内容说到 build 可执行粒度，不存在「点到即止、需另开文档才说得清」的章节 |
+| N4 | 分面均**未命中 §3 过载侧**：已给出的内容说到 build 可执行粒度，不存在「点到即止、需另开文档才说得清」的章节 |
 
 **任一不满足 → 至少建议一类专项**（见 §3）；不得仅用 N1 口头带过。
 
@@ -54,8 +54,9 @@
 | `data-model-design.md` | `./templates/data-model-design-template.md` | **未给侧**：新表 / 改表 / 索引 / 迁移；主文档未给 ER 或表结构<br>**过载侧**：主文档已给 DDL，但缺 ER 关系、表↔聚合（仓储）映射、迁移与回滚要点 |
 | `repository-design.md` | `./templates/repository-design-template.md` | **未给侧**：仓储抽象、读写路径、缓存与一致性；主文档未划仓储边界<br>**过载侧**：主文档已给读写说明，但缺事务与工作单元、查询与读模型、并发与幂等说明 |
 | `restful-api-design.md` | `./templates/restful-api-design-template.md` | **未给侧**：新增或破坏性 API 契约；design 有清单但缺请求 / 响应 / 错误码<br>**过载侧**：主文档已给端点表，但缺鉴权与权限模型、统一响应信封、限流 / 兼容默认值、错误码分级 |
+| `technical-component-design.md` | `./templates/technical-component-design-template.md` | **仅 `requirement_type=technical` 评估**<br>**未给侧**：封装的库 / 组件 / 中间件未给对外 API 契约、错误语义、并发模型、兼容演进、性能预算、可观测性任一关键面<br>**过载侧**：主文档已给接口说明，但缺错误码分级、并发 / 幂等、版本兼容、性能 SLO、埋点 / 日志约定 |
 
-「其他」：上述四类盖不住、且文档明确点名某技术面（鉴权协议、消息拓扑、批处理编排等）→ 用户确认英文 kebab `slug` → `<slug>-design.md`。
+「其他」：上述五类盖不住、且文档明确点名某技术面（鉴权协议、消息拓扑、批处理编排等）→ 用户确认英文 kebab `slug` → `<slug>-design.md`。
 
 ### 3.1 推荐强度
 
@@ -91,6 +92,7 @@
 - 数据模型：<已给到可执行粒度 / 缺 <具体要素>>（依据：`detailed-design.md` §<节名>）
 - 仓储：<已给到可执行粒度 / 缺 <具体要素>>（依据：`detailed-design.md` §<节名>）
 - 接口契约：<已给到可执行粒度 / 缺 <具体要素>>（依据：`detailed-design.md` §<节名>）
+- 技术组件（仅 `requirement_type=technical`）：<已给到可执行粒度 / 缺 <具体要素>>（依据：`detailed-design.md` §<节名>）
 
 **依据**（引用 detailed-design / proposal / design，1–4 条）：
   · <依据 1>

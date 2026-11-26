@@ -115,6 +115,7 @@ export const TASK_KIND_LAYOUTS: Record<WorkflowTaskKind, TaskKindLayout> = {
     stateTemplate: 'state.example.yaml',
     initPatches: {
       kind: 'coding',
+      requirement_type: 'business',
       change_id: '$taskId',
       task_id: '$taskId',
       phase: 'specify',

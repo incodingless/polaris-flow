@@ -126,6 +126,8 @@ describe('task-entry · create', () => {
     expect(taskState?.workflow?.mode).toBe('tweak');
     // 模板默认阶段仍是 specify
     expect(taskState?.phase).toBe('specify');
+    // initPatches 落缺省需求性质 business
+    expect(taskState?.requirement_type).toBe('business');
   });
 
   it('create 之后立刻再调 → resume（新任务停在 specify，该由 specify 技能接手）', async () => {

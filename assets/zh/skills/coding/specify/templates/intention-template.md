@@ -60,6 +60,7 @@
 
 ## 验收场景及标准
 <!-- 来自 Step 3.3 验收场景及标准 -->
+<!-- technical 需求（requirement_type=technical）：写契约验收（API 签名/返回/错误语义/不变量）+ 消费方验收，见 ./policies/technical-clarify.md §四 -->
 
 ## 待决问题
 <!-- openspec-explore 中悬而未决、留给 design 阶段消化的问题 -->

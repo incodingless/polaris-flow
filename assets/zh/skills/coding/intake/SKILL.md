@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}intake
 description: "coding 工作流的任务管理与调度中心：恢复在途任务 → 入口判档 → 任务初始化 → 转交阶段技能。由入口技能（tweak / normal / strict）加载，或在用户新建 / 续写 / 恢复 coding 任务时直接使用。不要用于：判断需求是否合格（specify 的职责）、判断档位升降（specify 出口的职责）、产出任何需求 / 设计 / 代码产物。"
-version: 0.1
+version: 0.2
 ---
 
 # Polaris 工作流 - 任务管理与调度（intake）
@@ -120,8 +120,9 @@ RTID_EXIT=$?
 **前置（准入检查）**：分两级，任一不通过即**不建任务**：
 
 1. **非空校验**（H14）：`需求内容` 为空 → 阻断，要求用户先说明要做什么。
-2. **性质判定**：`read_file ./policies/requirement-admission.md`，按其对 `需求内容` 原文 + `附加上下文` 判三态——
-   - **功能开发** → 放行，继续建任务
+2. **性质判定**：`read_file ./policies/requirement-admission.md`，按其对 `需求内容` 原文 + `附加上下文` 判四态——
+   - **功能开发** → 放行，继续建任务（`requirement_type` 保持缺省 `business`）
+   - **技术建设** → 放行，继续建任务，并在 3.2 建任务后落 `requirement_type=technical`（见 3.2.1）
    - **缺陷修复** / **非开发输入** → 按 policy §二 **拒绝**（不建任务，给出路由 / 补全提示），停下等用户改选或补全
    - **ambiguous** → 按 `./policies/decision-point.md` 问用户，不自行猜
 
@@ -172,9 +173,23 @@ CREATE_EXIT=$?
 
 > `task_id` 取的是 `draft_name`：被转交的 `specify` 在 finalize 时会把目录改名成正式 `task_id`，并同步游标条目。
 
+#### 3.2.1 技术建设落盘（仅「技术建设」态）
+
+Step 3 准入判定为**技术建设**时，建任务后补写需求性质：
+
+```bash
+node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
+  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
+  --set requirement_type=technical
+```
+
+- `task_id` 取 3.2 返回的 `draft_name`。
+- 缺省值 `business` 已由 `task-entry.mjs` 在初始化时写入，本步只覆盖为 `technical`；`business` 态不执行本步。
+- 非 0 退出 → 按 H12 阻断。
+
 #### 3.3 状态行（H8）
 
-输出：`[polaris-flow 开发]任务管理 - 已建任务：<draft_name>；工作流=<档>；游标已注册`
+输出：`[polaris-flow 开发]任务管理 - 已建任务：<draft_name>；工作流=<档>；需求性质=<business|technical>；游标已注册`
 
 ### Step 4：转交
 

@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}ship
 description: "verify 通过后完成交付：终验、分支收尾、worktree 产物合回与清理、OpenSpec 归档，并清空游标。当用户要求交付、合回、归档、完结一个 change 时使用。不要用于：verify 未完成时强行交付、写业务实现、未经用户确认直接归档。"
-version: 0.1
+version: 0.2
 ---
 
 # Polaris 工作流 - 阶段：交付（ship）
@@ -254,6 +254,20 @@ openspec-cn archive "$task_id" --yes
 
 然后进入 Step 7（含 6.1）。
 
+### Step 6.5：技术建设发布物（仅 `requirement_type=technical`）
+
+**触发**：`state.yaml` 顶层 `requirement_type=technical`；否则整步跳过。
+
+**目的**：technical 交付物 = 可复用技术实体（二方库 / 业务组件 / 中间件），归档之外还需生成发布物（**只生成，不自动发布**——发布是外部动作、需版本策略，由人触发）。
+
+| 产物 | 内容 |
+|---|---|
+| changelog 条目 | 面向消费方的行为变更摘要（新增能力 / 破坏性变更 / 修复），追加到项目 CHANGELOG 或 change 目录 `CHANGELOG.md` |
+| 语义化版本建议 | 按变更性质给 major / minor / patch 建议（破坏性契约变更=major；新增能力=minor；修复=patch），只建议不落定 |
+| 发布说明 | 消费方升级指南：迁移步骤、破坏性变更清单、兼容性说明 |
+
+**禁止**：自动执行 `npm publish` / 发版 / 打 tag——发布由人触发，本步只产出发布物。
+
 ### Step 7：交付摘要
 
 ```
@@ -267,6 +281,7 @@ openspec-cn archive "$task_id" --yes
   verify 总分   : <X>（来自 state.yaml 的 `runtime.verify.overall_score`）
   产物补齐      : <已补齐四件套（源：change-brief.md）| 无需补齐 | 补齐失败：<reason>>   # 仅 tweak 工作流显示
   archive       : <已归档于 <archive_path> | 已延迟（B）| 已跳过（C）| 未归档（失败：<archive_error>）>
+  发布物        : <已生成 changelog / 版本建议 / 发布说明 | 未触发（非 technical）>   # 仅 technical 显示
 
 后续：
 ---
@@ -296,6 +311,7 @@ node "$PLUGIN_ROOT/scripts/ship-cleanup.mjs" "$task_id" "$ORIGIN_REPO" || exit 1
 - `runtime.ship.status=delivered` 已写入
 - 若 `created_by_polaris_flow`：已完成 4.5，或用户选 C 且已标注 abandoned
 - Step 5.5 已处理（补齐 done / 无需补齐 / 失败已记录）
+- Step 6.5 已处理（technical 时生成发布物；非 technical 跳过）
 - archive 已询问；选 A 成功则为 archived，失败则为 failed（**未**移动 openspec）
 - Step 7.1 已成功
 

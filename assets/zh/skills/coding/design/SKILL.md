@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}design
 description: "把 plan 阶段的高层 design.md 深化为可实施的详细技术设计（detailed-design.md）并完成评审。当用户要求深化设计、细化技术方案、产出详细设计文档时使用。不要用于：生成高层方案（走 plan）、拆实施任务（走 tasks）、写代码（走 build）。"
-version: 0.1
+version: 0.2
 ---
 
 # Polaris 工作流 - 阶段：深度设计（design）
@@ -150,6 +150,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
 | 仓储服务 | `./policies/design-repository-policy.md` | `repository-design.md` |
 | 数据模型 | `./policies/design-data-model-policy.md` | `data-model-design.md` |
 | Rest API | `./policies/design-restful-api-policy.md` | `restful-api-design.md` |
+| 技术组件（仅 `requirement_type=technical`）| `./templates/technical-component-design-template.md` | `technical-component-design.md` |
 | 其他 | - |用户确认英文 kebab `slug` → `<slug>-design.md` |
 
 **禁止**：文件名 `design.md`（与四件套冲突）；写入 `design/` 或任何子目录；在 4.1 完成前跑本预检；确认后再发明另一套专项菜单。

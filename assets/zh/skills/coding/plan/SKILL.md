@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}plan
 description: "基于已锁定的 intention.md 生成 OpenSpec 四件套（proposal / specs / design / tasks）并经独立评审。当用户要求生成提案、写规格契约、做方案设计、产出 OpenSpec 四件套时使用。不要用于：澄清需求（走 specify）、深化为详细技术设计（走 design）、拆实施任务（走 tasks）。"
-version: 0.1
+version: 0.2
 ---
 
 # Polaris 工作流 - 阶段：提案（plan）
@@ -161,6 +161,10 @@ change 骨架创建后立即初始化可恢复状态，不能等 artifacts 全�
 
 `design.md` 严格按 `./templates/design-template.md` 的节名与节序生成（先 `read_file` 再填充）；
 `tasks.md` 严格按 `./templates/tasks-template.md` 规则生成;
+
+> **`requirement_type=technical`（读 `state.yaml` 顶层，缺省 `business`）**：
+> - specs 的 requirement 措辞从「用户行为」切换「契约规范」——用 MUST / SHALL 表达 API 签名 / 返回 / 错误语义 / 不变量，场景用 GIVEN / WHEN / THEN 写契约场景（消费方调用 → 期望结果）。
+> - 纯内部重构（无对外契约变化）→ 允许 `skip_specs`（`.openspec.yaml` 设 `skip_specs: true`），**不硬编 requirement 以满足校验**；其余技术建设（有对外契约）仍须落 specs。
 
 #### 4.3 审查模式选择（阻塞，禁止自动决策）
 

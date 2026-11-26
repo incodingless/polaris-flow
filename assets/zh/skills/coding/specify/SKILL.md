@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}specify
 description: "把用户需求经澄清与确认后落地为 intention.md。当用户要求澄清需求、理清「要做什么」、把一句话需求展开成结构化需求文档时使用。不要用于：生成提案四件套（走 plan）、写实施计划（走 tasks）、写代码（走 build）。"
-version: 0.1
+version: 0.2
 ---
 # Polaris 工作流 - 阶段1：澄清
 
@@ -60,7 +60,12 @@ version: 0.1
 
 ### Step 3：探索、收敛（核心）
 
-**先按 `workflow.mode` 分派**（Step 1 已取；本技能是**档位消费者**，只读不覆盖）：
+**先读需求性质**（`state.yaml` 顶层 `requirement_type`，缺省 `business`；由 `intake` 准入时落盘）：
+
+- `business` → 澄清对象 = 用户可见功能（下述维度默认）
+- `technical` → 澄清对象 = 技术契约，`read_file ./policies/technical-clarify.md` 按其替换探索维度与 `intention.md`「验收场景」（**澄清强度仍由 `workflow.mode` 决定，两者正交**）
+
+**再按 `workflow.mode` 分派**（Step 1 已取；本技能是**档位消费者**，只读不覆盖）：
 
 | 档 | 澄清强度 | 走法 |
 | --- | --- | --- |
@@ -80,6 +85,9 @@ version: 0.1
 **外部 OpenSpec Skill 覆写：** 加载后只采用其探索方法；其中任何直接运行官方 CLI、切换到固定 cwd 或读写固定物理 OpenSpec 路径的指令都不得执行。
 
 技能加载后，按其指引探索问题空间，但不得把一次问答视为足够澄清。必须围绕下列内容继续提问、对齐并形成澄清摘要：
+
+> `requirement_type=technical` 时，把下述五维替换为 `./policies/technical-clarify.md` §一 的技术契约维度（目标→工程问题、范围→封装边界、验收→契约+消费方），探索问题方向见其 §二，其余探索要求（≥3 问 / ≥3 类）不变。
+
 - 目标：用户真正要解决的问题和期望结果
 - 非目标：本次明确不做的内容
 - 范围边界：涉及/不涉及的模块、用户、平台或数据

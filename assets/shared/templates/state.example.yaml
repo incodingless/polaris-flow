@@ -30,6 +30,9 @@ worktree-dir: "<project_root>/.worktrees"
 # 任务类型，可选值: coding
 kind: coding
 
+# 需求性质，可选值: business-业务型（用户可见功能）| technical-技术型（库/组件/中间件封装）。默认 business
+requirement_type: "business"
+
 # 变更ID
 # 与父目录名一致；draft-* 阶段为占位，specify finalize 回填
 change_id: ""
