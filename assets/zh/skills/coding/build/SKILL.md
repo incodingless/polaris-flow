@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}build
 description: "按已评审的实施计划 tasks.md 完成编码实现。当用户要求按计划写代码、实施某个 change、开始编码时使用。不要用于：改需求（走 specify）、改计划（走 tasks）、验收与测试（走 verify）。"
-version: 0.2
+version: 0.3
 ---
 
 # Polaris 工作流 - 阶段：构建（build）
@@ -77,16 +77,16 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 ```
 输出：`[polaris-flow 开发]构建: task_id=<task_id> ; worktree=<path|main>`
 
-### Step 2：选择执行方式与审查模式
+### Step 2：选择执行方式（审查模式按分级映射）
 
 **先按 `workflow.mode` 分派**（本技能是**档位消费者**，只读不覆盖）：
 
 | 档 | 本步行为 |
 |---|---|
 | 🔻 **`tweak`** | **不询问** ⇒ 直接取 **`build_mode=inline`** + **`review_mode=standard`**，按 2.1 / 2.2 的脚本写入 `runtime.build.build_mode` + `runtime.build.review_mode` 后进 Step 3。**不要**发起 decision-point 询问（"只是选个强度/模式"的询问一律改由档位派生） |
-| **`normal` / `strict`** | 按下方 2.1 / 2.2 询问 |
+| **`normal` / `strict`** | 按下方 2.1 询问 `build_mode`；2.2 展示选项 + 分级映射 + 单选确认 `review_mode` |
 
-`normal` / `strict`：**一次性**按 `./policies/decision-point.md` 询问两项（可同一轮多问；若 `build_mode=subagent_dispatch` 则加问 2.3，共三项）。推荐规则**只能说明，不能代选**。
+`normal` / `strict`：**一次性**按 `./policies/decision-point.md` 询问 `build_mode`（若选 `subagent_dispatch` 则加问 2.3 `batch_dispatch`）。`review_mode` 按 2.2 分级映射派生并**弹单选确认**（推荐项 = 派生值）。推荐规则**只能说明，不能代选**。
 
 > **判断口径（本步 2.1 / 2.3 的阈值通用）**：`未完成顶层任务数` = tasks.md 中**实施任务组**（除最后一组 Documentation Sync 外）里尚未勾选 `[ ]` 的**顶层任务 `N.M`** 条数。不计子步骤（`N.M.k`）、不计组标题（`## N.`）、**不计 Documentation Sync 组**（收尾文档同步，不参与派发 / 分批决策）。
 
@@ -116,13 +116,34 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 - ⚠️ `workflow.build_mode` = 全局决策记录（与 `runtime.build.build_mode` 单向同步，**只写不读**）。
 
-#### 2.2 代码审查模式 `review_mode`
+#### 2.2 代码审查模式 `review_mode`（展示选项 + 分级映射 + 单选确认）
+
+先展示三个选项（含义与适用）：
 
 | 选项 | 含义 | 适用 |
 |------|------|------|
 | `off` | Step 5 不自动做代码审查 | 文档、配置、文案、低风险小改 |
-| `standard`（默认推荐） | apply 全部完成后做**一次**轻量最终审查（正确性 / 安全 / 边界） | 大多数普通改动 |
-| `thorough` | apply 全部完成后做**一次**完整最终审查（覆盖面更宽：含与 tasks/spec 一致性关注点） | 高风险、多模块、架构或安全相关 |
+| `standard` | apply 全部完成后做**一次**轻量最终审查（正确性 / 安全 / 边界） | 大多数普通改动 |
+| `thorough` | apply 全部完成后做**一次**完整最终审查（含与 tasks/spec 一致性关注点） | 高风险、多模块、架构或安全相关 |
+
+再按 `current_tier`（读 `state.yaml` 顶层分级三字段）**派生**本档：
+
+| `current_tier` | 派生 `review_mode` |
+|---|---|
+| `critical` | `thorough` |
+| `standard` | `standard` |
+| `trivial` | `standard` |
+
+- `current_tier` 缺失（老任务 / 非 specify 入口）→ 按 `standard` 兜底并标注。
+
+**输出与确认**：按 `./policies/ask-question-react.md` **弹单选**，推荐项置首——
+
+- 题干：`代码审查模式（review_mode）选哪个？`
+- 选项 1（推荐）：label = `<派生值>`（推荐），说明 = `current_tier=<值> → review_mode=<派生值>`
+- 选项 2 / 3：其余两个 `review_mode` 值，各附一句适用场景（沿用上方「三选项」表）
+- 固定追加「其他」出口
+
+用户选定后写入 `runtime.build.review_mode`，进 Step 3。
 
 写入（走脚本；与 2.1 可合并为同一条 `set`）：
 
@@ -158,7 +179,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 > **全局 `tdd_mode` 仅作决策记录**：tasks Step 3 已把总策略写入 `workflow.tdd_mode`（单向同步，build **只写不读**）。每个 task 是否 TDD 仍由 plan 写在 `tasks.md` HTML 注释里；`/opsx:apply` / implementer 必须遵守注释，不得用 build 级开关覆盖。  
 > **刻意不做**：apply 循环内的「每任务 reviewer」——与「implementer 唯一动作是 `/opsx:apply`」冲突；需要更密审查时选 `thorough`，或事后在 verify 再审。
 
-若续跑且 `runtime.build.build_mode` / `runtime.build.batch_dispatch` / `runtime.build.review_mode` 已存在 → **`normal` / `strict` 档**展示当前值、问是否沿用（沿用则跳过写入）；**`tweak` 档直接沿用**（档位派生值，不询问）。
+若续跑且 `runtime.build.build_mode` / `runtime.build.batch_dispatch` 已存在 → **`normal` / `strict` 档**展示当前值、问是否沿用（沿用则跳过写入）；**`tweak` 档直接沿用**。`runtime.build.review_mode` 续跑时按 2.2 重新派生并弹单选确认。
 
 ### Step 3：Subagent Probe（仅 `build_mode=subagent_dispatch`）
 
@@ -213,7 +234,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
    ```
 
 2. **派发一个 fresh subagent**（复用 Step 3 的 `dispatch` 结论），`prompt` = 组装结果。运行期间**不得干预**，只收最终汇报。
-3. 收汇报后**不写** `current_batch`，直接进 Step 5。
+3. 收汇报后**不写** `current_batch`，进 4.C（HV 收口）。
 
 ##### 4.A.2 逐批循环（`batch_dispatch=true`）
 
@@ -261,7 +282,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 6. 下一批。
 
-全部批次完成（含 Documentation Sync 勾选）→ 进 Step 5。
+全部批次完成（含 Documentation Sync 勾选）→ 进 4.C（分批模式已在批间签收 HV，4.C 跳过）。
 
 #### 4.B — inline（用户选 B，或 probe 退化）
 
@@ -271,6 +292,22 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 2. 调用 `/opsx:apply <task_id>`
 3. 每开始一个 task 前输出：`[Constitution C] Task <N.M>: 适用原则 = ...`
 4. **禁止**在 apply 流程外另写业务实现
+
+完成后进 4.C（HV 收口）。
+
+#### 4.C — 人工验证节点（HV）收口
+
+**分批派发（4.A.2）**：已在各批完成时按 `<!-- HV-M 触发点 -->` 逐项暂停签收 → **跳过本节**，直接进 Step 5。
+
+**单批派发（4.A.1）/ inline（4.B）**：读 tasks.md 头部「人工验证节点」清单：
+
+- 清单为「无」/ 空（纯内部重构）→ 跳过，进 Step 5
+- 清单非空 → 按 `./policies/decision-point.md` 暂停，逐项展示 HV 的验证动作 / 验证人 / 预估耗时，等人工反馈：
+  - 用户反馈「通过」→ 进 Step 5
+  - 用户反馈「有问题」（附现象）→ 回 Step 4 修复（同 apply 的 pause 机制）
+  - **不自动判 HV 通过**——HV 本意就是「自动执行之外的人给第二只眼」
+
+> 单批 / inline 模式无批间边界，故在全部完成后一次收口。三种模式最终都在进 verify 前完成 HV 签收；与 verify Step 16 的「业务语义确认」正交（HV 看实现实物、Step 16 看业务语义）。
 
 #### apply 中途 pause / error
 

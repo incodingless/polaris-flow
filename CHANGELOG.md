@@ -14,6 +14,17 @@
 - **build 技能新增 HV 暂停 + tasks 补触发点标记**: tasks 的 HV 触发批次标题加 `<!-- HV-M 触发点 -->` 注释，build 逐批循环（4.A.2）在该批完成后暂停等人工验证（通过才落盘游标、不通过回本批修复），补上增量 D 遗留的「HV 执行暂停」一环
 - **coding 工作流支持技术型需求（`requirement_type` 维度）**: 新增正交维度 `requirement_type`（business-业务型 / technical-技术型，顶层字段、缺省 business、与 `kind` 平级），intake 准入时判定落盘，各阶段按它分派澄清对象与交付语义。入口准入（`requirement-admission`）三分类扩四分类，新增「技术建设」态（封装二方库 / 业务组件 / 中间件），放行并落 technical；风险一票补「对外 API / 契约变更」「并发 / 性能敏感链路」两条（intake 与 specify 同源同步）。specify 新增技术澄清维度（API 契约 / 封装边界 / 消费方 / 兼容性 / 错误语义 / 发布物，落 `policies/technical-clarify.md`，与 `workflow.mode` 的澄清强度正交）；plan 的 specs 对 technical 切契约规范措辞（MUST / SHALL 不变量 + 契约场景），纯内部重构允许 skip_specs 不硬编 requirement；design 专项预检新增「技术组件」面（接口契约 / 错误语义 / 并发安全 / 兼容演进 / 性能预算 / 可观测性，配套 `technical-component-design-template.md`）；verify 契约测试对 technical 以 public API 为契约源并补兼容性验证（下游消费方替换无回归）；ship 对 technical 生成发布物（changelog 条目 + 语义化版本建议 + 发布说明，只生成不自动发布）。解决技术型需求被入口误判为「非开发输入」、澄清维度错配、specs 空转、design 专项缺技术面、ship 无发布语义五个断点
 
+### Changed
+
+- **decision-point 协议增补审批职责与轮次上限**: 新增「审批职责」节——默认审批人 = 当前会话用户，多人协作时按 需求方（语义/范围/验收）/ 技术负责人（方案/选型/档位）/ 实施者（执行方式/交付/归档）三角色分工，与 verify 内部既有「配置确认者/验证者/裁决者」细粒度切分不冲突（本表回答跨阶段、它回答 verify 内）。新增「轮次上限」总则——交互确认类 ≤3 轮、修复类 ≤3 轮，超限转停止条件或升级用户，收口此前分散在各技能的轮次口径
+- **intake 入口升级提示改非阻塞预警**: 入口判档「粗判更高」原先按决策点制造确认，但它不落盘、不改任何已建任务状态（权威判档在 specify 出口），本质是预警——现改为非阻塞提示「信号表显示更像 X，specify 出口将权威复核」，不再制造确认
+- **plan 去除与 specify 的重复确认**: plan Step 3.3「用户最终确认 intention」原先与 specify Step 5.3 对同一份已锁定文档双重确认——现降级为仅在 fallback（无 intention、以原始 prompt 为输入）时确认，文件完整路径直接进提案
+- **build 代码审查模式改档位派生**: review_mode（off/standard/thorough）原先在 normal/strict 档人工选，与「只是选强度的询问改由档位派生」原则不一致——现按 current_tier 派生（critical→thorough、standard/trivial→standard），展示选项表 + 弹单选确认（推荐项 = 派生值，label 附 current_tier→review_mode 映射），不再作强制询问的必经决策点
+
+### Fixed
+
+- **coding 族修复人工验证节点（HV）闭环断裂**: HV 暂停检查原先只写在 build 分批派发（4.A.2）路径，单批派发（4.A.1）与 inline（4.B）模式完全失效——而 build Step 2.3 默认推荐单批派发，导致涉真实外部服务 / UI 的 change 规划的 ≥2 个 HV 在默认路径下永远等不到人看。现将 HV 收口上移到 build Step 4 共同出口（4.C）：分批模式保持批间暂停，单批 / inline 模式在全部完成后一次收口。同时补齐 verify Step 16 缺失的「HV 清单逐项签收」动作，兑现 tasks 承诺的「验证收口」——三环「tasks 布点 → build 触发 → verify 收口」现已闭环
+
 ## What's Changed [0.9.3] - 2026-11-23
 
 ### Added

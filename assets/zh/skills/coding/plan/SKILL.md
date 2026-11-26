@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}plan
 description: "基于已锁定的 intention.md 生成 OpenSpec 四件套（proposal / specs / design / tasks）并经独立评审。当用户要求生成提案、写规格契约、做方案设计、产出 OpenSpec 四件套时使用。不要用于：澄清需求（走 specify）、深化为详细技术设计（走 design）、拆实施任务（走 tasks）。"
-version: 0.2
+version: 0.3
 ---
 
 # Polaris 工作流 - 阶段：提案（plan）
@@ -129,8 +129,10 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 | **`.polaris` 与 `openspec` 目录下均无 intention.md** | fallback：把用户**直接进入本阶段**时的原始消息作为 plan 输入；输出 `[polaris-flow 开发]提案 - 未找到 intention.md，使用用户原始 prompt 作为 plan 输入。` 后跳到 Step 3.3 |
 | **文件存在**（暂存或已迁入） | 逐节检查**必含节**均存在且非空：目标 / 任务范围 / 验收场景及标准 / 宪法对齐 / 前提 / 结论（架构 + 技术选型）/ 待决问题 / 备选方案。缺节 → **阻断**，列出缺失节名，提示回到 specify 补全 |
 
-#### 3.3 用户最终确认
-按 `./policies/ask-question-react.md` 询问 `A. 确认 / B. 暂停回到 specify`，仅 A 进入 Step 4。
+#### 3.3 用户确认（仅 fallback 路径）
+
+- **文件存在且完整**（3.2 已通过）→ 直接进 Step 4。specify 出口已整体确认并锁定 `intention.md`，本阶段只消费它，**不重复确认**。
+- **fallback**（无 intention，以用户原始 prompt 为输入）→ 按 `./policies/ask-question-react.md` 询问 `A. 确认 / B. 暂停回到 specify`，仅 A 进入 Step 4。
 
 ### Step 4：创建 Change 结构 + 初始化状态
 
