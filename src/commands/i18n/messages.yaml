@@ -32,6 +32,12 @@ detected:
 noPlatforms:
   en: No platforms selected. Exiting.
   zh: 未选择任何平台，退出。
+agentsMdPrompt:
+  en: Generate AGENTS.md (project-level AI collaboration doc)?
+  zh: 是否生成 AGENTS.md（项目级 AI 协作文档）？
+agentsMdOverwrite:
+  en: AGENTS.md already exists. Overwrite it?
+  zh: AGENTS.md 已存在，是否覆盖？
 overwriteChoice:
   en: What to do?
   zh: 如何处理？
@@ -460,6 +466,9 @@ optOverwrite:
 optSkipExisting:
   en: skip existing components
   zh: 跳过已有组件
+optAgents:
+  en: generate project-level AGENTS.md
+  zh: 生成项目级 AGENTS.md
 optLangInit:
   en: 'skill language: zh or en'
   zh: '技能语言：zh 或 en'

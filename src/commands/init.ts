@@ -7,15 +7,20 @@
  */
 import path from 'path';
 import os from 'os';
+import { writeFile } from 'fs/promises';
 
 import { t } from './i18n/index.js';
 import {
   InitPromptOptions,
   buildInstallPlans,
+  promptOverwriteAgentsMd,
+  resolveAgentsMd,
   selectLanguage,
   selectPlatforms,
   selectScope,
 } from './prompts.js';
+import { detectProjectProfile } from '../core/agents-md/detect-project.js';
+import { generateAgentsMd } from '../core/agents-md/generate.js';
 import { detectPlatforms, getBaseDir } from '../core/integrations/detect.js';
 import {
   DEPENDENCIES,
@@ -204,6 +209,47 @@ function warnIfGitMissing(log: Logger, lang: Languages): void {
 }
 
 /**
+ * 按需生成项目级 AGENTS.md（仅 project 范围；global 无「项目」概念）。
+ *
+ * 生成与否由 `resolveAgentsMd` 决定（--agents / 交互询问）。已存在时按
+ * `--overwrite`（覆盖）→ `--skip-existing` / `--yes`（跳过）→ 交互确认的优先级
+ * 决定是否覆盖，避免未经确认抹掉用户手改内容。
+ */
+async function writeAgentsMdIfRequested(
+  projectPath: string,
+  scope: InstallScope,
+  lang: Languages,
+  options: InitPromptOptions,
+  log: Logger,
+): Promise<void> {
+  if (!(await resolveAgentsMd(options, scope, lang))) return;
+
+  const agentsMdPath = path.join(projectPath, 'AGENTS.md');
+  const exists = await fileExists(agentsMdPath);
+
+  let shouldWrite = !exists;
+  if (exists) {
+    if (options.overwrite) {
+      shouldWrite = true;
+    } else if (options.skipExisting || options.yes) {
+      shouldWrite = false;
+    } else {
+      shouldWrite = await promptOverwriteAgentsMd(lang);
+    }
+  }
+
+  if (!shouldWrite) {
+    if (exists) log(`  ${dim('○')}  AGENTS.md ${dim(t(lang, 'skip'))}`);
+    return;
+  }
+
+  const profile = await detectProjectProfile(projectPath);
+  const content = generateAgentsMd(profile, lang);
+  await writeFile(agentsMdPath, content, 'utf-8');
+  log(`  ${green('✓')}  AGENTS.md ${dim('→')} ${agentsMdPath}`);
+}
+
+/**
  * 伴生 CLI 装在用户目录时提示把 bin 加进 PATH。
  * 不加也能用（polaris 内部按绝对路径调用），但用户手动跑 openspec / codegraph 会找不到。
  */
@@ -319,6 +365,9 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
   }
 
   warnIfGitMissing(log, lang);
+
+  // --- 0. 生成项目级 AGENTS.md（可选，仅 project 范围）---
+  await writeAgentsMdIfRequested(projectPath, scope, lang, options, log);
 
   const baseDir = getBaseDir(scope, projectPath);
   const plans = await buildInstallPlans(baseDir, platforms, scope, options, lang);

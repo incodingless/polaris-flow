@@ -39,6 +39,8 @@ node bin/polaris.js --version
 - `polaris update` — 更新程序本体、工作流资产与第三方依赖（范围可选）
 - `polaris uninstall` — 从项目卸载 Polaris 组件（范围可选，默认仅 Polaris 自有资产）
 
+`polaris init` 除安装工作流外，可生成项目级 AI 协作文档 `AGENTS.md`（供 CodeBuddy / Claude Code / Cursor 等读取）：交互时勾选，或传 `--agents`；生成前会探测项目技术栈与常用命令，已存在时提示覆盖（`--overwrite` 强制覆盖、`--skip-existing` / `--yes` 跳过）。
+
 ### `polaris update` 更新范围
 
 分三层，可单独选择；缺省全量。

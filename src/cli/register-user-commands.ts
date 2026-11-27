@@ -37,6 +37,7 @@ export function registerUserCommands(program: Command, lang: Languages): void {
     .option('--scope <scope>', t(lang, 'optScopePlain'))
     .option('--overwrite', t(lang, 'optOverwrite'))
     .option('--skip-existing', t(lang, 'optSkipExisting'))
+    .option('--agents', t(lang, 'optAgents'))
     .option('--lang <lang>', t(lang, 'optLangInit'))
     .option('--platforms <ids>', t(lang, 'optPlatforms'), splitList)
     .option('--github-mirror <url>', t(lang, 'optGithubMirror'))
@@ -63,6 +64,7 @@ export function registerUserCommands(program: Command, lang: Languages): void {
           scope: options.scope,
           overwrite: options.overwrite,
           skipExisting: options.skipExisting,
+          agents: options.agents,
           lang: options.lang,
           platforms: options.platforms,
           githubMirror: options.githubMirror,
