@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}build
 description: "按已评审的实施计划 tasks.md 完成编码实现。当用户要求按计划写代码、实施某个 change、开始编码时使用。不要用于：改需求（走 specify）、改计划（走 tasks）、验收与测试（走 verify）。"
-version: 0.3
+version: 0.4
 ---
 
 # Polaris 工作流 - 阶段：构建（build）
@@ -200,6 +200,20 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 禁止在缺能力结论时假设宿主有某 agent。禁止回退到 superpowers 派发驱动器。
 
+**退化转 inline 必须同步改写 state**（上方第 1 条与表格的 `inline` / `unsupported` 行共用）。Step 2 已写入 `subagent_dispatch`，退化后若不改写，state 记的模式与实际执行不符，Step 6 校验与续跑重载都会读错：
+
+```bash
+node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
+  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
+  --set runtime.build.build_mode=inline \
+  --set workflow.build_mode=inline \
+  --set runtime.build.batch_dispatch=false
+```
+
+- `workflow.build_mode` 是全局决策记录，与 runtime 同值单向同步，一并改为实际执行模式
+- `batch_dispatch` 置回 schema 默认 `false`：inline 不涉及分批，不保留 2.3 的选择值
+- 改写后输出退化原因，进入 Step 4.B
+
 ### Step 4：执行 `/opsx:apply`
 
 **按 `build_mode` 分派**：
@@ -218,6 +232,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 派发方式统一复用 Step 3 的 `dispatch` 结论：`dispatch=path` → `subagent_path`；`dispatch=builtin` → `subagent_type=id`；`dispatch=default` → 不绑 path。
 
+两处派发均**只收最终汇报**。收不到汇报（未返回 / 超时 / 宿主报错）→ 按「apply 中途 pause / error」节的**派发层失败**规则处理，**不得静默重试**。
+
 ##### 4.A.1 单批派发（`batch_dispatch=false`）
 
 1. **组装一次 implementer prompt**（先 `read_file "./assets/implementer-prompt.md"`，用「实施范围」块的**单批派发**行，删去分批派发行）：
@@ -234,7 +250,11 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
    ```
 
 2. **派发一个 fresh subagent**（复用 Step 3 的 `dispatch` 结论），`prompt` = 组装结果。运行期间**不得干预**，只收最终汇报。
-3. 收汇报后**不写** `current_batch`，进 4.C（HV 收口）。
+3. **出口强校验**（主代理；与 4.A.2 第 3 步同口径，不靠 implementer 自述）：
+   - 汇报 `status=completed` 且本次实施数 = 总任务数？
+   - 无越界：未改动 tasks.md 各任务 Files 之外的文件？
+   - 不通过 → **阻断**：列出不通过项，纠正后再继续；不静默吞掉。
+4. 收汇报后**不写** `current_batch`，进 4.C（HV 收口）。
 
 ##### 4.A.2 逐批循环（`batch_dispatch=true`）
 
@@ -322,6 +342,29 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   恢复后置空：`--set "runtime.build.pause_reason="`
 - **errored**：阻断，报告错误；不写 `runtime.build.status=completed`
 
+> 状态词表：implementer 的 `completed` / `paused` / `errored` 对应 `subagent-dispatch` 回报的 `DONE` / `BLOCKED` / `FAILED`。build 内一律沿用前者，两套词不混写。
+
+#### 派发层失败（仅 `subagent_dispatch`）
+
+implementer **没有**返回最终汇报（未返回 / 超时 / 宿主报错）即属此类 —— 它不是 `paused` / `errored`，上一节规则不适用。
+
+1. **不得静默重试，不得当作完成**。先核对磁盘实况：`tasks.md` 勾选状态 + `git -c core.quotepath=false status --porcelain`，列出已勾选编号、未勾选编号与已改动文件 —— 失联前 subagent 可能已实施了一部分
+2. 把原因写进 `runtime.build.pause_reason`（与 paused 同一字段，恢复清单据此重载）：
+
+   ```bash
+   node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
+     --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
+     --set "runtime.build.pause_reason=派发失败:<原因>"
+   ```
+
+3. 按 `./policies/decision-point.md` 暂停，展示第 1 步的磁盘实况，等用户选：
+   - **A. 同模式重派续跑**（推荐）：复用同一份 implementer prompt 再派发一次；apply 按勾选状态跳过已完成任务。**不得自动连续重派**
+   - **B. 阻断交人工**：不写 `runtime.build.status=completed`，保留现场；之后可新开会话按批次游标续跑
+4. 续跑成功后置空：`--set "runtime.build.pause_reason="`，与 paused 恢复同路径
+5. **不改派发模式**：`build_mode` / `batch_dispatch` 在 Step 2 一次确定，本节不提供中途切换；需要改模式时走用户主动要求这条既有通道（同 paused：不要重跑 Step 2，除非用户要求改模式）
+
+续跑后的完成数口径见 Step 6 校验 2。
+
 ### Step 5：最终代码审查（按 `review_mode`）
 
 仅当 Step 4 全部批次完成（`subagent_dispatch`）或 apply 正常结束（`inline`）后执行：
@@ -343,8 +386,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 校验（全部通过才能完成）：
 
 1. `tasks.md` 中**不存在** `- [ ]`（任意未勾选 → 未完成）；`subagent_dispatch` 时在**全部批次结束**后统一校验，不是每批后
-2. apply 完成：`subagent_dispatch` 时**每个批次**的 subagent 均汇报 `status=completed`、各批完成数合计 = 总任务数、且**无越界**（未勾选本批编号之外的任务）；`inline` 时 apply 输出含 `Implementation Complete` 类摘要
-3. 未违反 HARD-GATE（未在 apply 外手写实现；`subagent_dispatch` 时已做过 probe，除非已退化 inline）
+2. apply 完成：`subagent_dispatch` 时**每个批次**的 subagent 均汇报 `status=completed`、各批完成数合计 = 总任务数、且**无越界**（未勾选本批编号之外的任务）；`inline` 时 apply 输出含 `Implementation Complete` 类摘要；经续跑（paused 恢复 / 派发失败重派）时完成数**以 `tasks.md` 勾选状态为准**，不按各次汇报相加（续跑的汇报只含剩余任务数）
+3. 未违反 HARD-GATE（未在 apply 外手写实现；`subagent_dispatch` 时已做过 probe —— 退化转 inline 的已在 Step 3 改写 state，不会以 `subagent_dispatch` 的身份到达本步）
 4. Step 5 已处理（执行完毕 / 合法跳过 / 用户已确认接受风险）
 
 **硬阻断**：

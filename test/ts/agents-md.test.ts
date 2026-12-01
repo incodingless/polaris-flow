@@ -114,4 +114,14 @@ describe('generateAgentsMd', () => {
     expect(md).not.toContain('提交规范');
     await rm(dir, { recursive: true, force: true });
   });
+
+  it('unknown 项目不落入 Node 的 ESLint / Prettier 约定（空项目回归防线）', async () => {
+    const dir = await makeProject({ 'README.md': '# hi' });
+    const profile = await detectProjectProfile(dir);
+    expect(profile.language).toBe('unknown');
+    const md = generateAgentsMd(profile, 'zh');
+    expect(md).not.toContain('ESLint');
+    expect(md).not.toContain('Prettier');
+    await rm(dir, { recursive: true, force: true });
+  });
 });

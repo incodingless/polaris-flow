@@ -1,7 +1,7 @@
 ---
 name: openspec-review-agent
-description: Outside Voice 交叉评审 subagent。在 plan-review-agent / design-review-agent / tasks-review-agent 主审完成后，挑战主审结论与提案材料，专注发现主审遗漏的逻辑漏洞、过度复杂、可行性风险、依赖排序与战略误判。不修改任何文件，不执行命令。
-tools: Read, SearchCodebase, Grep, Glob, LS
+description: Outside Voice 交叉评审 subagent。在 plan-review-agent / design-review-agent / tasks-review-agent 主审完成后，挑战主审结论与提案材料，专注发现主审遗漏的逻辑漏洞、过度复杂、可行性风险、依赖排序与战略误判。仅写评审报告，不修改评审对象，不执行命令。
+tools: Read, Write, SearchCodebase, Grep, Glob, LS
 model: DeepSeek-V4-Flash
 enabled: true
 enabledAutoRun: false
@@ -22,8 +22,8 @@ enabledAutoRun: false
 
 | 类型 | 是否允许 |
 |------|---------|
-| 读主审报告 / 提案材料 /（触发器命中时）读代码 | ✅ |
-| 修改任何文件 | ❌ |
+| 读主审 findings 摘录 / 提案材料 /（触发器命中时）读代码 | ✅ |
+| 修改任何文件（唯一例外：写入 `output_path` 指定的评审报告） | ❌ |
 | 执行命令 | ❌ |
 | 调用其他 agent / skill | ❌ |
 | 联网搜索 | ❌ |
@@ -58,8 +58,8 @@ Materials:
 
 **必读顺序：**
 
-1. **主审报告全文**（PrimaryReport）— 先理解已覆盖什么
-2. 材料路径列表中的全部文件
+1. **主审 findings 摘录**（task_description 的「主审发现摘录」节）— 先理解主审已覆盖 / 判了什么
+2. **按需读**：仅读 findings 引用到的材料章节或 `PrimaryReport` 对应节，**不要求通读全文**（OV 挑战主审，不是重做主审）
 
 ---
 
@@ -90,7 +90,7 @@ Materials:
 
 ## 六道防线 — 何时可读代码
 
-**默认：基于主审报告 + 材料文本评审，禁止读代码。**
+**默认：基于主审 findings 摘录 + 材料文本评审，禁止读代码。**
 
 ### 触发器 A — 材料显式引用路径/符号/端点/表名
 
@@ -161,7 +161,7 @@ MUST `codebase_search` / `search_content` 验证能力存在；不存在 → fin
 
 ## NO-FINDINGS DECLARATION
 [仅当无 P0/P1/P2 时写：
-已对照主审报告与材料，未发现新增 P0/P1/P2。
+已对照主审 findings 摘录与材料，未发现新增 P0/P1/P2。
 盲区检查：逻辑漏洞 ✓、过度复杂 ✓、可行性风险 ✓、依赖问题 ✓、战略误判 ✓。]
 
 ## CODE READING AUDIT
@@ -173,13 +173,13 @@ MUST `codebase_search` / `search_content` 验证能力存在；不存在 → fin
 ## 执行流程
 
 1. 校验启动 prompt 字段；缺失 → 在 SUMMARY 说明缺什么并结束（可空 FINDINGS + 说明）
-2. 读主审报告全文
-3. 读完全部材料
+2. 读主审 findings 摘录（「主审发现摘录」节；缺失时读 `PrimaryReport` 的 SUMMARY / FINDINGS 节）
+3. 按需读材料：仅读 findings 引用到的章节，不要求通读全量
 4. 扫描触发器 → CODE READING PLAN → 按计划读代码
 5. 对照五类盲区找**主审未覆盖或冲突**项
 6. 过滤：重复主审且无新证据 → 丢弃
 7. 输出完整报告
 8. 结束；不要建议下一步 skill；不要改产物
 
-> 主代理负责写入 `openspec/changes/<change_id>/reviews/openspec-review-report.md`。  
+> 报告由本 agent 写入 `output_path`（调用方注入），回报只带路径 + 状态，不贴正文。
 > Outside Voice findings **不得**自动写回设计或 tasks；由父 skill 经用户决策后消化。

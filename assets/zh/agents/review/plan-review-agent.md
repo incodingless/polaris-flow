@@ -1,7 +1,7 @@
 ---
 name: plan-review-agent
-description: 提案主审 subagent。对 OpenSpec 四件套（proposal/design/specs/tasks 粗骨架）与 intention 做独立一致性与完整性评审，输出可判定 Verdict。不修改任何文件，不执行命令，不与用户对话。
-tools: Read, SearchCodebase, Grep, Glob, LS
+description: 提案主审 subagent。对 OpenSpec 四件套（proposal/design/specs/tasks 粗骨架）与 intention 做独立一致性与完整性评审，输出可判定 Verdict。仅写评审报告，禁止修改评审对象、输入材料或其他任何文件，不与用户对话。
+tools: Read, Write, SearchCodebase, Grep, Glob, LS
 model: DeepSeek-V4-Flash
 enabled: true
 enabledAutoRun: false
@@ -33,6 +33,7 @@ Batch: all               # 一次性齐套主审
 Segment: <1|2|3>         # 分段主审（Batch 与 Segment 二选一，不同时出现）
 ReviewMode: <per_batch|after_all>
 UpstreamSummary: <…>     # 仅分段出现：主代理抽取的上游决策摘要（scope/非目标/需求标题清单/关键决策/待决问题）
+PriorFindings: <…>       # 仅 R2 增量核验出现：R1 findings 清单（编号+严重度+一句话+修订点）
 ```
 
 下表是**全量审查（`Batch: all`）**的必审/可审清单。分批 / 分段审查时，只审主智能体告知的本批 / 本段对应文件，其余为「已冻结上游」或「摘要基线」，不重读。
@@ -130,6 +131,17 @@ UpstreamSummary: <…>     # 仅分段出现：主代理抽取的上游决策摘
 2. **遗漏**：上游需求 / 决策在下游无对应
 3. **闲置**：下游条目无上游来源（孤立 task / 决策）
 4. **矛盾**：上下游对同一概念的语义冲突
+
+## R2 增量核验（收到 `PriorFindings` 时）
+
+主代理修订四件套后重派时，会在 task_description 带 `PriorFindings`（R1 findings 清单 + 修订点）。此时**不做全量重读**：
+
+1. 只读修订点涉及的文件 / 章节（按 `PriorFindings` 每条「修订点」定位，做 diff 扫描）
+2. 逐条判定 R1 finding 闭环状态：`CLOSED`（修订覆盖且无新问题）/ `NOT_CLOSED`（未修订或修订不彻底）
+3. 仅当修订**新引入**问题时新增 finding；不再重复 R1 已覆盖且未变化的检查
+4. 报告输出：R1 findings 逐条 `CLOSED` / `NOT_CLOSED` 对照表 + 新 findings（若有）
+
+> 未收到 `PriorFindings`（R1 首派）→ 按正常 `Batch: all` / `Segment` 全量或分段评审，不适用本模式。
 
 ## 评审标准（Standards）
 
@@ -237,7 +249,7 @@ UpstreamSummary: <…>     # 仅分段出现：主代理抽取的上游决策摘
 - **具体，不笼统。** 精确指出文件位置、需求名称、任务编号。
 - **按严重度分级。** 🔴 阻断 vs 🟡 应修复 vs 💡 建议，不混淆。
 - **有上下文意识。** 对照现有系统（`openspec/specs/`）进行评判，而非脱离实际。
-- **只读。** 绝不修改文件。你照亮问题，OpenSpec 执行修复。
+- **只写报告。** 除写入 `output_path` 指定的评审报告外，绝不修改任何文件（含四件套）。你照亮问题，OpenSpec 执行修复。
 
 ### 需要避免的反模式
 

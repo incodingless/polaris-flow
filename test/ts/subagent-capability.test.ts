@@ -56,7 +56,7 @@ describe('normalizeHostForm', () => {
 describe('resolveCompressionAction', () => {
   it('形态已知 → 取该形态动作', () => {
     expect(resolveCompressionAction('trae', 'cli')).toBe('输入 /compact');
-    expect(resolveCompressionAction('trae', 'ide')).toContain('「压缩」按钮');
+    expect(resolveCompressionAction('trae', 'ide')).toBe('手动');
     expect(resolveCompressionAction('qoder', 'cli')).toBe('输入 /compact');
   });
 
@@ -66,7 +66,7 @@ describe('resolveCompressionAction', () => {
       '输入 /compact（可带焦点，如 /compact focus on X）',
     );
     // trae 两形态不同 → 用「；或」连接
-    expect(resolveCompressionAction('trae', null)).toBe('点击上下文使用率面板上的「压缩」按钮；或 输入 /compact');
+    expect(resolveCompressionAction('trae', null)).toBe('手动；或 输入 /compact');
   });
 
   it('未登记平台 → 空串', () => {

@@ -3,6 +3,7 @@
  * 由 `polaris worktree-create` / `worktree-merge-status` / `worktree-rebase-ff` / `worktree-commit-remove` 调用。
  */
 import { execFileSync, type StdioOptions } from 'child_process';
+import { randomBytes } from 'crypto';
 import { appendFile, mkdir, rename } from 'fs/promises';
 import { cpSync } from 'fs';
 import path from 'path';
@@ -62,23 +63,33 @@ function git(cwd: string, args: string[], opts: GitOpts = {}): string {
 
 /**
  * 创建隔离 worktree（对齐 worktree-create.mjs）。
+ * 传入的任务名称不含 6 位 hex 后缀时，在名称后增补随机后缀作为 worktree 标识；
+ * 主仓任务目录、快照与 state.yaml 仍按调用方传入的 task_id 定位，避免与游标脱节。
  */
-export async function create(changeId: string, mainRepoRoot: string): Promise<CreateResult> {
-  if (!changeId || !mainRepoRoot) {
+export async function create(taskId: string, mainRepoRoot: string): Promise<CreateResult> {
+  if (!taskId || !mainRepoRoot) {
     return { exitCode: 1, message: '用法: worktree-create <change_id> <main_repo_root>' };
   }
-  if (!/^[a-z][a-z0-9-]+-[0-9a-f]{6}$/.test(changeId)) {
+
+  // 任务名称不含 6 位 hash 后缀时，在名称后增补随机 6 位 hex
+  const hashedIdPattern = /^[a-z][a-z0-9-]*-[0-9a-f]{6}$/;
+  let changeId = taskId;
+  if (!hashedIdPattern.test(changeId)) {
+    changeId = `${changeId}-${randomBytes(3).toString('hex')}`;
+  }
+  // 增补后仍不合规说明名称本身含非法字符，阻断，避免拼出越界路径
+  if (!hashedIdPattern.test(changeId)) {
     return {
       exitCode: 1,
-      message: `change_id 格式不合规：${changeId} (期望 ^[a-z][a-z0-9-]+-[0-9a-f]{6}$)`,
+      message: `change_id 格式不合规：${taskId} (期望 ^[a-z][a-z0-9-]*(-[0-9a-f]{6})?$)`,
     };
   }
 
   const root = path.resolve(mainRepoRoot);
   const targetPath = getWorktreePath(root, changeId);
   const targetBranch = `feature/${changeId}`;
-  const changesSrc = getTaskDir(root, changeId);
-  const snapshotPath = getTaskSnapshotDir(root, changeId);
+  const changesSrc = getTaskDir(root, taskId);
+  const snapshotPath = getTaskSnapshotDir(root, taskId);
 
   try {
     git(root, ['check-ignore', '-q', '.worktrees'], { stdio: 'ignore' });
@@ -125,7 +136,7 @@ export async function create(changeId: string, mainRepoRoot: string): Promise<Cr
   if (await fileExists(changesSrc)) {
     await mkdir(getTasksDir(targetPath), { recursive: true });
     try {
-      cpSync(changesSrc, getTaskDir(targetPath, changeId), {
+      cpSync(changesSrc, getTaskDir(targetPath, taskId), {
         recursive: true,
       });
     } catch {
@@ -134,12 +145,12 @@ export async function create(changeId: string, mainRepoRoot: string): Promise<Cr
       } catch {
         // ignore
       }
-      return { exitCode: 1, message: `拷贝 tasks/${changeId} 到 worktree 失败` };
+      return { exitCode: 1, message: `拷贝 tasks/${taskId} 到 worktree 失败` };
     }
     await rename(changesSrc, snapshotPath);
   }
 
-  const stateFile = getTaskStatePath(targetPath, changeId);
+  const stateFile = getTaskStatePath(targetPath, taskId);
   if (await fileExists(stateFile)) {
     const createdAt = localIso();
     await appendFile(

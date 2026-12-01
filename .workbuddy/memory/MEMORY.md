@@ -29,6 +29,7 @@
 - 候选呈现（手定）：单行 `<task_id> (工作流：<mode_label>，阶段：<phase_label>，技能：<skill_label>)`。
 - 每轮改动后跑 26/26 技能测试通过方可提交。
 - skill 级 version（2026-11-25 敲定）：SKILL.md frontmatter 的 `version` **各自独立维护、不用统一**——改哪个技能就哪个 bump 1 个小版本（minor），不追求族内一致；项目级（package.json）仍是发布锚点，与 skill 级解耦。
+- build 派发模式（2026-12-01 敲定）：`build_mode` / `batch_dispatch` 在 Step 2 **一次确定，中途不自动切换**；唯一自动切换 = Step 3 probe 退化转 inline（在任何派发之前）；改模式只认用户主动要求。任何失败处理规则不得新造「切 inline / 改分批」选项。**state 记的模式必须等于实际执行模式**：Step 3 退化转 inline 时同步改写 `runtime.build.build_mode` / `workflow.build_mode` = `inline`、`batch_dispatch` = `false`。
 
 ## state.yaml 写入（2026-10-16 审计）
 - state 不套骨架：字段靠增量长出，「字段缺失」是常态，不是异常。

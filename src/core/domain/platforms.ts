@@ -367,7 +367,7 @@ export const PLATFORMS: Platform[] = [
     supportsSubagent: true,
     /** Trae IDE 的面板压缩按钮仅 SOLO Agent 可用；CLI 走斜杠命令 */
     compressionAction: {
-      ide: '点击上下文使用率面板上的「压缩」按钮',
+      ide: '手动',
       cli: '输入 /compact',
     },
     hooksConfigFile: 'hooks.json',

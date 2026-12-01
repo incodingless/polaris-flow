@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}design
 description: "把 plan 阶段的高层 design.md 深化为可实施的详细技术设计（detailed-design.md）并完成评审。当用户要求深化设计、细化技术方案、产出详细设计文档时使用。不要用于：生成高层方案（走 plan）、拆实施任务（走 tasks）、写代码（走 build）。"
-version: 0.2
+version: 0.3
 ---
 
 # Polaris 工作流 - 阶段：深度设计（design）
@@ -172,7 +172,11 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
    - `PLATFORM_DEGRADATION=inline|unsupported` → 标注跳过并 decision-point：A 接受跳过进 Step 6 / B 阻断。不得 inline 假评审。**不派发 → 不涉及 probe**。
    - `SUPPORTS_SUBAGENT=true` → **仍须 probe（H10）**：调用 `polaris{{SKN_SPR}}subagent-probe`（传 `platform`），随后派发固定 `design-review-agent`。
    - **缺注入** → 调用 `polaris{{SKN_SPR}}subagent-probe`（传入 `platform`；优先读 `$SUBAGENT_PROBE_CACHE`）。`inline` / `unsupported` → 同上 decision-point。
-2. **派发**：注册名 / `subagent_type` = `design-review-agent`（init 已装到 `.<platform>/agents/`）。文件缺失 → 阻断，提示先 `polaris-flow init/update`。
+2. **派发**：注册名 / `subagent_type` = `design-review-agent`（init 已装到 `.<platform>/agents/`）。文件缺失 → 阻断，提示先 `polaris-flow init/update`。派发前准备报告目录；失败则不得派发：
+
+   ```bash
+   mkdir -p "$REPO_ROOT/openspec/changes/$task_id/reviews"
+   ```
 
    调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 工具判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=design-review-agent` 的项）、`task_spec`：
 
@@ -188,11 +192,11 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
      7. `openspec/changes/<task_id>/tasks.md`（对照只读）
      8. 若有：`openspec/changes/<task_id>/intention.md`
    - `constraints`:
-     - `output_path: openspec/changes/<task_id>/reviews/design-review-report.md`（报告写入该文件后只回报路径）
-     - 只评审，**禁止**修改任何文件
+     - `output_path: openspec/changes/<task_id>/reviews/design-review-report.md`（由 `design-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+     - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件
    - `language`: 跟随主会话语言
 
-3. **落盘**：确保 `openspec/changes/<task_id>/reviews/` 存在；将完整 **Design Review Report** 写入 `openspec/changes/<task_id>/reviews/design-review-report.md`。
+3. **回读校验**：固定专用 agent 调用只接受 `dispatch.status=dispatched`；`result.status=FAILED`、`artifact_path` 未指向本次 `output_path`、文件缺失或为空，均为本轮产出无效。`read_file` 实际报告，只核对 `change_id`、合法 Verdict 与 findings，随后消费结论；主代理禁止代写、补写、格式化或覆盖报告。校验失败则本轮主审未完成，不得进入 OV 或完成；重跑与轮次沿用 5.1 / 5.3 的现有规则。
 
 #### 5.2 Outside Voice（询问后可选）
 
@@ -215,11 +219,11 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
      6. `openspec/changes/<task_id>/specs/**/*.md`（每个非空文件）
      7. `openspec/changes/<task_id>/tasks.md`
    - `constraints`:
-     - `output_path: openspec/changes/<task_id>/reviews/openspec-review-report.md`（报告写入该文件后只回报路径）
-     - 只评审，**禁止**修改任何文件；挑战标准在 `openspec-review-agent` 定义内（frontmatter 已载入）
+     - `output_path: openspec/changes/<task_id>/reviews/openspec-review-report.md`（由 `openspec-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+     - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件；挑战标准在 `openspec-review-agent` 定义内（frontmatter 已载入）
    - `language`: 跟随主会话语言
 
-4. 通过可信度门禁后写入 `openspec/changes/<task_id>/reviews/openspec-review-report.md`；失败则标注 OV 作废并告知用户。
+4. 按共享 Outside Voice 协议的 OV-4 回读实际报告并执行可信度门禁；通过后才消费，失败则标注 OV 作废并告知用户。主代理不得代写、补写或覆盖 OV 报告。
 5. 宿主无 subagent → 按协议自动跳过 OV 并标注（主审已在 5.1 处理）。
 
 #### 5.3 消化

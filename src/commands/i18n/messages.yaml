@@ -38,6 +38,9 @@ agentsMdPrompt:
 agentsMdOverwrite:
   en: AGENTS.md already exists. Overwrite it?
   zh: AGENTS.md 已存在，是否覆盖？
+agentsMdEmptyProject:
+  en: 'No project structure detected (no manifest file) — skipped AGENTS.md. Re-run `polaris init --agents` after scaffolding.'
+  zh: '尚未建立工程结构（未检测到技术栈清单），已跳过 AGENTS.md 生成；建立结构后重跑 `polaris init --agents`'
 overwriteChoice:
   en: What to do?
   zh: 如何处理？

@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}plan
 description: "基于已锁定的 intention.md 生成 OpenSpec 四件套（proposal / specs / design / tasks）并经独立评审。当用户要求生成提案、写规格契约、做方案设计、产出 OpenSpec 四件套时使用。不要用于：澄清需求（走 specify）、深化为详细技术设计（走 design）、拆实施任务（走 tasks）。"
-version: 0.3
+version: 0.5
 ---
 
 # Polaris 工作流 - 阶段：提案（plan）
@@ -325,7 +325,11 @@ mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/change
 
    判定结果与依据随派发一并回显：`[polaris-flow 开发]提案 - 主审派发方式：一次性|分段，依据：materials 合计 <N> 行 + 模式 <per_batch|after_all>`。
 
-3. **派发前置**：`plan-review-agent` 已安装（init 已装到 `.<platform>/agents/`）。缺失 → 阻断，提示 `polaris-flow init/update`。
+3. **派发前置**：`plan-review-agent` 已安装（init 已装到 `.<platform>/agents/`）。缺失 → 阻断，提示 `polaris-flow init/update`。一次性与分段派发共用以下目录准备；失败则不得派发：
+
+   ```bash
+   mkdir -p "$REPO_ROOT/openspec/changes/$task_id/reviews"
+   ```
 
 4. **派发（一次性）**
 
@@ -338,6 +342,7 @@ mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/change
      Batch: all
      ReviewMode: <per_batch|after_all>
      Frozen: <Mode A 下已冻结批次列表；Mode B 为 none 或 all-unfrozen>
+     PriorFindings: <仅 R2 增量核验时提供：R1 findings 清单（编号+严重度+一句话+修订点）；R1 首派省略此字段>
      ```
    - `materials`（按以下顺序构造）：
      1. `openspec/changes/<task_id>/proposal.md`
@@ -347,13 +352,13 @@ mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/change
      5. 若有：`openspec/changes/<task_id>/intention.md`
      6. 若有（Mode A 常见）：`openspec/changes/<task_id>/review-log.md`
    - `constraints`:
-     - `output_path: openspec/changes/<task_id>/reviews/plan-review-report.md`（报告写入该文件后只回报路径）
-     - 只评审，**禁止**修改任何文件；评审标准在 `plan-review-agent` 定义内（frontmatter 已载入）
+     - `output_path: openspec/changes/<task_id>/reviews/plan-review-report.md`（由 `plan-review-agent` 直接写入完整报告；只回报结构化结果与路径，不返回报告内容）
+     - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件；
    - `language`: 跟随主会话语言
 
 5. **派发（分段，沿 DAG 边 3 段链式）**
 
-   同一 `plan-review-agent` 按顺序派发 3 段，每段只审一条边。上游不传全文，改由主代理抽取「上游决策摘要」注入 `UpstreamSummary`（scope / 非目标 / 需求标题清单 / 关键决策 / 待决问题，≤ 15 行）。
+   同一 agent 定义（`plan-review-agent`）**分三次独立派发**：每次派发一个**新的独立 subagent 任务**，段与段之间**零记忆**（subagent-dispatch 是无状态单次派发）——所以段 2/3 才需要主代理注入 `UpstreamSummary`，而非依赖它"看过上游"。每段只审一条边。上游不传全文，改由主代理抽取「上游决策摘要」注入 `UpstreamSummary`（scope / 非目标 / 需求标题清单 / 关键决策 / 待决问题，≤ 15 行）。
 
    | 段 | 审的边 | 本段 materials（全量） | UpstreamSummary 来源 |
    |----|--------|----------------------|----------------------|
@@ -368,23 +373,26 @@ mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/change
    Segment: <1|2|3>
    ReviewMode: <per_batch|after_all>
    UpstreamSummary: <主代理抽取的上游决策摘要>
+   PriorFindings: <仅 R2 增量核验时提供：R1 findings 清单（编号+严重度+一句话+修订点）；R1 首派省略此字段>
    ```
 
-   每段 `output_path`：`openspec/changes/<task_id>/reviews/plan-review-seg<1|2|3>.md`。
+   每段 `output_path`：`openspec/changes/<task_id>/reviews/plan-review-seg<1|2|3>.md`，由该段 SubAgent 直接写入完整段报告，主代理逐段回读。
 
-   三段全部落盘后，主代理汇总三段 findings 合成最终 Verdict，写入 `openspec/changes/<task_id>/reviews/plan-review-report.md`（subagent 只报 findings，不产出跨段结论）。
+   三段报告均回读校验通过后，主代理从三份报告提取 findings、合成最终 Verdict，写入 `openspec/changes/<task_id>/reviews/plan-review-report.md`。每段 SubAgent 只产出本段 findings，不产出跨段结论；此最终汇总是主代理保留的落盘例外。
 
-6. **失败降级**：任一段派发失败 / 超时（如服务端 `-1`）→ **不整轮重跑**，按 `./policies/decision-point.md` 暂停：
+6. **失败降级**：任一派发失败 / 超时（如服务端 `-1`）或第 7 步回读校验失败 → **不整轮重跑**，按 `./policies/decision-point.md` 暂停：
 
    - A. 分段重跑（未分段则改走第 5 步；已分段则仅重跑失败段）
    - B. 原样重试一次
    - C. 用户接受 SKIPPED（按现有协议）
 
-7. **落盘**：确保 `openspec/changes/<task_id>/reviews/` 存在；写入 `openspec/changes/<task_id>/reviews/plan-review-report.md`。
+7. **回读校验与落盘边界**：固定专用 agent 调用只接受 `dispatch.status=dispatched`；`result.status=FAILED`、`artifact_path` 未指向本次 `output_path`、文件缺失或为空，均为本次产出无效。
+   - **一次性**：`read_file` 最终报告，只核对 `change_id`、全量审查范围、可判定的总体 Verdict 与 findings。报告只能由 `plan-review-agent` 写入，主代理禁止代写、补写、格式化或覆盖。
+   - **分段**：逐段 `read_file`，只核对该段 `change_id` / `Segment` 与本段 findings，不要求跨段 Verdict；三段有效后按第 5 步执行主代理最终汇总，这是唯一保留的写报告例外。
 
 > 整体主审消化上限为 **最多 3 轮**（见 5.4）；与 Mode A 批内 `artifact_max_round` 无关。
 
-主审报告落盘后，用脚本把轮次 +1（取当前值加一；5.4 中重跑 5.2 时继续 +1）：
+主审回读校验通过（分段还须最终汇总完成）后，用脚本把轮次 +1（取当前值加一；5.4 中重跑 5.2 时继续 +1）：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
@@ -411,16 +419,16 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
      4. `openspec/changes/<task_id>/tasks.md`
      5. 若有：`openspec/changes/<task_id>/intention.md`
    - `constraints`:
-     - `output_path: openspec/changes/<task_id>/reviews/openspec-review-report.md`（报告写入该文件后只回报路径）
-     - 只评审，**禁止**修改任何文件；挑战标准在 `openspec-review-agent` 定义内（frontmatter 已载入）
+     - `output_path: openspec/changes/<task_id>/reviews/openspec-review-report.md`（由 `openspec-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+     - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件；挑战标准在 `openspec-review-agent` 定义内（frontmatter 已载入）
    - `language`: 跟随主会话语言
 
-4. 通过可信度门禁后写入 `openspec/changes/<task_id>/reviews/openspec-review-report.md`。
+4. 按共享 Outside Voice 协议的 OV-4 回读实际报告并执行可信度门禁；通过后才消费，失败按协议作废。主代理不得代写、补写或覆盖 OV 报告。
 5. 宿主无 subagent → 按协议跳过 OV 并标注。
 
 #### 5.4 消化
 
-1. 主审 `Verdict`：`BLOCK` / 未消化 Critical → **禁止**进 Step 6；修订四件套（必要时回 Step 4.4）→ **重跑 5.2**（最多 3 轮）；修订后若动过四件套须先重跑 **5.1** 机械终检。
+1. 主审 `Verdict`：`BLOCK` / 未消化 Critical → **禁止**进 Step 6；修订四件套（必要时回 Step 4.4）→ **重跑 5.2 增量核验**（派发带 `PriorFindings`=R1 findings 清单 + 修订点，最多 3 轮）；修订后若动过四件套须先重跑 **5.1** 机械终检。
 2. `APPROVE_WITH_CONCERNS` → decision-point 确认或修订。
 3. OV tension / P0/P1 → 按 outside-voice 用户主权逐条决策；**禁止**自动改四件套。
 4. 主审重跑后再询 OV。

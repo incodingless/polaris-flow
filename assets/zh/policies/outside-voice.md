@@ -43,7 +43,7 @@ A. 启动同行交叉评审
 B. 跳过
 ```
 
-- 选 **B** → 在主审报告 Completion / state 标注 `同行交叉评审: 已跳过 (用户决策)`，进入消化主审结论。
+- 选 **B** → 在既有阶段 state / 会话结论记录 `skipped:<reason>`，进入消化主审结论；**不得**为记录跳过而修改主审报告。
 - 选 **A** → 进入 OV-3。
 - 用户口头「跳过评审 / 跳过交叉评审 / 跳过同行评审 / skip outside voice」等 → 同 B。
 
@@ -60,13 +60,15 @@ B. 跳过
 3. `task_description` **必须**含：`Change`、`Stage`、`PrimaryReport`（主审报告路径）+ 主审 findings 摘录；`Materials` 由 `task_spec.materials` 数组承载（不含主审报告，因其已在 `PrimaryReport` 字段）。
 4. **禁止**把用户对主审发现 findings 的采纳/拒绝决策喂给 challenger（保独立性）。
 
-## Step OV-4：落盘与可信度门禁
+## Step OV-4：回读与可信度门禁
 
-将 agent 返回全文写入：
+报告只能由 `openspec-review-agent` 自写 `output_path`：
 
 `openspec/changes/<change_id>/reviews/openspec-review-report.md`
 
-采纳前检查（任一项失败 → 整份 OV 作废，记录「Outside Voice 输出不符合防线要求，已跳过」）：
+主代理确认 `result.artifact_path` 指向本次 `output_path` 后 `read_file` 实际报告。路径不符、文件缺失或为空、SubAgent 以全文回报替代落盘，均视为无效 OV；**禁止**主代理代写、补写、格式化或覆盖报告。
+
+采纳前先核对 `Meta.change_id` / `stage` / `primary_report` 与本次派发一致，再检查下列四项。任一项失败 → 整份 OV 作废，记录「Outside Voice 输出不符合防线要求，已跳过」：
 
 1. 含 `CODE READING PLAN`（或明确「无代码读取计划」）
 2. 含 `CODE READING AUDIT`

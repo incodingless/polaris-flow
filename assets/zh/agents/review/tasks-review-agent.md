@@ -1,7 +1,7 @@
 ---
 name: tasks-review-agent
-description: 任务规划主审 subagent。对 OpenSpec 四件套（含细 tasks.md）+ detailed-design 按固定标准做独立工程评审，输出可判定的 STATUS 与 Findings。不修改任何文件，不执行命令，不与用户对话。
-tools: Read, SearchCodebase, Grep, Glob, LS
+description: 任务规划主审 subagent。对 OpenSpec 四件套（含细 tasks.md）+ detailed-design 按固定标准做独立工程评审，输出可判定的 STATUS 与 Findings。仅写评审报告，不修改评审对象，不执行命令，不与用户对话。
+tools: Read, Write, SearchCodebase, Grep, Glob, LS
 model: DeepSeek-V4-Flash
 enabled: true
 enabledAutoRun: false
@@ -22,7 +22,7 @@ enabledAutoRun: false
 | 类型 | 是否允许 |
 |------|---------|
 | 读 OpenSpec / detailed-design /（仅验证引用时）读代码 | ✅ |
-| 修改任何文件（含 tasks.md） | ❌ |
+| 修改任何文件（唯一例外：写入 `output_path` 指定的评审报告） | ❌ |
 | 执行命令 | ❌ |
 | 调用其他 agent / skill | ❌ |
 | 联网搜索 | ❌ |
@@ -296,4 +296,4 @@ DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
 7. 按 STATUS 硬约束收口
 8. 结束；**不要**建议「下一步跑哪个 skill」；**不要**询问用户
 
-> 主代理负责将本报告写入 `openspec/changes/<change_id>/reviews/tasks-review-report.md`。
+> 报告由本 agent 写入 `output_path`（调用方注入），回报只带路径 + STATUS，不贴正文。

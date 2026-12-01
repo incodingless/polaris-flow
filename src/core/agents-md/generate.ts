@@ -86,12 +86,12 @@ function renderStructure(profile: ProjectProfile, lang: Languages): string | nul
   return lines.join('\n');
 }
 
-/** 编码规范：按语言给约定；unknown 给通用约定 */
+/** 编码规范：按语言给约定；unknown 不落入任何栈特定分支，只保留通用约定 */
 function renderCodeConventions(profile: ProjectProfile, lang: Languages): string {
   const items: string[] = [];
   const zh = lang === 'zh';
 
-  if (profile.language === 'node' || profile.language === 'unknown') {
+  if (profile.language === 'node') {
     items.push(
       zh
         ? '命名与代码风格以仓库内已配置的 ESLint / Prettier 为准，未配置时保持与周边代码一致。'

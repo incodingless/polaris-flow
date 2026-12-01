@@ -1,10 +1,22 @@
 # Changelog
 
+## What's Changed [0.11.0] - 2026-11-30
+
+### Fixed
+
+- **coding 评审报告统一由 SubAgent 直接落盘**: plan 一次性主审、分段主审的各段报告与 Mode A 批内审查，以及 design / tasks 主审和三者 Outside Voice，均改为子代理自写 `output_path`；主代理只校验 `artifact_path`、回读实际报告并消费结论，不再代写、补写或覆盖报告。同步移除 `doc_review` 的绝对禁写冲突、OV 全文代写和跳过时修改主审报告的通道；批内无效产出不写 `review-log.md`、不计轮次、不冻结，按既有决策协议选择重试、跳过或阻断。plan 分段主审的最终跨段报告仍由主代理汇总生成。skill version：plan 0.5、design 0.3、tasks 0.4
+- **build 技能补齐 implementer 派发契约的三处缺口**: build 的 implementer 不经 `subagent-dispatch`、靠最终汇报文本返回结果，此前派发层失败（未返回 / 超时 / 宿主报错）无规则可循、状态词与 dispatch 词表无映射、单批派发缺少出口强校验。现新增「派发层失败」规则：先核对磁盘实况（`tasks.md` 勾选 + git status），原因复用 `runtime.build.pause_reason` 落盘，再按决策协议二选一（同模式重派续跑 / 阻断交人工），禁止静默重试，不提供中途切换派发模式（`build_mode` / `batch_dispatch` 在 Step 2 一次确定，改模式只认用户主动要求）；显式声明 `completed` / `paused` / `errored` ↔ `DONE` / `BLOCKED` / `FAILED` 的映射，build 内不混写；单批派发补与逐批同口径的出口强校验（完成数 + 无越界，不靠 implementer 自述）；Step 6 明确续跑后完成数以 `tasks.md` 勾选状态为准、不按各次汇报相加。不接入 `subagent-dispatch`（宿主直派是 H13 许可路径），不新增 state 字段。同步修正 Step 3 探测退化转 inline 的落盘：此前仅进入本会话执行而 state 仍记 `subagent_dispatch`，现将 `runtime.build.build_mode` / `workflow.build_mode` 一并改写为 `inline`、`batch_dispatch` 置回默认 `false`（两个退化触发点共用），Step 6 校验 3 相应移除「退化」例外。skill version：build 0.4
+
+### Tests
+
+- **coding 评审落盘契约**: `coding-review-output-contract.test.ts` 以 7 个用例覆盖主审、批内审查与 Outside Voice 的 SubAgent 自写和主代理只读边界、派发前目录准备、共享回读门禁、无效产出不计轮次且不冻结，以及 plan 分段最终汇总例外，防止恢复主代理代写或破坏批次轮次语义
+- **build 派发契约**: `coding-build-dispatch-contract.test.ts` 以 11 个用例覆盖派发层失败规则存在且禁止静默重试、失败处理只复用 `pause_reason` 不新造 state 字段、不提供中途切换派发模式、退化转 inline 同步改写 state 且校验 3 不留例外、状态词表映射、implementer 返回契约不混入 dispatch 词表、单批与逐批派发均有出口强校验、续跑后完成数以勾选状态为准
+
 ## What's Changed [0.10.0] - 2026-11-25
 
 ### Added
 
-- **`polaris init` 新增生成项目级 AGENTS.md**: 初始化时可勾选（或 `--agents`）生成项目级 AI 协作文档 AGENTS.md（供 CodeBuddy / Claude Code / Cursor 等读取）。勾选后自动探测项目技术栈 / 包管理器 / 框架 / monorepo / 常用命令 / 顶层目录结构，按通用 AGENTS.md 最佳实践生成「项目概述 → 常用命令 → 目录结构 → 编码规范 → 测试规范 → 提交规范」；内容随 init 语言输出中文 / 英文。已存在 AGENTS.md 时按 `--overwrite`（覆盖）→ `--skip-existing` / `--yes`（跳过）→ 交互确认的优先级决定是否覆盖（默认不覆盖，防误删用户手改内容）；仅 project 范围生效，`--yes` 非交互缺省不生成
+- **`polaris init` 新增生成项目级 AGENTS.md**: 初始化时可勾选（或 `--agents`）生成项目级 AI 协作文档 AGENTS.md（供 CodeBuddy / Claude Code / Cursor 等读取）。勾选后自动探测项目技术栈 / 包管理器 / 框架 / monorepo / 常用命令 / 顶层目录结构，按通用 AGENTS.md 最佳实践生成「项目概述 → 常用命令 → 目录结构 → 编码规范 → 测试规范 → 提交规范」；内容随 init 语言输出中文 / 英文。已存在 AGENTS.md 时按 `--overwrite`（覆盖）→ `--skip-existing` / `--yes`（跳过）→ 交互确认的优先级决定是否覆盖（默认不覆盖，防误删用户手改内容）；仅 project 范围生效，`--yes` 非交互缺省不生成；空项目（未检测到技术栈清单 = 未建立工程结构）跳过生成并提示引导，避免产出「技术栈未知 + 通用空话」的误导性文档
 - **verify 技能新增「测试削弱检测」**: 原 Step 7.2 三段判读的 c 段只查「删测试 / 加 skip / 注释断言」，漏掉更隐蔽的「改断言变宽松 / 改期望值匹配 bug / 改测试数据」——AI 靠改松判卷标准骗绿灯（Harness 官方 Trust Gate 抓的 reward-hacking 典型案例）。现 c 段升级为「测试削弱检测」并补齐方向性判读：删 / 禁 / 注释默认 Critical（除非能证明覆盖代码本次同步删除），改断言 / 改数据默认列清单交人工确认（防误杀 spec 变更导致的合理改断言）；判定口诀是「更容易过」而非「改了测试」。检测范围从单元轨专属扩展到契约 / 集成 / 功能轨（Step 11 / 12 显式声明 c 段仍生效，Step 13 经「判读同 Step 11」继承）
 - **codereview 技能新增「排查指引」段**: 报告模板新增可选节「排查指引」（§6），rubric 补对应判据——只对复杂根因的 Critical / Major（缓存 / 并发 / 时序 / 配置 / 异步等「看着对、跑起来才错」的问题）写，每条格式「如果 [症状] · 大概率在 [位置] · 看 [字段 / 方法 / 日志]」，禁止「如果出问题就看代码」这类水话。给未来接手的人留一张排障地图（借鉴 Harness peer-reviewer 的「排查指引」设计），不计入评分但空洞需返工
 - **retro 技能新增「健康度仪表盘」**: 复盘报告新增「健康度仪表盘」节，对 5 个 scorer（audit-violation-rate / constitution-violation-count / test-coverage / complexity / doc-sync）的最近值做 🟢🟡🔴 分级（🟢 ≥80 · 🟡 60–79 · 🔴 <60，0–100 越高越好，🔴 线与 verify 的 `thresholds.solo.warn_below=60` 对齐）并算环比（±5 内持平，单条记录写「—」）。把原先平铺的 scorer 趋势表升级为「一眼看健康状态 + 变好变坏」的仪表盘（借鉴 Harness 五维健康度设计，按 polaris-flow 已有 scorer 维度重定义，不照抄五维口径）
@@ -21,12 +33,28 @@
 - **intake 入口升级提示改非阻塞预警**: 入口判档「粗判更高」原先按决策点制造确认，但它不落盘、不改任何已建任务状态（权威判档在 specify 出口），本质是预警——现改为非阻塞提示「信号表显示更像 X，specify 出口将权威复核」，不再制造确认
 - **plan 去除与 specify 的重复确认**: plan Step 3.3「用户最终确认 intention」原先与 specify Step 5.3 对同一份已锁定文档双重确认——现降级为仅在 fallback（无 intention、以原始 prompt 为输入）时确认，文件完整路径直接进提案
 - **build 代码审查模式改档位派生**: review_mode（off/standard/thorough）原先在 normal/strict 档人工选，与「只是选强度的询问改由档位派生」原则不一致——现按 current_tier 派生（critical→thorough、standard/trivial→standard），展示选项表 + 弹单选确认（推荐项 = 派生值，label 附 current_tier→review_mode 映射），不再作强制询问的必经决策点
+- **`worktree-create` 自动补齐 change_id 的 hash 后缀**: 原先 `change_id` 必须严格匹配 `^[a-z][a-z0-9-]+-[0-9a-f]{6}$`，任务名不带 6 位 hex 后缀时直接阻断，导致 plan / diagnose 阶段用 `fix-login-bug` 这类名字建 worktree 必然失败。现改为无后缀时直接在名称后追加 `randomBytes(3)` 生成的 6 位 hex、已有后缀原样保留，增补后再校验一次格式。后缀只作用于 `.worktrees/<id>` 目录名与 `feature/<id>` 分支名（防同名任务撞路径 / 分支），任务目录、快照目录与 `state.yaml` 路径仍用传入的 `change_id`——`resolveTaskStatePath()` 按调用方持有的 `task_id` 定位状态文件，若连任务目录一起改名，主仓目录会找不到、state 写不进去、后续 `--task-id` 全部读空。非法字符（大写 / 下划线 / 路径穿越）仍阻断
+
+- **plan 主审重审改增量闭环核验**: 原先主审消化（5.4）要求修订后「重跑 5.2」全量重读四件套 + 逐条对照 R1 裁决，R2 与 R1 成本相同、叠加 Flash 小窗口易打满。现派发 task_description 增 `PriorFindings` 字段（R1 findings 清单 + 修订点，仅 R2 提供），`plan-review-agent` 新增「R2 增量核验」模式：收到 `PriorFindings` 时只读修订点做 diff 扫描、逐条判 `CLOSED`/`NOT_CLOSED`、仅新引入问题才新增 finding，不再全量重读
+
+- **Outside Voice 输入改 findings 摘录**: OV（`openspec-review-agent`）原先要求「读主审报告全文 + 读完全部材料」，形成 R1→OV→R2 级联，材料行数 ×3 灌入小窗口。现改为优先读主审 findings 摘录（task_description 的「主审发现摘录」节）、按需读 findings 引用到的材料章节或 `PrimaryReport` 对应节，不要求通读全文
 
 ### Fixed
 
+- **plan 分段派发措辞消歧义**: Step 5.2「同一 `plan-review-agent` 按顺序派发 3 段」易被读成"同一个 Agent 会话连跑三次"——实际是同一 agent 定义分三次独立派发，每段一个新 subagent 任务、段间零记忆（subagent-dispatch 无状态单次派发）。现改写为明确表述，并补一句「为什么段 2/3 需要注入 UpstreamSummary」的因果说明（有记忆就不需要注入），防后续维护者按"同一会话"误解该机制。skill version 0.3 → 0.3.1
+- **SessionStart 注入技能根锚点（SKILLS_ROOT / SKILLS_LAYOUT）**: SKILL.md 内 `./policies/xxx.md` 这类相对引用原先没有解析锚点——runtime 只注入 PLUGIN_ROOT（插件公共根，装 scripts/templates 等）与 REPO_ROOT，而 Trae 等平台加载技能时对文件内的相对路径不做任何改写，Agent 只能凭猜测拼技能目录（实测会把插件根当技能父目录、再臆造一层 `skills/`，拼出既不 flat 也不 nested 的路径），Read 失败后只能靠 Glob 全量检索兜底（1 次失败 Read + 2 次 Glob）。现 SessionStart 注入新增 `SKILLS_ROOT`（技能安装根 `<contextDir>/skills`，由 core 层 `getPlatformSkillsDir` 计算）与 `SKILLS_LAYOUT`（flat/nested，按平台查 `getSkillsLayout`），并把 additionalContext 引导语中误导性的 "prefer $PLUGIN_ROOT" 替换为明确的路径解析规则：脚本与插件公共文件用 `$PLUGIN_ROOT`；SKILL.md 内 `./xxx` 按布局解析——flat → `${SKILLS_ROOT}/<frontmatter name>/xxx`（flat 下技能目录名 == frontmatter `name`），nested → `$PLUGIN_ROOT/<family>/<name>/xxx`。Agent 用 frontmatter `name` + `SKILLS_ROOT` 即可零猜测命中技能内文件。runtime-env 文件同步多出这两行，技能兜底读取按行取 KEY=value，增量兼容
 - **coding 族修复人工验证节点（HV）闭环断裂**: HV 暂停检查原先只写在 build 分批派发（4.A.2）路径，单批派发（4.A.1）与 inline（4.B）模式完全失效——而 build Step 2.3 默认推荐单批派发，导致涉真实外部服务 / UI 的 change 规划的 ≥2 个 HV 在默认路径下永远等不到人看。现将 HV 收口上移到 build Step 4 共同出口（4.C）：分批模式保持批间暂停，单批 / inline 模式在全部完成后一次收口。同时补齐 verify Step 16 缺失的「HV 清单逐项签收」动作，兑现 tasks 承诺的「验证收口」——三环「tasks 布点 → build 触发 → verify 收口」现已闭环
 
 - **`polaris init` 交互输出默认中文**: 此前 init 的输出语言取 `--lang`，未传时落到 i18n 的英文兜底，导致 banner / 安装范围提问 / 技能语言提问全英文，与 `polaris --help` 默认中文的口径不一致。现默认中文，`--lang en` 时输出英文
+
+- **review agent 补 Write 工具、报告改自落盘**: 4 个评审 subagent（plan-review / openspec-review / tasks-review / design-review）的 `tools` 均无 `Write`，而派发契约（subagent-dispatch 回报契约 + 各 coding 技能 `output_path` 约束）要求「报告写入文件后只回报路径」——矛盾致评审报告只能经回复全文回流主代理，叠加 `DeepSeek-V4-Flash` 小窗口，plan 分段主审（尤其 Segment 3）上下文打满。现 4 个 agent 补 `Write`、正文「严禁副作用 / 只读」精确化为「仅写 `output_path` 报告、不修改评审对象」、删除 3 个 agent 结尾「主代理负责落盘」退让语、同步 `outside-voice.md` 落盘表述。报告由 agent 自落盘、只报路径，主代理侧立省报告回流 token
+
+- **trae IDE 压缩动作描述与注释一致化**: Trae IDE 的上下文使用率面板压缩按钮仅 SOLO Agent 可用（注释已声明但配置未同步），`trae.compressionAction.ide` 由「点击上下文使用率面板上的「压缩」按钮」改为「手动」，`subagent-capability.test.ts` 两处断言同步（ide 取「手动」，形态未知合并为「手动；或 输入 /compact」），修复构建检查失败
+
+### Tests
+
+- **SessionStart 路径注入**: `session-start-paths.test.ts` 新增 SKILLS_ROOT 字段映射、flat（trae）/ nested（claude）布局注入、未知平台回退 nested 三个用例，并断言 additionalContext 含「Path resolution rules」解析规则文本；`session-start.test.ts` 的 `paths` 全量断言补 `skillsRoot` 字段
+- **worktree-create 后缀补齐**: 新增 `test/ts/worktree-create.test.ts`，覆盖无后缀自动补 6 位 hex（且 worktree 内任务目录名不变、主仓副本改名为 `.snapshot`）、已有后缀原样使用、非法 `change_id` 仍阻断且不建目录三个场景
 
 ## What's Changed [0.9.3] - 2026-11-23
 

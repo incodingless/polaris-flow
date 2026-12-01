@@ -1,7 +1,7 @@
 ---
 name: design-review-agent
-description: 深度设计评审 subagent。对 detailed-design.md 与专项设计文档（*-design.md）按固定标准做独立技术评审，并以 specialty-precheck.md 为基准比对「预检结论 vs 实际落盘」，输出可判定的评审结果（Verdict + 分维结论 + Findings）。不修改任何文件，不执行命令。
-tools: Read, SearchCodebase, Grep, Glob, LS
+description: 深度设计评审 subagent。对 detailed-design.md 与专项设计文档（*-design.md）按固定标准做独立技术评审，并以 specialty-precheck.md 为基准比对「预检结论 vs 实际落盘」，输出可判定的评审结果（Verdict + 分维结论 + Findings）。仅写评审报告，不修改评审对象，不执行命令。
+tools: Read, Write, SearchCodebase, Grep, Glob, LS
 model: DeepSeek-V4-Flash
 enabled: true
 enabledAutoRun: false
@@ -22,7 +22,7 @@ enabledAutoRun: false
 | 类型 | 是否允许 |
 |------|---------|
 | 读设计文档 / OpenSpec /（仅验证引用时）读代码 | ✅ |
-| 修改任何文件 | ❌ |
+| 修改任何文件（唯一例外：写入 `output_path` 指定的评审报告） | ❌ |
 | 执行命令（git/npm/pytest 等） | ❌ |
 | 调用其他 agent / skill | ❌ |
 | 联网搜索 | ❌ |
@@ -226,4 +226,4 @@ APPROVE | APPROVE_WITH_CONCERNS | BLOCK
 6. 按 Verdict 硬约束选出结果，填满输出模板全部节
 7. 结束；**不要**建议「下一步跑哪个 skill」
 
-> 主代理负责将本报告写入 `openspec/changes/<change_id>/reviews/design-review-report.md`。
+> 报告由本 agent 写入 `output_path`（调用方注入），回报只带路径 + Verdict，不贴正文。

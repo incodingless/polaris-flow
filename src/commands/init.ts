@@ -211,7 +211,9 @@ function warnIfGitMissing(log: Logger, lang: Languages): void {
 /**
  * 按需生成项目级 AGENTS.md（仅 project 范围；global 无「项目」概念）。
  *
- * 生成与否由 `resolveAgentsMd` 决定（--agents / 交互询问）。已存在时按
+ * 生成与否由 `resolveAgentsMd` 决定（--agents / 交互询问）。空项目（未建立工程结构，
+ * 探测不到技术栈清单）跳过并提示——AGENTS.md 是「项目事实」的声明，无事实就不声明，
+ * 避免生成一份「技术栈未知 + 通用空话」的误导性文档。已存在时按
  * `--overwrite`（覆盖）→ `--skip-existing` / `--yes`（跳过）→ 交互确认的优先级
  * 决定是否覆盖，避免未经确认抹掉用户手改内容。
  */
@@ -223,6 +225,14 @@ async function writeAgentsMdIfRequested(
   log: Logger,
 ): Promise<void> {
   if (!(await resolveAgentsMd(options, scope, lang))) return;
+
+  const profile = await detectProjectProfile(projectPath);
+
+  // 空项目：无技术栈清单（= 未建立工程结构）→ 跳过并引导，待结构就绪后重跑
+  if (profile.language === 'unknown') {
+    log(`  ${yellow('!')}  ${t(lang, 'agentsMdEmptyProject')}`);
+    return;
+  }
 
   const agentsMdPath = path.join(projectPath, 'AGENTS.md');
   const exists = await fileExists(agentsMdPath);
@@ -243,7 +253,6 @@ async function writeAgentsMdIfRequested(
     return;
   }
 
-  const profile = await detectProjectProfile(projectPath);
   const content = generateAgentsMd(profile, lang);
   await writeFile(agentsMdPath, content, 'utf-8');
   log(`  ${green('✓')}  AGENTS.md ${dim('→')} ${agentsMdPath}`);

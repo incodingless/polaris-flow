@@ -116,9 +116,15 @@ openspec/changes/<change_id>/
 | `SUPPORTS_SUBAGENT=true` | **仍须 probe（H10）**：调用 `polaris{{SKN_SPR}}subagent-probe`（传 `platform`），随后继续 4.2 派发固定 `plan-review-agent` |
 | 缺注入 | 调用 `polaris{{SKN_SPR}}subagent-probe`（传入 `platform`；优先读 `$SUBAGENT_PROBE_CACHE`）。`inline` / `unsupported` → 同上 decision-point；可用 → 继续 4.2 |
 
-### 4.2 派发批内审查者（计一轮）
+### 4.2 派发并回读批内审查者
 
 - Agent：`plan-review-agent`（须已安装；缺失 → 阻断，提示 `polaris-flow init/update`）
+- 派发前准备报告目录；失败则不得派发：
+
+  ```bash
+  mkdir -p "$REPO_ROOT/openspec/changes/$change_id/reviews"
+  ```
+
 - 调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 派发（D-0 → D-1 / D-2，见该技能 `references/dispatch-execute.md`）
 
 **调用时必须告知审查者：**
@@ -131,6 +137,14 @@ Round: <本批当前轮次，从 1 起>
 ReviewMode: per_batch
 ```
 
+**task_spec 固定字段：**
+
+- `task_type`: `doc_review`
+- `constraints`:
+  - `output_path: openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md`（由 `plan-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+  - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改制品、输入材料、`review-log.md` 或其他任何文件
+- `language`: 跟随主会话语言
+
 **materials（按序；缺失则跳过并注明）：**
 
 1. 审查基线：`intention.md`（若有），否则主代理注入的 explore 背景段落
@@ -140,11 +154,23 @@ ReviewMode: per_batch
 
 审查者须：对照已冻结前序制品做一致性检查；对照 intention（或注入背景）检查承诺是否完整转录。
 
+**回读校验（进入 4.3 前）：**
+
+1. 固定专用 agent 调用只接受 `dispatch.status=dispatched`；`result.status=FAILED`、`artifact_path` 未指向本次 `output_path`、文件缺失或为空，均为本轮产出无效。其余 `result.status` 不替代报告校验。
+2. `read_file` 实际报告，只核对 `change_id`、实际 reviewed 文件、findings 与 Consistency；批内报告只输出本批 findings，不要求总体 Verdict。
+3. 报告只能由 `plan-review-agent` 写入；后续轮次需要覆盖同批最新报告时也只能由该 SubAgent 执行。主代理禁止代写、补写、格式化或覆盖报告。
+
+任一派发失败 / 超时或回读校验失败 → 本轮无效，**不得追加 `review-log.md`、不得增加 `round`、不得冻结本批次**；按 `./policies/decision-point.md` 暂停：
+
+- A. 原样重试当前批审查，沿用当前 `Round`；不得自动连续重试
+- B. 用户接受本批审查 SKIPPED，按 4.1 的跳过规则处理，不计轮次
+- C. 阻断并保留现场，交人工处理
+
 ### 4.3 追加 `review-log.md`（每轮审查后、主代理必须做）
 
 路径：`openspec/changes/<change_id>/review-log.md`（不存在则创建）。
 
-每轮在**调用批内审查者并拿到报告后**，主代理必须将发现摘要**追加**到该文件。`<batch>` 取值为 `proposal` / `specs` / `design` / `tasks` 之一。
+每轮仅在 **§4.2 回读校验通过后**，主代理必须将实际报告中的发现摘要**追加**到该文件。`<batch>` 取值为 `proposal` / `specs` / `design` / `tasks` 之一。主代理只写审查日志，不得代写或改写批内审查报告。
 
 推荐追加结构：
 
@@ -154,7 +180,7 @@ ReviewMode: per_batch
 - **时间**：<ISO8601>
 - **NewlyCreated**：<文件列表>
 - **Frozen**：<列表或 none>
-- **报告路径**：reviews/openspec-<batch>-review-report.md（或本轮报告路径）
+- **报告路径**：reviews/openspec-<batch>-review-report.md
 
 ### 发现摘要
 - 🔴 …（阻断/严重；可多条）
@@ -172,11 +198,7 @@ ReviewMode: per_batch
 - …
 ```
 
-同时将完整报告写入（或覆盖更新）：
-
-`openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md`
-
-**轮次计数**：仅当「已调用批内审查者 **且** 已向 `review-log.md` 追加了本轮条目」计为 **1 轮**。纯修复、未再派发审查的操作**不计数**。
+**轮次计数**：仅当「已调用批内审查者、回读校验通过 **且** 已向 `review-log.md` 追加了本轮条目」计为 **1 轮**。纯修复、未再派发审查的操作**不计数**。
 
 ### 4.4 主代理修复（不计轮次）
 

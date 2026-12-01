@@ -27,7 +27,13 @@ import {
   getInstallHints,
   type PluginPresenceOptions,
 } from '../integrations/detect.js';
-import { PLATFORMS, Platform, normalizeHostForm, type HostForm } from '../domain/platforms.js';
+import {
+  PLATFORMS,
+  Platform,
+  getPlatformSkillsDir,
+  normalizeHostForm,
+  type HostForm,
+} from '../domain/platforms.js';
 import { getPolarisPluginRootPath } from '../assets/layout.js';
 
 export { resolveReviewAgentModel } from '../config/polaris-project-config.js';
@@ -57,6 +63,11 @@ export type SessionStartPaths = {
   platformId: string;
   contextDir: string;
   pluginRoot: string;
+  /**
+   * 技能安装根绝对路径（`<contextDir>/skills`）。
+   * SKILL.md 内 `./` 相对引用的解析锚点：flat 布局下技能目录 = `${skillsRoot}/<frontmatter name>`。
+   */
+  skillsRoot: string;
   /**
    * 宿主形态（`ide` | `cli`）。来源于 `.polaris/config.yaml` 的 `host_form`；
    * 未声明或无法解析 → `null`（消费方降级为双形式压缩提示）。
@@ -334,6 +345,7 @@ export async function runSessionStart(
     platformId,
     contextDir: platform.contextDir,
     pluginRoot,
+    skillsRoot: getPlatformSkillsDir(platform, 'project', projectPath),
     hostForm: null,
   };
 
