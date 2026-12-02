@@ -31,10 +31,22 @@ function section(content: string, start: string, end: string): string {
 }
 
 describe('coding build 技能派发契约', () => {
-  it('build 技能版本按 minor 升级到 0.4', async () => {
+  it('build 技能版本按 minor 升级到 0.5', async () => {
     const content = await readAsset(buildSkillPath);
 
-    expect(content).toMatch(/^version: 0\.4$/m);
+    expect(content).toMatch(/^version: 0\.5$/m);
+  });
+
+  it('Step 2 分两轮询问：2.3 依赖 2.1 的答案，不得与 2.1 同轮发出', async () => {
+    const content = await readAsset(buildSkillPath);
+    const step2 = section(content, '### Step 2：选择执行方式', '#### 2.1 执行方式');
+
+    expect(step2).toContain('分**两轮**询问');
+    expect(step2).toContain('不得与 2.1 同轮发出');
+    // 第 1 轮只问 build_mode；第 2 轮才带条件问题 batch_dispatch
+    expect(step2).toMatch(/第 1 轮\s*\|\s*2\.1 `build_mode`\s*\|\s*1/);
+    expect(step2).toContain('仅 `build_mode=subagent_dispatch` 时带 2.3');
+    expect(step2).not.toContain('**一次性**');
   });
 
   it('4.A 入口声明收不到汇报时走派发层失败规则，且不得静默重试', async () => {

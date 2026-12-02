@@ -7,8 +7,12 @@
 - **coding 评审报告统一由 SubAgent 直接落盘**: plan 一次性主审、分段主审的各段报告与 Mode A 批内审查，以及 design / tasks 主审和三者 Outside Voice，均改为子代理自写 `output_path`；主代理只校验 `artifact_path`、回读实际报告并消费结论，不再代写、补写或覆盖报告。同步移除 `doc_review` 的绝对禁写冲突、OV 全文代写和跳过时修改主审报告的通道；批内无效产出不写 `review-log.md`、不计轮次、不冻结，按既有决策协议选择重试、跳过或阻断。plan 分段主审的最终跨段报告仍由主代理汇总生成。skill version：plan 0.5、design 0.3、tasks 0.4
 - **build 技能补齐 implementer 派发契约的三处缺口**: build 的 implementer 不经 `subagent-dispatch`、靠最终汇报文本返回结果，此前派发层失败（未返回 / 超时 / 宿主报错）无规则可循、状态词与 dispatch 词表无映射、单批派发缺少出口强校验。现新增「派发层失败」规则：先核对磁盘实况（`tasks.md` 勾选 + git status），原因复用 `runtime.build.pause_reason` 落盘，再按决策协议二选一（同模式重派续跑 / 阻断交人工），禁止静默重试，不提供中途切换派发模式（`build_mode` / `batch_dispatch` 在 Step 2 一次确定，改模式只认用户主动要求）；显式声明 `completed` / `paused` / `errored` ↔ `DONE` / `BLOCKED` / `FAILED` 的映射，build 内不混写；单批派发补与逐批同口径的出口强校验（完成数 + 无越界，不靠 implementer 自述）；Step 6 明确续跑后完成数以 `tasks.md` 勾选状态为准、不按各次汇报相加。不接入 `subagent-dispatch`（宿主直派是 H13 许可路径），不新增 state 字段。同步修正 Step 3 探测退化转 inline 的落盘：此前仅进入本会话执行而 state 仍记 `subagent_dispatch`，现将 `runtime.build.build_mode` / `workflow.build_mode` 一并改写为 `inline`、`batch_dispatch` 置回默认 `false`（两个退化触发点共用），Step 6 校验 3 相应移除「退化」例外。skill version：build 0.4
 
+- **决策点未调用询问工具就掉文本降级**: 平台注册表命中（如 `trae-cn` → `AskUserQuestion`）时，策略仍留有「无询问工具 → 直接降级」的自判分支，模型可凭「本会话大概没有这个工具」预判直接输出文本选项，人工决策点失去选择框；现 `ask-question-react.md` 与 `decision-point.md` 收紧为「已发出调用且失败」或「选项超限」两种触发，未调用不得降级，降级须先写明触发原因并附宿主返回的错误原文；`flow.md` 内联口径同步对齐
+- **条件依赖的子问题与工具模式冲突**: `build` Step 2 原要求「一次性」询问 `build_mode` / `batch_dispatch` / `review_mode`，但 `batch_dispatch` 是否要问取决于 `build_mode` 的答案，工具模式下无法同轮发出；现 `ask-question-react.md` 新增「条件依赖」拆问原则（前一问单独一轮，后一问与其余子问题合并下一轮），`build` Step 2 改为两轮：第 1 轮只问 `build_mode`，第 2 轮合并 `review_mode` + `batch_dispatch`（仅派发模式带）
+
 ### Tests
 
+- **询问策略降级契约**: 新增 `ask-question-policy.test.ts`（5 个用例）守住注册表命中时须先发真实调用、降级只认两种触发、降级须写明原因附错误原文、条件依赖子问题不得同轮，以及 `decision-point.md` 与 `flow.md` 的口径一致；`coding-build-dispatch-contract.test.ts` 补 Step 2 两轮询问的断言并把版本断言升到 0.5
 - **coding 评审落盘契约**: `coding-review-output-contract.test.ts` 以 7 个用例覆盖主审、批内审查与 Outside Voice 的 SubAgent 自写和主代理只读边界、派发前目录准备、共享回读门禁、无效产出不计轮次且不冻结，以及 plan 分段最终汇总例外，防止恢复主代理代写或破坏批次轮次语义
 - **build 派发契约**: `coding-build-dispatch-contract.test.ts` 以 11 个用例覆盖派发层失败规则存在且禁止静默重试、失败处理只复用 `pause_reason` 不新造 state 字段、不提供中途切换派发模式、退化转 inline 同步改写 state 且校验 3 不留例外、状态词表映射、implementer 返回契约不混入 dispatch 词表、单批与逐批派发均有出口强校验、续跑后完成数以勾选状态为准
 

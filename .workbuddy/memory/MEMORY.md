@@ -44,6 +44,7 @@
 - `packageManager` 锁 `pnpm@10.18.3`（= 两处 workflow 的 `pnpm/action-setup`）。升 pnpm 12+ 须同步升 corepack 或独立安装 pnpm。
 - 写 shell：变量后紧跟中文必须 `${VAR}`（全角字符首字节会被吃进变量名）。
 - `git status --porcelain` 中文路径需 `git -c core.quotepath=false status`。
+- 全量 `vitest run` 并行时安装类测试（commands-install / skills-install）单例约 50s，会超 60s 超时造成假失败；判定改动是否致失败须单独跑该文件。
 - `.workbuddy/memory/` 被 git 跟踪；「工作区干净」检查要 `:(exclude).workbuddy`。
 - 发布：`release.sh`（通道 A）；`npm publish` 无 `--force`；验收判据 = tarball 可直接下载 + 全新缓存 `npm pack`/`npm i` 通过（`--cache <新目录> --prefer-online`）。细节单源《docs/releases/发布操作指南.md》。
 - Nexus 3.90.1 @ `http://192.168.103.96:8081`（旧 2.15.1 已退役，结论作废）。三仓 npm-hosted/proxy/group；认证 `npm login --auth-type=legacy`（30 天）或 Basic `_auth`（永不过期）。
