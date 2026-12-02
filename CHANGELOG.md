@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **verify 不再把「本 change 的改动未提交」判成硬闸门失败，提交动作补回 ship**: `build` 按约定不提交、`tasks` 模板禁止子任务提交、四处资产写「提交交给 ship」，但 ship 全文没有提交步骤，而 verify Step 2 又把属于本 change 的未提交改动判为失败并指回 build —— 正常走完 build 的任务必然在 verify 入口被拦，按提示回 build 也不被允许提交，形成死循环（运行时代理还会自行编出「回 build 补提交」的选项）。现 verify Step 2 改为「登记工作区状态」：只登记、不阻断、不提交；证据里的 commit SHA 在工作区不干净时写成 `<HEAD SHA>+dirty:<工作区指纹>`（指纹 = 已跟踪 diff + 未跟踪文件内容的摘要，算法唯一出处为 verify Step 2），其余「命令 + 退出码 + 输出摘要 + commit SHA」的证据口径不变。ship 新增 Step 2.5「提交本 change 的改动」：终验通过后、分支管理前，工作区不干净时展示提交信息草稿与改动文件数，三选一（代提交不 push / 用户自行提交 / 先放着），提交范围与 debug 族 closeout 的 `git add -A` 同口径；HARD-GATE 禁止跳过该确认，交付摘要与退出条件同步列出。`docs/design/coding-workflow-flows.md` 的 verify / ship 流程图与决策点表同步。skill version：verify 0.8、ship 0.3
 - **coding 评审报告统一由 SubAgent 直接落盘**: plan 一次性主审、分段主审的各段报告与 Mode A 批内审查，以及 design / tasks 主审和三者 Outside Voice，均改为子代理自写 `output_path`；主代理只校验 `artifact_path`、回读实际报告并消费结论，不再代写、补写或覆盖报告。同步移除 `doc_review` 的绝对禁写冲突、OV 全文代写和跳过时修改主审报告的通道；批内无效产出不写 `review-log.md`、不计轮次、不冻结，按既有决策协议选择重试、跳过或阻断。plan 分段主审的最终跨段报告仍由主代理汇总生成。skill version：plan 0.5、design 0.3、tasks 0.4
 - **build 技能补齐 implementer 派发契约的三处缺口**: build 的 implementer 不经 `subagent-dispatch`、靠最终汇报文本返回结果，此前派发层失败（未返回 / 超时 / 宿主报错）无规则可循、状态词与 dispatch 词表无映射、单批派发缺少出口强校验。现新增「派发层失败」规则：先核对磁盘实况（`tasks.md` 勾选 + git status），原因复用 `runtime.build.pause_reason` 落盘，再按决策协议二选一（同模式重派续跑 / 阻断交人工），禁止静默重试，不提供中途切换派发模式（`build_mode` / `batch_dispatch` 在 Step 2 一次确定，改模式只认用户主动要求）；显式声明 `completed` / `paused` / `errored` ↔ `DONE` / `BLOCKED` / `FAILED` 的映射，build 内不混写；单批派发补与逐批同口径的出口强校验（完成数 + 无越界，不靠 implementer 自述）；Step 6 明确续跑后完成数以 `tasks.md` 勾选状态为准、不按各次汇报相加。不接入 `subagent-dispatch`（宿主直派是 H13 许可路径），不新增 state 字段。同步修正 Step 3 探测退化转 inline 的落盘：此前仅进入本会话执行而 state 仍记 `subagent_dispatch`，现将 `runtime.build.build_mode` / `workflow.build_mode` 一并改写为 `inline`、`batch_dispatch` 置回默认 `false`（两个退化触发点共用），Step 6 校验 3 相应移除「退化」例外。skill version：build 0.4
 
@@ -33,6 +34,7 @@
 
 ### Changed
 
+- **ask-question-react 策略精简冗余**: 同一规则此前最多重复 5 处（「超限 → 文本降级」在硬上限 / 能力差异表 / 核心原则 / 工具调用规范 / 失败降级小节各说一遍；「先真实调用再降级」「决策点内合并」「等待阻塞」「不硬编码工具名」等均重复 3–4 处），维护时改一处漏一处易口径漂移。现收敛为「每条规则一个权威定义 + 其余位置引用」：降级触发与流程唯一收敛在「失败 / 超限降级」小节（含「先发出一次真实调用、不得预判降级」）；「能力差异处理」与「拆问原则」两表合并为「拆问与能力适配」一张表（平台能力与拆问动作本是同一决策的两面，multiSelect / 条件依赖 / 等待阻塞各留一处）；核心原则压缩为纯索引；「单次询问呈现要求」删去与拆问表重复的「等待阻塞」条；修复「调用方 SKILL 职责」双 `4.` 编号错误与适用范围的行内粘连。所有降级纪律措辞原样保留，契约测试 5/5 通过
 - **询问工具注册表查表源改用 SessionStart 注入的 PLATFORM_ID**: `policies/ask-question-react.md` 与 `commands/flow.md` 内联注册表原先指示读 `.polaris/config.yaml` 的 `platforms` 列表取第一个命中项——该机制已被 SessionStart hook 注入的运行时环境取代（会话上下文注入 `PLATFORM_ID`，并落盘 `.polaris/.cache/runtime-env`）。现统一改为：优先取会话注入的 `PLATFORM_ID`，未注入时（hook 未运行 / 上下文被压缩）读 `runtime-env` 的 `PLATFORM_ID` 行兜底；为空或未登记仍走文本降级。注册表工具名与能力列不变
 - **decision-point 协议增补审批职责与轮次上限**: 新增「审批职责」节——默认审批人 = 当前会话用户，多人协作时按 需求方（语义/范围/验收）/ 技术负责人（方案/选型/档位）/ 实施者（执行方式/交付/归档）三角色分工，与 verify 内部既有「配置确认者/验证者/裁决者」细粒度切分不冲突（本表回答跨阶段、它回答 verify 内）。新增「轮次上限」总则——交互确认类 ≤3 轮、修复类 ≤3 轮，超限转停止条件或升级用户，收口此前分散在各技能的轮次口径
 - **intake 入口升级提示改非阻塞预警**: 入口判档「粗判更高」原先按决策点制造确认，但它不落盘、不改任何已建任务状态（权威判档在 specify 出口），本质是预警——现改为非阻塞提示「信号表显示更像 X，specify 出口将权威复核」，不再制造确认

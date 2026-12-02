@@ -1,15 +1,16 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}ship
-description: "verify 通过后完成交付：终验、分支收尾、worktree 产物合回与清理、OpenSpec 归档，并清空游标。当用户要求交付、合回、归档、完结一个 change 时使用。不要用于：verify 未完成时强行交付、写业务实现、未经用户确认直接归档。"
-version: 0.2
+description: "verify 通过后完成交付：终验、提交代码、分支收尾、worktree 产物合回与清理、OpenSpec 归档，并清空游标。当用户要求交付、合回、归档、完结一个 change 时使用。不要用于：verify 未完成时强行交付、写业务实现、未经用户确认直接归档。"
+version: 0.3
 ---
 
 # Polaris 工作流 - 阶段：交付（ship）
 
 <HARD-GATE>
-本 skill **仅**负责：在 **verify 已完成** 的前提下，做终验、分支收尾、worktree 产物合回与清理、OpenSpec 归档询问，并清理 workflow 游标。
+本 skill **仅**负责：在 **verify 已完成** 的前提下，做终验、提交本 change 的改动、分支收尾、worktree 产物合回与清理、OpenSpec 归档询问，并清理 workflow 游标。
 
 - **禁止**跳过 Step 1（ship lock）进入后续步骤（H11）
+- **禁止**跳过 Step 2.5 的提交确认：未提交改动不得被 `git worktree remove --force` 丢弃；本流程是 coding 链路里唯一执行 `git commit` 的阶段（build / verify 按约定不提交）
 - **禁止**在 `worktree.created_by_polaris_flow=true` 时，跳过 Step 4.5 的产物合回（`policies/polaris-sync.md`）直接 `git worktree remove`（H9）
 - **禁止**未按 `./policies/decision-point.md` 询问用户就执行 `/opsx:archive` / `openspec-cn archive`
 - **禁止**因 archive 失败回滚已完成的分支合并与 worktree 合回；失败时**不做归档**（不声称 archived、不移动 openspec 目录），照常进入 Step 7.1
@@ -85,6 +86,21 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 
 - 全部通过 → Step 3
 - 任一失败 → **阻断**；提示修复后重新触发 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}verify`，通过后再回 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}ship`。本阶段不写业务修复代码。
+
+### Step 2.5：提交本 change 的改动
+
+**前置**：`git status --porcelain` 为空 ⇒ 整步跳过（Step 7 摘要记「工作区已干净」），直接进 Step 3。
+
+非空 ⇒ 起草提交信息（含 `task_id` 与本 change 的一句话目标，取自 `proposal.md` / `change-brief.md`），连同 `git status` 摘要（文件数；与本 change 无关的文件单列提醒）**一并展示**，按 `./policies/decision-point.md` 三选一：
+
+| 选项 | 动作 |
+|---|---|
+| **A** 代为提交（推荐） | `git add -A` + `git commit -m "<起草的提交信息>"`（与 debug 族 closeout 同口径）；**不 push** |
+| **B** 我自己提交 | 暂停；用户提交完成后重新校验工作区，干净才进 Step 3，否则回到本步再问 |
+| **C** 先放着 | 不提交，直接进 Step 3。本流程创建过 worktree 时，Step 4.2 会因工作区不干净而阻断，届时须先提交再重进 ship |
+
+- 提交范围 = 工作区全部改动（含未跟踪文件）；`.polaris/` 运行态是否入库由各项目 `.gitignore` 决定，本步不替项目判断
+- `push` / 远端 PR 一律不代执行（交 Step 3 的分支管理）
 
 ### Step 3：分支管理（核心）
 
@@ -276,6 +292,7 @@ openspec-cn archive "$task_id" --yes
   task_id     : <task_id>
   tier          : <current_tier>（complexity=<complexity_level> / risk=<risk_level>）   # 读 state.yaml 顶层分级三字段
   分支          : <feature/...>
+  提交          : <已代提交 <sha> | 用户自行提交 | 未提交（先放着）| 工作区已干净>   # 来自 Step 2.5
   worktree      : <已合回并清理 / 已保留 / 未创建>
   产物合回      : <已合回主仓 .polaris/archive/<task_id>/ | 未合回（worktree 保留）| 部分失败：<失败项> | n/a>
   verify 总分   : <X>（来自 state.yaml 的 `runtime.verify.overall_score`）
@@ -308,6 +325,7 @@ node "$PLUGIN_ROOT/scripts/ship-cleanup.mjs" "$task_id" "$ORIGIN_REPO" || exit 1
 ## 退出条件
 
 - ship lock 已获取并在流程结束时由 trap 释放
+- Step 2.5 已处理（已代提交 / 用户自行提交 / 选先放着 / 工作区已干净）
 - `runtime.ship.status=delivered` 已写入
 - 若 `created_by_polaris_flow`：已完成 4.5，或用户选 C 且已标注 abandoned
 - Step 5.5 已处理（补齐 done / 无需补齐 / 失败已记录）
@@ -321,6 +339,7 @@ node "$PLUGIN_ROOT/scripts/ship-cleanup.mjs" "$task_id" "$ORIGIN_REPO" || exit 1
 
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 Step 1 → 重新获取 lock（注意 stale）
+- 停在 Step 2.5（用户选自行提交）→ 先确认工作区已干净，再进 Step 3；选「先放着」的，Step 4.2 阻断后先提交再重进
 - 停在 Step 4.5 中途（sync 完、remove 未完）→ **禁止**直接 remove；先确认 sync 状态再续
 - 停在 Step 6 之后、6.1 之前 → 只补 6.1，勿重做分支合并；archive=failed 时勿假装已归档
 - 停在 Step 5.5 补齐失败 → 不阻断；照常进入 Step 6，建议用户选 B 暂不归档

@@ -405,7 +405,7 @@ flowchart TD
 flowchart TD
     subgraph PRE["前置闸门"]
         V0["Step 1 接收 `intake` 交接（取 task_id / worktree_path）<br/>入口校验：见技能正文"]
-        V1{"Step 1 dirty worktree<br/>硬闸门"}
+        V1["Step 2 登记工作区状态<br/>取 commit SHA（干净 = HEAD；不干净 = HEAD+dirty:指纹）· 不阻断"]
         V2["Step 2 命令获取（模式无关）"]
         V3{"Step 3 编译 / 构建闸门<br/>硬闸门"}
         V0 --> V1 --> V2 --> V3
@@ -435,7 +435,6 @@ flowchart TD
     V3 --> V4
     V12 --> V13
     FAIL["验证失败决策（阻塞点）<br/>A 回 build 修复 / B 接受风险并记 override / C 放弃"]
-    V1 -->|"dirty 属本 change"| FAIL
     V3 -->|"不通过"| FAIL
     V6 -->|"不通过"| FAIL
     V10 -->|"不通过"| FAIL
@@ -446,8 +445,8 @@ flowchart TD
     classDef step fill:#f1f8e9,stroke:#689f38,color:#33691e
     classDef gate fill:#fdecea,stroke:#d93025,color:#a50e0e
     classDef out fill:#e8f0fe,stroke:#1a73e8,color:#174ea6
-    class V0,V2,V4,V5,V6,V7,V8,V9,V10,V11,V12,V13,V14,V15,V16 step
-    class V1,V3,FAIL gate
+    H0 --> V0,V1,V2,V4,V5,V6,V7,V8,V9,V10,V11,V12,V13,V14,V15,V16 step
+    class V3,FAIL gate
     class VFINAL out
 ```
 
@@ -469,7 +468,14 @@ flowchart TD
     H0["Step 0 获取 ship lock（串行保护）<br/>stale ≥30min 须用户显式确认清理"]
     H0 --> H1["Step 1 终验<br/>verification-before-completion 冒烟"]
     H1 -->|"失败"| HFAIL["阻断：修复后重跑 verify，通过再回 ship"]
-    H1 -->|"通过"| H2["Step 2 分支管理（核心）<br/>finishing-a-development-branch：PR / merge / cleanup"]
+    H1 -->|"通过"| HC25{"2.5 工作区有未提交改动？"}
+    HC25 -->|"否"| H2
+    HC25 -->|"是"| HC25A{"2.5 提交确认<br/>阻塞点"}
+    HC25A -->|"A 代提交（不 push）"| H25A["git add -A + git commit"]
+    HC25A -->|"B 用户自行提交"| H25B["暂停，干净后继续"]
+    HC25A -->|"C 先放着"| H2
+    H25A --> H2["Step 3 分支管理（核心）<br/>finishing-a-development-branch：PR / merge / cleanup"]
+    H25B --> H2
     H2 --> HC3{"Step 3 本流程创建过 worktree？"}
     HC3 -->|"否 · 整段跳过"| H4
     HC3 -->|"是"| H32["3.2 脏检查 + 合并状态判定"]
@@ -493,7 +499,7 @@ flowchart TD
     classDef gate fill:#fdecea,stroke:#d93025,color:#a50e0e
     classDef out fill:#e8f0fe,stroke:#1a73e8,color:#174ea6
     class H0,H1,H2,H32,H34,H35,H36,H4,H45,H52,H6,H61 step
-    class HC3,HC33,HC45,H5 gate
+    class HC3,HC33,HC45,H5,HC25,HC25A gate
     class HFAIL,HDONE out
 ```
 
@@ -558,6 +564,7 @@ flowchart TD
 | `verify` | 4 / 15 | 意图验收确认；人工业务语义确认（质量底线） | 全档 |
 | `verify` | 各闸门与检查项触发（全局决策点） | 验证失败 / override / 规格漂移决策 | A 回 build / B 接受风险并记 override / C 放弃 |
 | `verify` | 15 | 人工业务语义确认 | 必现（light / full 都要） |
+| `ship` | 2.5 | 工作区有未提交改动时 | 3（代提交不 push / 用户自行提交 / 先放着） |
 | `ship` | 3.3 | worktree 未合并时 | 3（已 PR 合并 / 本地 rebase-ff / 暂不处理） |
 | `ship` | 5.1 | 是否归档 | 3（立即归档 / 暂不归档 / 跳过） |
 | `retro` | 5 | 复盘报告是否落盘 | 2（需要 / 不需要） |

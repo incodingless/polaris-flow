@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}verify
 description: "验证 build 产出并落盘测试证据：编译检查、需求验收、合规审计、单元/集成/契约测试、覆盖率与代码评审、人工确认。当用户要求验证实现、跑测试、验收、审计实施产出、落盘测试证据时使用。不要用于：写代码（走 build）、交付与归档（走 ship）。"
-version: 0.7
+version: 0.8
 ---
 
 # Polaris 工作流 - 阶段：验证（verify）
@@ -15,7 +15,7 @@ version: 0.7
 - **禁止**未过 Step 4 编译闸门而继续（探不到构建入口时按 `No-Verification` 记，不阻断）
 - **禁止**从 `state.yaml` 顶层的 `verify_mode` 读取强度 —— 唯一来源是 `runtime.verify.verify_mode`（顶层那份是默认生成的历史遗留死值）
 - **禁止**下调 `risk_level` —— 两轴复核**只升不降**（判据唯一源：`./policies/complexity-review.md`）；确需下调**必须**由用户按 `./policies/decision-point.md` 显式确认后再改
-- **禁止**本阶段做分支合并 / PR / worktree 合回 / `/opsx:archive`（那是 ship）
+- **禁止**本阶段做 `git commit` / 分支合并 / PR / worktree 合回 / `/opsx:archive`（提交在 ship，其余也是 ship）；工作区有未提交改动是常态（build 按约定不提交），**不是失败项**，不得因此回 build 或要求补提交
 - **禁止**本阶段编写业务实现代码；用户确认修复后回 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}build`，不得在 verify 内静默改实现
 - **禁止**未按 `./policies/decision-point.md` 获得用户对「验证失败 / override / 规格漂移」的明确选择就继续或接受偏差
 - **禁止**用主代理（生成方）自审替代 Step 15 的**独立**代码评审；无独立 subagent 能力时按 Step 15 的「降级决策」走，不得默认自审、不得把降级结果写成独立评审
@@ -46,7 +46,7 @@ version: 0.7
 | workflow 游标 | `.polaris/workflow.yaml`（写入走 `scripts/workflow-entry.mjs`） |
 
 > **链路**：`specify → plan → (design 可选) → tasks → build → **verify** → ship`。
-> Step 1–17 **按顺序执行，任一步未完成不得进入下一步**；两道硬闸门（Step 2 的 dirty 处置、Step 4 的编译闸门）不过即停。
+> Step 1–17 **按顺序执行，任一步未完成不得进入下一步**；一道硬闸门（Step 4 的编译闸门）不过即停。
 > Step 15（独立代码评审）与 Step 16（人工验证）是内嵌的**子步，不是阶段** —— 不占游标、不写 `phase`。
 
 ## Metrics 存储约定
@@ -72,7 +72,7 @@ version: 0.7
 
 | 段 | 步骤 | 强度 |
 |----|------|------|
-| 前置 | Step 1 接收 `intake` 交接（取 `task_id`）+ 入口校验 · Step 2 处理 dirty worktree | always |
+| 前置 | Step 1 接收 `intake` 交接（取 `task_id`）+ 入口校验 · Step 2 登记工作区状态（取 commit SHA） | always |
 | 模式无关基底 | Step 3 命令获取（`build` + `unit`）· Step 4 编译 / 构建闸门 · Step 5 意图验收 · Step 6 自动检查项 · Step 7 单元测试 · Step 8 覆盖率打分 + 强度补强 | always |
 | 强度分流后 | Step 9 确定 `verify_mode` · Step 10 命令获取（按强度）· Step 11 契约测试 · Step 12 集成测试 · Step 13 功能测试 · Step 14 收口清单 | 按 `verify_mode` 与触发条件 |
 | 收口与人 | Step 15 独立代码评审 · Step 16 人工验证 · Step 17 落盘证据 + 出口推进 | Step 15 按 `review_mode`；Step 16 必现 |
@@ -121,19 +121,30 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set --repo-root "$REPO_ROOT" --
 - 字段缺失（老任务 / 非 specify 入口）→ 按 `standard` 兜底并在报告中标注「无初判，按默认档」
 - 本步**只读不判**；复核统一在 Step 9
 
-### Step 2：处理dirty worktree（硬闸门）
+### Step 2：登记工作区状态（取 commit SHA）
 
-输出：`[polaris-flow 开发]验证 - 进入 Step 2: 检查 dirty worktree`
+输出：`[polaris-flow 开发]验证 - 进入 Step 2: 登记工作区状态`
 
-验证开始前检查未提交改动（按下表执行）：
+build 按约定**不提交**（提交在 ship），所以被验证的是「`HEAD` + 工作区未提交改动」。本步**只登记、不阻断、不提交、不回 build**：
+
+```bash
+HEAD_SHA=$(git rev-parse HEAD)
+DIRTY=$(git status --porcelain | wc -l | tr -d ' ')
+WORKTREE_FP=$( { git diff HEAD; git -c core.quotepath=false ls-files --others --exclude-standard | sort | while IFS= read -r f; do shasum -a 256 "$f"; done; } | shasum -a 256 | cut -c1-12)
+```
+
+| 工作区 | commit SHA 记法 |
+|---|---|
+| `DIRTY` = 0（干净） | `$HEAD_SHA` |
+| `DIRTY` > 0 | `$HEAD_SHA+dirty:$WORKTREE_FP` |
+| 仓库无提交记录（`git rev-parse HEAD` 失败） | `no-commit`；照常继续 |
+
+后续 Step 4 / 7 / 11–13 的证据统一写上表得出的 commit SHA（字段定义见 `./policies/test-execution.md`）。
 
 | 情况 | 动作 |
 |------|------|
-| dirty 属于当前 change 的实现 / 测试 / tasks / specs / design / detailed-design | **不**在 verify 内修复或提交；记失败项 → [验证失败决策](#验证失败决策阻塞点) |
-| dirty 仅为本阶段产物（验证报告草稿等） | 可继续 |
-| 已实现但 `tasks.md` 仍有未勾选 | 视为 build 状态滞后 → [验证失败决策](#验证失败决策阻塞点) |
-
-用户选择「回 build 修复」后，才允许调用 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}build`；本 skill 只写 `runtime.verify.status: failed` 与失败原因，**不**改 `phase`（由用户确认后主代理再把 phase 设回 build，或由 build 入口接受「从 verify 回退」的显式选择）。
+| 未提交改动属于本 change（实现 / 测试 / tasks / specs / design / detailed-design / 验证产物） | 正常态，登记后继续 |
+| 混有与本 change 无关的改动 | 不处置；在报告「工作区状态」段注明文件数，由用户在 ship 提交前决定是否拆分 |
 
 ### Step 3：命令获取（模式无关）
 
@@ -651,7 +662,7 @@ done
 
 | 选项 | 动作 |
 |------|------|
-| A | 在 `detailed-design.md` 追加 `## Implementation Divergence` 记录原因（本阶段允许产物；不得因此再触发 Step 2 dirty 失败环）；**`runtime.design.status=skipped` 时无此文件，改为在 `reviews/verify-report.md` 记录偏差** |
+| A | 在 `detailed-design.md` 追加 `## Implementation Divergence` 记录原因（本阶段允许产物；Step 2 只登记工作区状态，追加文件不构成失败）；**`runtime.design.status=skipped` 时无此文件，改为在 `reviews/verify-report.md` 记录偏差** |
 | B | 用户确认后回 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}build`（或回 design/tasks，由用户选），更新设计与 specs |
 | C | 确认偏差可接受，继续；报告中记录接受原因与影响 |
 
@@ -860,7 +871,7 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 
 验证通过后：
 
-1. 确保 `openspec/changes/<task_id>/reviews/verify-report.md` 已写完整结论（含 **两轴分级（`complexity_level` / `risk_level`（含复核结论与升档理由）/ `current_tier`）**、Constitution 摘要、overall_score、light/full、各检查项、**Step 4 编译闸门结论**、**Step 7 / 11–13 的测试证据链（命令 + 退出码 + 输出摘要 + commit SHA + 三段判读结论 + flaky 标注 + 各项 `No-Verification`）**、**Step 15 代码评审的回报状态与 Critical/Major 计数**、**Step 16 业务语义确认结论**）
+1. 确保 `openspec/changes/<task_id>/reviews/verify-report.md` 已写完整结论（含 **两轴分级（`complexity_level` / `risk_level`（含复核结论与升档理由）/ `current_tier`）**、Constitution 摘要、overall_score、light/full、各检查项、**Step 4 编译闸门结论**、**Step 2 工作区状态（commit SHA 记法 + 混入的无关改动文件数）**、**Step 7 / 11–13 的测试证据链（命令 + 退出码 + 输出摘要 + commit SHA + 三段判读结论 + flaky 标注 + 各项 `No-Verification`）**、**Step 15 代码评审的回报状态与 Critical/Major 计数**、**Step 16 业务语义确认结论**）
 2. 更新 `state.yaml`：
 
 ```bash

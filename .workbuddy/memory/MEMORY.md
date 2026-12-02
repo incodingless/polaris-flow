@@ -31,6 +31,10 @@
 - skill 级 version（2026-11-25 敲定）：SKILL.md frontmatter 的 `version` **各自独立维护、不用统一**——改哪个技能就哪个 bump 1 个小版本（minor），不追求族内一致；项目级（package.json）仍是发布锚点，与 skill 级解耦。
 - build 派发模式（2026-12-01 敲定）：`build_mode` / `batch_dispatch` 在 Step 2 **一次确定，中途不自动切换**；唯一自动切换 = Step 3 probe 退化转 inline（在任何派发之前）；改模式只认用户主动要求。任何失败处理规则不得新造「切 inline / 改分批」选项。**state 记的模式必须等于实际执行模式**：Step 3 退化转 inline 时同步改写 `runtime.build.build_mode` / `workflow.build_mode` = `inline`、`batch_dispatch` = `false`。
 
+## 提交归属（2026-12-02 敲定，勿回退）
+- coding 链路里**唯一**执行 `git commit` 的位置 = `ship` Step 2.5（终验后、分支管理前，三选项：代提交不 push / 自行提交 / 先放着）。build / verify 按约定不提交。
+- verify **不得**因「本 change 的改动未提交」阻断或回 build；Step 2 只登记工作区状态。工作区不干净时证据 commit SHA 写 `<HEAD SHA>+dirty:<工作区指纹>`（算法唯一出处 = verify Step 2）。
+
 ## state.yaml 写入（2026-10-16 审计）
 - state 不套骨架：字段靠增量长出，「字段缺失」是常态，不是异常。
 - ⚠️ `worktree.ts:141-158` 用 `appendFile` 追加顶层 `worktree:` 块 —— 全仓唯一绕过 task-state-entry 锁的写入；重复键会让 `yaml` 库抛错。
