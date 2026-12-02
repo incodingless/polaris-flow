@@ -33,6 +33,7 @@
 
 ### Changed
 
+- **询问工具注册表查表源改用 SessionStart 注入的 PLATFORM_ID**: `policies/ask-question-react.md` 与 `commands/flow.md` 内联注册表原先指示读 `.polaris/config.yaml` 的 `platforms` 列表取第一个命中项——该机制已被 SessionStart hook 注入的运行时环境取代（会话上下文注入 `PLATFORM_ID`，并落盘 `.polaris/.cache/runtime-env`）。现统一改为：优先取会话注入的 `PLATFORM_ID`，未注入时（hook 未运行 / 上下文被压缩）读 `runtime-env` 的 `PLATFORM_ID` 行兜底；为空或未登记仍走文本降级。注册表工具名与能力列不变
 - **decision-point 协议增补审批职责与轮次上限**: 新增「审批职责」节——默认审批人 = 当前会话用户，多人协作时按 需求方（语义/范围/验收）/ 技术负责人（方案/选型/档位）/ 实施者（执行方式/交付/归档）三角色分工，与 verify 内部既有「配置确认者/验证者/裁决者」细粒度切分不冲突（本表回答跨阶段、它回答 verify 内）。新增「轮次上限」总则——交互确认类 ≤3 轮、修复类 ≤3 轮，超限转停止条件或升级用户，收口此前分散在各技能的轮次口径
 - **intake 入口升级提示改非阻塞预警**: 入口判档「粗判更高」原先按决策点制造确认，但它不落盘、不改任何已建任务状态（权威判档在 specify 出口），本质是预警——现改为非阻塞提示「信号表显示更像 X，specify 出口将权威复核」，不再制造确认
 - **plan 去除与 specify 的重复确认**: plan Step 3.3「用户最终确认 intention」原先与 specify Step 5.3 对同一份已锁定文档双重确认——现降级为仅在 fallback（无 intention、以原始 prompt 为输入）时确认，文件完整路径直接进提案
