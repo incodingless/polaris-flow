@@ -342,13 +342,11 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
   --phase diagnose --next-phase patch
 ```
 
-输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**）。
-先按「自动衔接下一阶段」一节运行 `state next`，**下一步的技能名与括注均取自其输出**
-—— `SKILL` 直填；括注按 `NEXT` 取（`manual` → 「建议新开会话」；`auto` → 「可同会话继续」）。**两者都不得写死**：
+运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**「只告知」一套输出阶段完成提示；
+状态行与「恢复」行取下方值：
 
 ```text
 [polaris-flow 调试]缺陷修复 - 阶段完成，状态已落盘。
-下一步：/<SKILL>（建议新开会话 | 可同会话继续）。
 恢复：先读 .polaris/tasks/<issue_id>/ 的 diagnose-brief.md 与 rca-report.md（有 tasks.md 一并读），再从下一步技能的 Step 0 开始。
 ```
 
@@ -365,13 +363,3 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 - 停在 **Step 3（工作区准备）** → 先确认 worktree / 分支是否已建，再续
 - 停在 **Step 4–5（档案落盘 / 根因分析）** → 读已落盘的 `diagnose-brief.md`，从未补齐的节续做
 - 停在 **Step 6（设计修复方案）** → 只补 `tasks.md` 与 `tasks-lint`，**不重做**根因分析
-- 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
-```

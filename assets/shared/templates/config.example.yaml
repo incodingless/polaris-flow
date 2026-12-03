@@ -72,7 +72,7 @@ context-compression: beta
 
 # 自动衔接下一阶段
 # 可选值: auto-自动衔接（须 context-compression 非 off）| off-手动衔接
-# 出厂默认 off：每个技能完成后停下，提示新开会话并输入下一技能名
+# 出厂默认 off：每个阶段完成后停下并告知下一阶段，由用户新开会话后进入
 auto-transition: off
 
 # 宿主形态（影响「压缩上下文」的提示语：IDE 点按钮 / CLI 输入斜杠命令）

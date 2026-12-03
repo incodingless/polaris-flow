@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}specify
 description: "把用户需求经澄清与确认后落地为 intention.md。当用户要求澄清需求、理清「要做什么」、把一句话需求展开成结构化需求文档时使用。不要用于：生成提案四件套（走 plan）、写实施计划（走 tasks）、写代码（走 build）。"
-version: 0.2
+version: 0.3
 ---
 # Polaris 工作流 - 阶段1：澄清
 
@@ -305,22 +305,12 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 
 输出：`[polaris-flow 开发]澄清需求 - 澄清阶段完成：.polaris/tasks/<task_id>/intention.md 已锁定；state 已更新；分级初判 = complexity=<...> / risk=<...> → current_tier=<...>（幅度=<...>/深度=<...>/风险=<...>）；出口判档 = <当前档> → <目标档>（未变 | 已升档 <当前档>→<目标档> | 已降档 <当前档>→<目标档>）。`
 
-输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**，`NEXT` 取 manual/auto 对应一套）。
-先按「自动衔接下一阶段」一节运行 `state next`，`<SKILL>` 与 `<mode>` 均取自其输出，**不得写死**。
-本技能填写的状态行与「恢复」行（「下一步」「操作」两行以模板为准，不在此复制）：
+运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**（`NEXT` 为 manual / auto 取对应一套）输出阶段完成提示。
+状态行与「恢复」行取下方值：
 
 ```text
 [polaris-flow 开发]澄清需求 - 阶段完成，状态已落盘。
 恢复：先读 .polaris/tasks/<task_id>/intention.md（首行即 task_id），再从下一步技能的 Step 0 开始。
-```
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
 ```
 
 ---
@@ -339,4 +329,3 @@ polaris-flow state next <change-name>
 - 停在 **5.4.1（分级初判）** → 三个字段已有值则直接用，**勿重判**；只缺部分字段则补齐缺失项（`current_tier` 须与两轴取高一致）
 - 停在 **5.5（阶段未推进）** → 补执行 5.5：先核对**出口判档**结论是否已落盘（`workflow.mode` 是否已是目标档；`set` 幂等，未落则补写），再跑 `complete-phase`；**勿重跑 finalize**（目录已改名，重跑会撞 `FINAL_EXIT=1`）
 - 恢复依据是**落盘产物**（首行 `task_id` + draft 目录），不依赖会话记忆
-- 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」

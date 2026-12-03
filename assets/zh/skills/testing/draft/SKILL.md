@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}testing{{SKN_SPR}}draft
 description: 触发场景：用户已有《测试计划》testcase_plan.md（含测试意图清单、范围与粒度、分层与自动化策略），需要据此写出功能用例集——正向主干、反向场景、边界取点、数据构造脚本、分层标注与双向追溯矩阵（如「写测试用例」「产出用例集」「按计划写用例」「测试用例草稿」）。本技能覆盖单个阶段：基于测试计划产出功能用例集 test-cases.md。硬性约束：用例源于需求不源于想象；每条用例只验证一个行为点；无来源的孤儿用例必须删除；场景枚举按 6 大类逐类过、不适用者显式标「无」。
-version: 0.1
+version: 0.2
 ---
 
 # 测试用例-编写用例集
@@ -203,11 +203,10 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
   --phase draft --next-phase refine
 ```
 
-2. 输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**）。先按「自动衔接下一阶段」运行 `state next`，**技能名与括注均取自其输出**（`SKILL` 直填；`NEXT` 为 `manual` → 「建议新开会话」，为 `auto` → 「可同会话继续」），**不得写死**：
+2. 运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**「只告知」一套输出阶段完成提示；状态行与「恢复」行取下方值：
 
 ```text
 [polaris-flow 测试用例] 编写用例集 - 阶段完成，状态已落盘。
-下一步：/<SKILL>（建议新开会话 | 可同会话继续）。
 恢复：先读 .polaris/testcases/<task_id>/test-cases.md 的「追溯矩阵」与「分类覆盖声明」，再从下一步技能的 Step 0 开始。
 ```
 
@@ -228,13 +227,3 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 - 停在 **Step 2–6** → 读 `test-cases.md` 已落盘的功能点范围，从未完成的模块继续，不重写已完成部分
 - 停在 **Step 7**（覆盖校验）→ 直接重建覆盖矩阵（计划与用例集均已落盘，无需重扫 PRD）
 - 停在 **Step 8** → 只补落盘与阶段推进，**不重做**前面的用例编写
-- 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
-```

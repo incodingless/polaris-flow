@@ -1,6 +1,6 @@
 {
   "name": "polaris-flow",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "All-in-one Polaris workflow platform: install, OpenSpec schema, skills, and dashboard for AI coding environments",
   "keywords": [
     "polaris-flow",

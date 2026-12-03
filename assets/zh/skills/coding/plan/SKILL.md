@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}plan
 description: "基于已锁定的 intention.md 生成 OpenSpec 四件套（proposal / specs / design / tasks）并经独立评审。当用户要求生成提案、写规格契约、做方案设计、产出 OpenSpec 四件套时使用。不要用于：澄清需求（走 specify）、深化为详细技术设计（走 design）、拆实施任务（走 tasks）。"
-version: 0.5
+version: 0.6
 ---
 
 # Polaris 工作流 - 阶段：提案（plan）
@@ -513,9 +513,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 
 输出：`[polaris-flow 开发]提案 - 提案阶段完成：四件套已落盘；plan-review 已处理；intention.md 已迁入；已跳过深度设计（runtime.design.status=skipped，tasks.md 为粗骨架，细计划由 `tasks` 阶段覆写）。`
 
-**A / B 两分支共用同一出口**，输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**，`NEXT` 取 manual/auto 对应一套）。
-先按「自动衔接下一阶段」一节运行 `state next`，`<SKILL>` 与 `<mode>` 均取自其输出
-（A 分支应得 `design`、B 分支应得 `tasks`，但**以脚本输出为准，不得写死**）。本技能填写的状态行与「恢复」行（「下一步」「操作」两行以模板为准，不在此复制）：
+**A / B 两分支共用同一出口**，运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**（`NEXT` 为 manual / auto 取对应一套）输出阶段完成提示。
+状态行与「恢复」行取下方值（A 分支应得 `design`、B 分支应得 `tasks`，但以脚本输出为准）：
 
 ```text
 [polaris-flow 开发]提案 - 阶段完成，状态已落盘。
@@ -537,12 +536,3 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 若停在 5.2/5.4 未消化 → 先完成评审消化，勿无故重跑 `/opsx:propose` 或整段 5.4。
 若停在 5.1 未通过 → 先补齐四件套 / 修 lint，再进 5.2。
 若停在 6.1 决策点 → 完成深化设计决策（A 深化 / B 跳过）后再按 6.2 推进 phase。
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
-```

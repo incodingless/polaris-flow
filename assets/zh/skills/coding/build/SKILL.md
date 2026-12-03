@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}build
 description: "按已评审的实施计划 tasks.md 完成编码实现。当用户要求按计划写代码、实施某个 change、开始编码时使用。不要用于：改需求（走 specify）、改计划（走 tasks）、验收与测试（走 verify）。"
-version: 0.5
+version: 0.6
 ---
 
 # Polaris 工作流 - 阶段：构建（build）
@@ -447,9 +447,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   review    : <final_review 值>
 ```
 
-输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**，`NEXT` 取 manual/auto 对应一套）。
-先按「自动衔接下一阶段」一节运行 `state next`，`<SKILL>` 与 `<mode>` 均取自其输出，**不得写死**。
-本技能填写的状态行与「恢复」行（「下一步」「操作」两行以模板为准，不在此复制）：
+运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**（`NEXT` 为 manual / auto 取对应一套）输出阶段完成提示。
+状态行与「恢复」行取下方值：
 
 ```text
 [polaris-flow 开发]构建 - 阶段完成，状态已落盘。
@@ -478,13 +477,3 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 - 停在 apply pause → 从 Step 4 续，勿重选模式（除非用户要求）  
 - 停在 Step 5 审查未完成 → 从 Step 5 续  
 - 勿重新跑 plan / 勿调用 `writing-plans`
-- 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
-```

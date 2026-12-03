@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}verify
 description: "验证 build 产出并落盘测试证据：编译检查、需求验收、合规审计、单元/集成/契约测试、覆盖率与代码评审、人工确认。当用户要求验证实现、跑测试、验收、审计实施产出、落盘测试证据时使用。不要用于：写代码（走 build）、交付与归档（走 ship）。"
-version: 0.8
+version: 0.9
 ---
 
 # Polaris 工作流 - 阶段：验证（verify）
@@ -913,9 +913,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   report    : openspec/changes/<task_id>/reviews/verify-report.md
 ```
 
-输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**，`NEXT` 取 manual/auto 对应一套）。
-先按「自动衔接下一阶段」一节运行 `state next`，`<SKILL>` 与 `<mode>` 均取自其输出，**不得写死**。
-本技能填写的状态行与「恢复」行（「下一步」「操作」两行以模板为准，不在此复制）：
+运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**（`NEXT` 为 manual / auto 取对应一套）输出阶段完成提示。
+状态行与「恢复」行取下方值：
 
 ```text
 [polaris-flow 开发]验证 - 阶段完成，状态已落盘。
@@ -995,13 +994,3 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 - 停在 Step 16 → 从人工确认续；`runtime.verify.semantics_review` 未写即视为**未处理**（不得因「上次好像确认过」而放行）
 - 停在失败决策 → 从决策点续，勿重跑已通过的检查项（除非用户要求全量重跑）
 - 勿重新跑 build apply；勿进入 ship 直到出口校验通过
-- 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
-```

@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}design
 description: "把 plan 阶段的高层 design.md 深化为可实施的详细技术设计（detailed-design.md）并完成评审。当用户要求深化设计、细化技术方案、产出详细设计文档时使用。不要用于：生成高层方案（走 plan）、拆实施任务（走 tasks）、写代码（走 build）。"
-version: 0.3
+version: 0.4
 ---
 
 # Polaris 工作流 - 阶段：深度设计（design）
@@ -249,9 +249,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 输出：`[polaris-flow 开发]深度设计 - 阶段完成：openspec/changes/<task_id>/detailed-design.md 已锁定。`
 
-输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**，`NEXT` 取 manual/auto 对应一套）。
-先按「自动衔接下一阶段」一节运行 `state next`，`<SKILL>` 与 `<mode>` 均取自其输出，**不得写死**。
-本技能填写的状态行与「恢复」行（「下一步」「操作」两行以模板为准，不在此复制）：
+运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**（`NEXT` 为 manual / auto 取对应一套）输出阶段完成提示。
+状态行与「恢复」行取下方值：
 
 ```text
 [polaris-flow 开发]深度设计 - 阶段完成，状态已落盘。
@@ -278,13 +277,3 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 - 停在 **Step 4.3（主动式压缩）** → 产物已落盘，直接进 Step 5
 - 停在 **Step 5.1 / 5.2** → 先完成 5.3 消化（未消化 Critical 不得完成）
 - 停在 **Step 6** → 只补状态写入与阶段推进，**不重做** Step 4
-- 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
-```

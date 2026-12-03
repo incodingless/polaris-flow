@@ -19,6 +19,13 @@
 - 执行层 Step1「接收 intake 交接」：必给 `task_id` + `worktree_path`（空=主仓）；没有则阻断。
 - retro = 调度层唯一豁免：不进序列、不需 `task_id`、由用户直接调用。
 
+## 自动衔接（`policies/auto-transition.md`，2026-12-02 敲定方案 B）
+- manual / auto 两套衔接**只属于 coding 族**（唯一有 `intake` 与档位入口）；prd / testing / prototype / debug 四族出口只告知下一阶段（层级 C 模板第三套「只告知」）。
+- `state.yaml` 顶层 `phase` 是阶段唯一存放处：它只回答「下一个阶段是谁」，「本技能做到第几步」一律看落盘产物。旧说法「非权威镜像」作废。
+- `NEXT: done` = 没有可衔接的下一阶段，不是「流程完成」；出口先确认 `state.yaml` 可读。
+- 测试口径：assets 相关子集 = skills-install / manifest / state-next / phase-validation / task-kind-phases / prd-skill-next-phase-guard / session-start(+paths)，`NODE_OPTIONS=` 前置，约 2 秒。
+- 🔴 policy 文件**不得引用 `docs/specs/`**（2026-12-02 用户纠正）：技能要用的依据（如压缩动作表）必须内联在 policy 自身。
+
 ## 值域（勿再动）
 - `complexity_level`/`risk_level`/`current_tier` = `trivial|standard|critical`。
 - 分级→档位映射单源（`risk-signals.md` §1）：trivial→tweak / standard→normal / critical→strict。

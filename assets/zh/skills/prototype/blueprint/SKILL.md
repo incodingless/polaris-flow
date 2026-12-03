@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}prototype{{SKN_SPR}}blueprint
 description: "当用户要从需求做出一个原型时使用——本技能是原型开发链的入口：只出《原型蓝图》并交人工确认，确认后由 build 制作、由 ship 评审并归档。用户要求：做个原型 / 制作原型 / 画原型 / 生成原型 / 从需求到原型交付 / 把需求转成原型 / 这个需求要做哪些页面 / 页面清单怎么定 / 梳理信息架构 / 出原型蓝图 / 先别做原型先说思路 / 需求转成页面结构。不触发：已有已确认蓝图、只要按蓝图继续做或重做已有原型（走 polaris{{SKN_SPR}}prototype{{SKN_SPR}}build）、只评审已有原型（走 polaris{{SKN_SPR}}prototype{{SKN_SPR}}review）、只做交付归档与任务收尾（走 polaris{{SKN_SPR}}prototype{{SKN_SPR}}ship）、只写 PRD 或需求文档、只做需求澄清与需求评审、只要低保真线稿或页面流程图（走 lofi-prototype）、只要技术方案 / 接口设计 / 数据库设计、只要视觉走查或设计规范文档。"
-version: 1.1.0
+version: 1.2.0
 ---
 
 # 原型蓝图 · 需求理解与制作思路
@@ -285,13 +285,11 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
   --phase blueprint --next-phase build
 ```
 
-2. 输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**）。
-   先按「自动衔接下一阶段」一节运行 `state next`，**下一步的技能名与括注均取自其输出**
-   —— `SKILL` 直填；括注按 `NEXT` 取（`manual` → 「建议新开会话」；`auto` → 「可同会话继续」）。**两者都不得写死**：
+2. 运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**「只告知」一套输出阶段完成提示；
+   状态行与「恢复」行取下方值：
 
 ```text
 [polaris-flow 原型] 原型蓝图 - 环节完成，状态已落盘。
-下一步：/<SKILL>（建议新开会话 | 可同会话继续）。
 恢复：先读 .polaris/tasks/<task_id>/state.yaml 的 work_dir，再读该目录下 blueprint.md 与四份分项（task-card / golden-flow / ia / page-list），从下一步技能的 Step 0 开始。
 ```
 
@@ -314,13 +312,3 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 - 停在 **Step 3.x** → 按已落盘的最后一份分项续做（四份分项互相独立，缺哪份补哪份）
 - 停在 **Step 4（人工确认）** → 重新发起确认；**不得**因为「文档已齐全」自行判定为已确认
 - 停在 **Step 5** → 只补阶段推进与状态写入，**不重做** Step 3
-- 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
-```

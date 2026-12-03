@@ -255,3 +255,15 @@ Task 1 已建的表（`phases` / `artifacts` / 派生函数）**不受影响**�
 
 - **C 案（收权）**：技能不再自己写 phase，改由统一的阶段推进原语在**一处**完成「完成当前 + 前移游标 + 同步 state.yaml」。它要改 12 个技能文件、34 处调用，是 A 案之后的独立里程碑。D14（`state.yaml.phase` 去留）随之决定。
 - **预设路由**（`auto-transition.md` 的 hotfix/tweak 分派）：`_channel` 参数已随本次删除，若要实现需先定「谁来决定预设」。
+
+## 九、阶段写入校验的运行时行为（2026-12-02 自 `auto-transition.md` 迁入）
+
+原载于 `assets/zh/policies/auto-transition.md` 的「阶段名的合法值」一节；它讲的是阶段写入校验，
+与技能衔接无关，故迁到本文（G3 的补充说明）。
+
+- `task-state-entry enter-phase / complete-phase` 的 `--phase` / `--next-phase` 会拒绝未知阶段、
+  打印合法集合并以退出码 3 中止（`workflow-entry` 已不写阶段，故不再有该校验）。
+- 合法值 = 该 kind 阶段表已登记阶段 ∪ `idle` ∪ 历史别名 `delivery`/`archive`。
+- `idle` 不是阶段（「无阶段」空值），不占进度分母，但**允许写入**（存量数据与 initPatches 都写它）。
+- 确需写入表外值（一次性修正存量数据）时加 `--force-phase`；**绕过不静默**，会记入
+  `.polaris/overrides.log`（含当时合法集合，便于事后判断该不该放行）。

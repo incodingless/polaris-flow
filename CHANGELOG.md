@@ -1,5 +1,17 @@
 # Changelog
 
+## What's Changed [0.12.0] - 2026-12-02
+
+### Changed
+
+- **auto-transition 协议修正自相矛盾并明确适用范围**: `assets/zh/policies/auto-transition.md` 此前一处说 `state.yaml.phase` 是阶段的唯一存放处、另一处又说它是「非权威镜像」不要读，而 `state next` 读的正是它；现统一为「`phase` 只回答下一个阶段是谁，本技能做到第几步看落盘产物」。`NEXT: done` 原写成「流程已完成」，实际还包含任务已不在途、当前是入口或旁路阶段、`state.yaml` 读不到三种情况，现改为「没有可衔接的下一阶段」，并要求出口先确认 `state.yaml` 可读，读不到按故障回报。新增「适用范围」：manual / auto 两套衔接只属于有调度层 `intake` 与档位入口的 coding 族；prd / testing / prototype / debug 四族出口只告知下一阶段、不经调度层衔接，层级 C 提示语模板相应新增「只告知」一套。去重：manual / auto 命中条件、`<SKILL>` 不是调用目标、非法组合各只保留一处，补上「未声明即 manual」的出厂默认；auto 执行序由六步减为五步，删去「把下一步写进落盘文件」（未指明文件，且与「`state.yaml` 不记步骤进度」冲突 —— 下一阶段已由 `phase` 落盘）。「阶段名的合法值」一节与衔接无关，迁至 `docs/specs/2026-09-19-phase-truth-unification-design.md` §九；压缩动作表（五平台 × IDE / CLI 形态）连同 `CONTEXT_COMPRESSION_ACTION` 的生成规则从设计文档内联进本文件「压缩动作表」，技能不再需要跳到 `docs/specs/` 才能看懂提示语里的动作从哪来
+- **阶段出口与 auto-transition 协议对齐**: `state next` 手动模式的 `HINT` 原写「请新开会话并执行 /<技能全名>」，把技能名当命令、且与协议相反（coding 族应从入口技能进入、由 `intake` 转交，不直接加载下一技能）；现按族区分：coding 族提示「新开会话并从入口技能进入，由 intake 转交」，其余四族提示「新开会话后加载 <技能名>」，技能名不再加斜杠。prd / testing / prototype / debug 十个阶段技能的出口样例原先仍是旧形状「下一步：/<SKILL>（建议新开会话 | 可同会话继续）」，现统一改为协议层级 C 的「只告知」一套：`<SKILL>` 与「操作」行按 `NEXT` 取自 `state next` 输出，技能正文只填状态行与「恢复」行。顺带修掉三处过期内容：`tasks` Step 3 引用本协议里不存在的「同级原则」、`prd refine` 恢复清单仍称 `state.yaml.phase` 为「非权威镜像」、`config.example.yaml` 的 `auto-transition` 注释仍写「输入下一技能名」。skill version：tasks 0.5、prd discovery 0.11 / draft 0.7 / refine 0.7、testing discovery 0.2 / draft 0.2 / refine 0.2、prototype blueprint 1.2.0 / build 3.8.0
+- **技能不再复制衔接协议**: 16 个阶段技能（coding 的 specify / plan / design / tasks / build / verify，四族的 10 个）各自带着同一份「## 自动衔接下一阶段」小节（指向协议的说明 + `state next` 命令）和一条恢复节末尾的纯指针「用词、模板见 `auto-transition.md`」，内容全部来自 `assets/zh/policies/auto-transition.md`，违反协议自己定的「技能正文只填自己的读什么 / 从哪继续」。现两处删除，出口只留一句显式指令「运行 `state next`，`read_file ./policies/auto-transition.md`，按层级 C 模板输出衔接提示」加技能自己的状态行与恢复行；指向协议的位置由三处变一处，但从被动提及改成显式读取，不读协议自己编提示语的情况反而更难发生。链路终点技能（三个 `ship`、`debug/closeout`）保留「不调用 `state next`」一节，那是技能自己的事实。skill version：coding specify 0.3 / plan 0.6 / design 0.4 / build 0.6 / verify 0.9（四族 10 个已在上一条升过，同一版本不重复升）
+
+### Fixed
+
+- **Trae IDE 形态的压缩提示只有「手动」两个字**: `platforms.ts` 里 `trae` 的 `compressionAction.ide` 一直是占位值 `'手动'`，与 `trae-cn` 的完整描述不一致；Trae IDE 下 auto 衔接提示语注入给用户的就是「请压缩上下文（手动）」，用户不知道该点哪。现 `trae` / `trae-cn` 统一为 `手动点击 “压缩”按钮`，`subagent-capability.test.ts` 两处断言同步，`auto-transition.md` 的压缩动作表对齐
+
 ## What's Changed [0.11.0] - 2026-11-30
 
 ### Fixed
