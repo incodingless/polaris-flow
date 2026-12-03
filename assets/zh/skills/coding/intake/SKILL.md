@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}intake
 description: "coding 工作流的任务管理与调度中心：恢复在途任务 → 入口判档 → 任务初始化 → 转交阶段技能。由入口技能（tweak / normal / strict）加载，或在用户新建 / 续写 / 恢复 coding 任务时直接使用。不要用于：判断需求是否合格（specify 的职责）、判断档位升降（specify 出口的职责）、产出任何需求 / 设计 / 代码产物。"
-version: 0.3
+version: 0.4
 ---
 
 # Polaris 工作流 - 任务管理与调度（intake）
@@ -87,9 +87,9 @@ RTID_EXIT=$?
 
 按 `./policies/entry-tiering.md` 对**需求侧**做一次**粗判**（只判幅度轴 + 风险一票，深度不可判）：
 
-- 幅度 = 点 / 线，且需求原文明确「表层」→ `trivial`
+- 幅度 = 点 / 线，且未命中风险一票 → `trivial`（深度不明也落此档，由 `tweak` 档轻量调研读码后复核）
 - 幅度 = 面 / 体，或命中风险一票 → `critical`
-- 其余（深度不明 / 幅度不明）→ `standard`
+- 其余（幅度不明）→ `standard`
 
 | 上游是否已声明档位 | 动作 |
 |---|---|
@@ -202,7 +202,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 本技能到此结束。
 
-## 与其他层的边界（三句话）
+## 与其他层的边界
 
 1. **需求够不够详细** → 不归本技能，归 `specify` 的澄清。
 2. **档位准不准** → 不归本技能，归 `specify` 的**出口**。

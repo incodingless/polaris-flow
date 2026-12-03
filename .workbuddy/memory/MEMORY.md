@@ -37,6 +37,8 @@
 - 每轮改动后跑 26/26 技能测试通过方可提交。
 - skill 级 version（2026-11-25 敲定）：SKILL.md frontmatter 的 `version` **各自独立维护、不用统一**——改哪个技能就哪个 bump 1 个小版本（minor），不追求族内一致；项目级（package.json）仍是发布锚点，与 skill 级解耦。
 - build 派发模式（2026-12-01 敲定）：`build_mode` / `batch_dispatch` 在 Step 2 **一次确定，中途不自动切换**；唯一自动切换 = Step 3 probe 退化转 inline（在任何派发之前）；改模式只认用户主动要求。任何失败处理规则不得新造「切 inline / 改分批」选项。**state 记的模式必须等于实际执行模式**：Step 3 退化转 inline 时同步改写 `runtime.build.build_mode` / `workflow.build_mode` = `inline`、`batch_dispatch` = `false`。
+- 人工验证节点 HV（2026-12-03 用户定向）：**只在 verify Step 16 做，build 不为它暂停**；原则 = 先机器、后人工（编译 / 测试 / 独立评审过了再请人看）。AI 先拿证据（UI 截图 / 真实调用证据）再请人一次签收；tasks 的 HV 清单只写验证动作 / 预期结果 / 验证人，不写触发时机、不加触发点注释。
+- 澄清提问（2026-12-03 敲定）：覆盖 ≥3 类保留，答案可来自原话；只问缺口、无数量下限；已答项必须摘录原话（推断不算已答）；3.0 有显式「摘要确认」。
 
 ## 提交归属（2026-12-02 敲定，勿回退）
 - coding 链路里**唯一**执行 `git commit` 的位置 = `ship` Step 2.5（终验后、分支管理前，三选项：代提交不 push / 自行提交 / 先放着）。build / verify 按约定不提交。

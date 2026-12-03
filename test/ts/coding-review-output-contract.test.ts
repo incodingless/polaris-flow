@@ -38,7 +38,7 @@ function section(content: string, start: string, end: string): string {
 
 describe('coding 评审报告直接落盘契约', () => {
   it('plan / design / tasks 技能版本按 minor 升级', async () => {
-    const expectedVersions = { plan: '0.6', design: '0.4', tasks: '0.5' };
+    const expectedVersions = { plan: '0.6', design: '0.4', tasks: '0.6' };
 
     for (const [skill, relativePath] of Object.entries(skillPaths)) {
       const content = await readAsset(relativePath);

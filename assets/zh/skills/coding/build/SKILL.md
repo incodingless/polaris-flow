@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}build
 description: "按已评审的实施计划 tasks.md 完成编码实现。当用户要求按计划写代码、实施某个 change、开始编码时使用。不要用于：改需求（走 specify）、改计划（走 tasks）、验收与测试（走 verify）。"
-version: 0.6
+version: 0.7
 ---
 
 # Polaris 工作流 - 阶段：构建（build）
@@ -261,7 +261,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
    - 汇报 `status=completed` 且本次实施数 = 总任务数？
    - 无越界：未改动 tasks.md 各任务 Files 之外的文件？
    - 不通过 → **阻断**：列出不通过项，纠正后再继续；不静默吞掉。
-4. 收汇报后**不写** `current_batch`，进 4.C（HV 收口）。
+4. 收汇报后**不写** `current_batch`，进 Step 5。
 
 ##### 4.A.2 逐批循环（`batch_dispatch=true`）
 
@@ -294,12 +294,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
    - 无越界：未勾选 `> N.M` 的后续批次任务；未改动本批 Files 之外的文件？
    - 越界 → **阻断**：列出越界项，纠正（撤销越界勾选 / 回退越界改动）后再继续；不静默吞掉。
 
-4. **人工验证暂停检查**（本批标题含 `<!-- HV-M 触发点 -->` 时）：从 tasks.md 头部「人工验证节点」清单读 HV-M 的验证动作 / 验证人 / 耗时，按 `./policies/decision-point.md` 暂停并展示给用户，等人工反馈：
-   - 用户反馈「通过」→ 继续（进第 5 步落盘游标 + 下一批）
-   - 用户反馈「有问题」（附现象）→ **不落盘游标**，回本批修复（同 apply 的 pause 机制）
-   - **不自动判 HV 通过**——HV 本意就是「自动执行之外的人给第二只眼」
-
-5. 落盘批次游标（走脚本，**禁止**直接编辑 `state.yaml`）：
+4. 落盘批次游标（走脚本，**禁止**直接编辑 `state.yaml`）：
 
    ```bash
    node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
@@ -307,9 +302,12 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
      --set runtime.build.current_batch=<N+1>
    ```
 
-6. 下一批。
+5. 下一批。
 
-全部批次完成（含 Documentation Sync 勾选）→ 进 4.C（分批模式已在批间签收 HV，4.C 跳过）。
+全部批次完成（含 Documentation Sync 勾选）→ 进 Step 5。
+
+> **人工验证不在 build**：人看实物的环节统一放在 verify Step 16（先机器、后人工 —— 编译 / 测试 / 独立评审都过了再请人看）。
+> 本技能不为人工验证暂停；tasks.md 头部的「人工验证节点」清单由 verify 回读签收。
 
 #### 4.B — inline（用户选 B，或 probe 退化）
 
@@ -320,21 +318,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 3. 每开始一个 task 前输出：`[Constitution C] Task <N.M>: 适用原则 = ...`
 4. **禁止**在 apply 流程外另写业务实现
 
-完成后进 4.C（HV 收口）。
-
-#### 4.C — 人工验证节点（HV）收口
-
-**分批派发（4.A.2）**：已在各批完成时按 `<!-- HV-M 触发点 -->` 逐项暂停签收 → **跳过本节**，直接进 Step 5。
-
-**单批派发（4.A.1）/ inline（4.B）**：读 tasks.md 头部「人工验证节点」清单：
-
-- 清单为「无」/ 空（纯内部重构）→ 跳过，进 Step 5
-- 清单非空 → 按 `./policies/decision-point.md` 暂停，逐项展示 HV 的验证动作 / 验证人 / 预估耗时，等人工反馈：
-  - 用户反馈「通过」→ 进 Step 5
-  - 用户反馈「有问题」（附现象）→ 回 Step 4 修复（同 apply 的 pause 机制）
-  - **不自动判 HV 通过**——HV 本意就是「自动执行之外的人给第二只眼」
-
-> 单批 / inline 模式无批间边界，故在全部完成后一次收口。三种模式最终都在进 verify 前完成 HV 签收；与 verify Step 16 的「业务语义确认」正交（HV 看实现实物、Step 16 看业务语义）。
+完成后进 Step 5。
 
 #### apply 中途 pause / error
 
