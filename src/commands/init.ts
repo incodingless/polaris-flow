@@ -9,16 +9,18 @@ import path from 'path';
 import os from 'os';
 import { writeFile } from 'fs/promises';
 
-import { t } from './i18n/index.js';
+import { t, tf } from './i18n/index.js';
 import {
   InitPromptOptions,
   buildInstallPlans,
   promptOverwriteAgentsMd,
   resolveAgentsMd,
   selectLanguage,
+  selectMainBranch,
   selectPlatforms,
   selectScope,
 } from './prompts.js';
+import { isGitRepository, initRepo, type MainBranch } from '../core/hooks/git-branch.js';
 import { detectProjectProfile } from '../core/agents-md/detect-project.js';
 import { generateAgentsMd } from '../core/agents-md/generate.js';
 import { detectPlatforms, getBaseDir } from '../core/integrations/detect.js';
@@ -56,7 +58,11 @@ import {
   type InstallScope,
   type Languages,
 } from '../core/config/polaris-project-config.js';
-import { initializePolarisCommonLayout } from '../core/install/layout.js';
+import {
+  initializePolarisCommonLayout,
+  type WorktreeContainerResult,
+} from '../core/install/layout.js';
+import { getWorktreeRoot } from '../core/assets/polaris-paths.js';
 import { fileExists } from '../utils/file-system.js';
 import { localIso } from '../utils/time.js';
 import { removeYamlTopLevelKeys, writeYamlFromTemplate } from '../utils/yaml-io.js';
@@ -83,12 +89,23 @@ export type InitPlatformResult = {
   hooks: { installed: boolean; reason?: string };
 };
 
+/** init 对项目 git 仓库的处理结果：skipped = 已托管 / 非 project 范围 / 本机无 git */
+export type GitInitState = {
+  status: 'initialized' | 'existing' | 'skipped' | 'failed';
+  mainBranch?: MainBranch;
+  error?: string;
+};
+
 export type InitResult = {
   projectPath: string;
   scope: InstallScope;
   language: Languages;
   platforms: string[];
   results: InitPlatformResult[];
+  /** worktree 容器路径（项目同级 `<项目名>-worktree`） */
+  worktreeDir: string;
+  /** 未选任何平台时提前返回，此时还没走到 git 处理，字段缺省 */
+  git?: GitInitState;
 };
 
 /**
@@ -206,6 +223,63 @@ function assertNotRunningAsRoot(): void {
 function warnIfGitMissing(log: Logger, lang: Languages): void {
   if (resolveCliExecutable('git')) return;
   log(`  ${yellow('!')}  ${t(lang, 'gitMissing')}`);
+}
+
+/**
+ * 项目未纳入 git 时初始化仓库；主干分支名交互二选一（main / master），`--yes` 下取 main。
+ *
+ * 只在 project 范围做：global 范围可能在任意目录（甚至主目录）执行，不在那里替用户建仓。
+ * 项目嵌在父仓库里时视为已托管，不建嵌套仓库。
+ */
+async function initGitIfMissing(
+  projectPath: string,
+  scope: InstallScope,
+  options: InitPromptOptions,
+  lang: Languages,
+  log: Logger,
+): Promise<GitInitState> {
+  if (scope !== 'project' || !resolveCliExecutable('git')) return { status: 'skipped' };
+  if (isGitRepository(projectPath)) return { status: 'existing' };
+
+  log(`\n  ${yellow('!')}  ${t(lang, 'gitRepoMissing')}`);
+  const mainBranch = await selectMainBranch(options, lang);
+  const init = initRepo(projectPath, mainBranch);
+  if (init.exitCode !== 0) {
+    log(`  ${red('✗')}  ${tf(lang, 'gitRepoInitFailed', { error: init.message ?? '' })}`);
+    return { status: 'failed', mainBranch, error: init.message };
+  }
+  log(`  ${green('✓')}  ${tf(lang, 'gitRepoInitialized', { branch: mainBranch })}`);
+  return { status: 'initialized', mainBranch };
+}
+
+/**
+ * 汇报 worktree 容器的创建情况。容器在项目目录之外，创建失败必须打出来 ——
+ * 否则 init 看起来成功，要到 worktree-create 才暴露。
+ */
+function logWorktreeContainer(
+  log: Logger,
+  lang: Languages,
+  worktree: WorktreeContainerResult,
+): void {
+  if (worktree.status === 'created') {
+    log(`  ${green('✓')}  ${tf(lang, 'worktreeContainerCreated', { path: worktree.path })}`);
+  } else if (worktree.status === 'exists') {
+    log(`  ${dim('○')}  ${dim(tf(lang, 'worktreeContainerExists', { path: worktree.path }))}`);
+  } else {
+    log(
+      `  ${red('✗')}  ${red(tf(lang, 'worktreeContainerFailed', { path: worktree.path, error: worktree.error ?? '' }))}`,
+    );
+  }
+}
+
+/**
+ * 提示用户做 git-flow 初始化（只提示，不代跑）：git-flow 不在 PATH 时先给安装命令。
+ */
+function hintGitFlowInit(log: Logger, lang: Languages): void {
+  const text = resolveCliExecutable('git-flow')
+    ? t(lang, 'gitFlowHint')
+    : t(lang, 'gitFlowNotInstalled');
+  log(`\n  ${cyan('◆')}  ${text}`);
 }
 
 /**
@@ -363,19 +437,27 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
   const platforms = await selectPlatforms(detectedPlatforms, options, lang);
 
   if (platforms.length === 0) {
+    const worktreeDir = getWorktreeRoot(projectPath);
     if (options.json) {
       console.log(
-        JSON.stringify({ projectPath, scope, language, platforms: [], results: [] }, null, 2),
+        JSON.stringify(
+          { projectPath, scope, language, platforms: [], results: [], worktreeDir },
+          null,
+          2,
+        ),
       );
-      return { projectPath, scope, language, platforms: [], results: [] };
+      return { projectPath, scope, language, platforms: [], results: [], worktreeDir };
     }
     log(`\n  ${t(lang, 'noPlatforms')}\n`);
-    return { projectPath, scope, language, platforms: [], results: [] };
+    return { projectPath, scope, language, platforms: [], results: [], worktreeDir };
   }
 
   warnIfGitMissing(log, lang);
 
-  // --- 0. 生成项目级 AGENTS.md（可选，仅 project 范围）---
+  // --- 0. git 仓库：未纳入版本管理则初始化，主干分支名由用户定 ---
+  const gitInit = await initGitIfMissing(projectPath, scope, options, lang, log);
+
+  // --- 0.1 生成项目级 AGENTS.md（可选，仅 project 范围）---
   await writeAgentsMdIfRequested(projectPath, scope, lang, options, log);
 
   const baseDir = getBaseDir(scope, projectPath);
@@ -446,8 +528,9 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
   if (polarisNeeded) {
     log(`\n  ${blue('⏳')} ${bold('Polaris')} ${dim('(bundled)')}...`);
     try {
-      //----- 1. 创建Polaris公共工作目录结构与配置 -----
-      await initializePolarisCommonLayout(projectPath, scope);
+      //----- 1. 创建 Polaris 公共工作目录结构与配置（含项目同级的 worktree 容器）-----
+      const layout = await initializePolarisCommonLayout(projectPath);
+      logWorktreeContainer(log, lang, layout.worktree);
 
       //----- 2. 生成 Polaris 全局配置文件 -----
       await generatePolarisGlobalConfig(getGlobalPolarisConfigPath(), Boolean(options.overwrite));
@@ -557,6 +640,8 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
     language,
     platforms: platforms.map((p) => p.id),
     results: platformResults,
+    worktreeDir: getWorktreeRoot(projectPath),
+    git: gitInit,
   };
 
   if (options.json) {
@@ -565,6 +650,10 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
     displaySummary(platformResults, scope, lang);
     warnIfCompanionCliInUserDir(log, lang);
     log(t(lang, 'workingDirs'));
+    // 项目已纳入 git 才提示 git-flow 初始化：global 范围与 git 初始化失败时不提示
+    if (gitInit.status === 'initialized' || gitInit.status === 'existing') {
+      hintGitFlowInit(log, lang);
+    }
   }
 
   return result;

@@ -1,10 +1,11 @@
 /**
  * init 阶段项目目录与配置初始化。
- * 含 scope/worktree 布局路径；其余路径经 `assets/polaris-paths` / `platforms` 解析。
+ * 含项目内目录布局与 worktree 容器路径；其余路径经 `assets/polaris-paths` / `platforms` 解析。
  */
 import os from 'os';
 import path from 'path';
-import { ensureDirSafe } from '../../utils/file-system.js';
+import { mkdir, stat } from 'fs/promises';
+import { ensureDirSafe, fileExists } from '../../utils/file-system.js';
 import {
   getPolarisDir,
   getPolarisHomeDir,
@@ -64,26 +65,58 @@ export function getInstallSkillBase(scope: InstallScope, projectPath: string): s
 }
 
 /**
- * 按 scope 返回 worktree 根目录。
- * project → `<project>/.worktrees`；global → `~/.polaris/.worktrees`。
+ * worktree 容器的创建结果，供 init 如实汇报。
+ * 容器在项目目录之外，创建失败（同级目录不可写等）不能静默吞掉。
  */
-export function resolveWorktreeRoot(projectPath: string, scope: InstallScope): string {
-  if (scope === 'global') {
-    return path.join(getPolarisHomeDir(), '.worktrees');
+export type WorktreeContainerResult = {
+  path: string;
+  status: 'created' | 'exists' | 'failed';
+  error?: string;
+};
+
+/** 项目内公共目录布局的结果：`.polaris` 路径 + worktree 容器创建情况 */
+export type CommonLayoutResult = {
+  polarisDir: string;
+  worktree: WorktreeContainerResult;
+};
+
+/**
+ * 创建 worktree 容器（项目同级 `<项目名>-worktree`）。
+ * 与 `ensureDirSafe` 不同，这里失败要带原因返回：init 会据此打红字，而不是报成功后
+ * 等到 worktree-create 才暴露。
+ * @param projectPath 项目路径
+ */
+export async function ensureWorktreeContainer(
+  projectPath: string,
+): Promise<WorktreeContainerResult> {
+  const resolved = path.resolve(projectPath);
+  const containerPath = getWorktreeRoot(resolved);
+  if (path.dirname(resolved) === resolved) {
+    return { path: containerPath, status: 'failed', error: '无法从项目路径解析出项目名' };
   }
-  return getWorktreeRoot(projectPath);
+  try {
+    if (await fileExists(containerPath)) {
+      // 同名位置是文件而非目录时不算"已存在"：报失败，免得后面 worktree-create 才撞上
+      if (!(await stat(containerPath)).isDirectory()) {
+        return { path: containerPath, status: 'failed', error: '同名路径已存在，且不是目录' };
+      }
+      return { path: containerPath, status: 'exists' };
+    }
+    await mkdir(containerPath, { recursive: true });
+    return { path: containerPath, status: 'created' };
+  } catch (err) {
+    return { path: containerPath, status: 'failed', error: (err as Error).message };
+  }
 }
 
 /**
  * 创建 Polaris 公共工作目录结构（与平台无关）。
- * 对齐 config.example.yaml 的 layout：`.polaris/tasks`、`openspec`、`docs` 及文档子目录、worktree。
+ * 对齐 config.example.yaml 的 layout：`.polaris/tasks`、`openspec`、`docs` 及文档子目录、worktree 容器。
  * @param projectPath 项目路径
- * @param scope 安装作用域
  */
 export async function initializePolarisCommonLayout(
   projectPath: string,
-  scope: InstallScope,
-): Promise<string> {
+): Promise<CommonLayoutResult> {
   // 1. 全局 ~/.polaris
   await createGlobalPolarisDir();
 
@@ -102,11 +135,10 @@ export async function initializePolarisCommonLayout(
     await ensureDirSafe(path.join(docsRoot, name));
   }
 
-  // 5. worktree
-  const worktreeRoot = resolveWorktreeRoot(projectPath, scope);
-  await ensureDirSafe(worktreeRoot);
+  // 5. worktree 容器（项目同级目录）
+  const worktree = await ensureWorktreeContainer(projectPath);
 
-  return polarisDir;
+  return { polarisDir, worktree };
 }
 
 /**

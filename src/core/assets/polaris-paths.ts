@@ -1,5 +1,6 @@
 /**
- * 路径助手：项目 `.polaris/` / `.worktrees/`、全局 `~/.polaris` 等运行时落盘路径。
+/**
+ * 路径助手：项目 `.polaris/`、项目同级的 worktree 容器、全局 `~/.polaris` 等运行时落盘路径。
  * 发布包 assets 源路径见 `assets/manifest.ts`；平台/插件路径见 `platforms.ts`；
  * scope/worktree 布局见 `install/layout.ts`。
  */
@@ -63,9 +64,13 @@ export function getPolarisConfigPath(projectPath: string): string {
   return path.join(getPolarisDir(projectPath), 'config.yaml');
 }
 
-/** 返回 worktree 根路径（`<repo>/.worktrees`） */
+/**
+ * 返回 worktree 容器根路径：项目同级目录 `<项目名>-worktree`，与安装范围无关。
+ * 每个任务的 worktree 落在其下：`<项目名>-worktree/<change_id>/`。
+ */
 export function getWorktreeRoot(projectPath: string): string {
-  return path.join(projectPath, '.worktrees');
+  const project = path.resolve(projectPath);
+  return path.join(path.dirname(project), `${path.basename(project)}-worktree`);
 }
 
 /** 返回某 change 的 worktree 路径 */

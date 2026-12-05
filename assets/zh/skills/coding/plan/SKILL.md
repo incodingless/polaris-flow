@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}plan
 description: "基于已锁定的 intention.md 生成 OpenSpec 四件套（proposal / specs / design / tasks）并经独立评审。当用户要求生成提案、写规格契约、做方案设计、产出 OpenSpec 四件套时使用。不要用于：澄清需求（走 specify）、深化为详细技术设计（走 design）、拆实施任务（走 tasks）。"
-version: 0.6
+version: 0.7
 ---
 
 # Polaris 工作流 - 阶段：提案（plan）
@@ -12,7 +12,7 @@ version: 0.6
   - 文件不存在 → 必须先走 Step 3.2 fallback 声明，方可继续（不得静默跳过检查）
 - **禁止**主代理在调用 `/opsx:propose` / 生成 `design.md` / 生成 `tasks.md` 之前未读取对应产物模板（`./templates/design-template.md`、`./templates/tasks-template.md`）
 - **禁止**跳过 `./policies/artifact-batch-generation.md`：须按 4.3 已选模式执行分批生成（Mode A 含批内 §4；Mode B 跳过 §4）；禁止硬编码四件套结构；禁止主代理自审冒充制品审查
-- **禁止**通过 `superpowers:using-git-worktrees` 创建 worktree——必须由本 skill Step 2.3.A 直接执行 git / hooks 完成
+- **禁止**在本阶段创建 worktree 或功能分支——两者由 `specify` 出口（Step 5.5 ②）确定并落盘，本技能只读取；也**禁止**通过 `superpowers:using-git-worktrees` 创建 worktree
 - **禁止**跳过 Step 4.3 用户询问：未经用户显式选择，禁止写入 `artifact_review_mode`、禁止进入 Step 4.4
 </HARD-GATE>
 
@@ -48,69 +48,19 @@ version: 0.6
 | 有 | **采纳**；`worktree_path` 一并取（空 = 主仓；非空 ⇒ 后续读产物 / 跑命令一律以该 worktree 为仓库根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
 | 没有 | **阻断**：告知「本技能须经 `intake` 进入，请从入口技能（`tweak` / `normal` / `strict`）重新开始」。|
 
-### Step 2：Worktree 决策（提示性，非阻断）
+### Step 2：定位工作位置（只读，无交互）
 
-#### 2.1 前置自检
-读 `.polaris/tasks/<task_id>/state.yaml` 的 `worktree.created_by_polaris_flow`。
+功能分支与隔离模式已由 `specify` 出口（Step 5.5 ②）定好，本步只把它们读出来，供后续步骤决定命令在哪个目录执行：
 
-- 字段**已存在**（`true` 或 `false`）→ 跳过本步，输出 `[polaris-flow 开发]提案 - worktree：已决策（<true|false>），跳过本次询问。` 后进入 Step 3
-- 字段缺失 / 空 → 继续 2.2
+| 隔离模式（`state.yaml: isolation`） | 工作根 `$WORK_ROOT` | `intention.md` 暂存位置 |
+| ---- | ---- | ---- |
+| `worktree` | Step 1 交接里的 `worktree_path`（= `state.yaml: worktree.path`） | `$WORK_ROOT/.polaris/tasks/<task_id>/intention.md` |
+| `branch` | 主仓 `$REPO_ROOT`（主目录就检出在功能分支上） | `$REPO_ROOT/.polaris/tasks/<task_id>/intention.md` |
 
-#### 2.2 询问用户
+- 两者必须一致：`isolation=worktree` 但交接里的 `worktree_path` 为空（或反过来）⇒ 按 H12 阻断，回 `intake` 重新进入（游标条目是任务位置的唯一来源，**不要**靠猜）
+- **禁止**在本步创建 worktree / 建分支 / 切分支
 
-按 `./policies/decision-point.md` 协议：
-
-> 即将进入 plan 阶段，会生成 OpenSpec 规格文档。是否为本次变更建立独立的 git worktree？
->
-> A. 是，创建 worktree
-> B. 否，留在当前工作目录
-
-**推荐规则**（可附在选项旁，不强制）：
-
-- 需要并行开发，或当前分支有未提交工作 → 推荐 **A**
-- 变更预计很小（例如 ≤ 3 个文件）、无并行需求 → 推荐 **B**
-
-#### 2.3.A 用户选 A — 创建 worktree
-
-```bash
-WT_RESULT=$(node "$PLUGIN_ROOT/scripts/worktree-create.mjs" "$task_id" "$REPO_ROOT")
-WT_EXIT=$?
-```
-
-- exit 0 → `$WT_RESULT` 含 JSON（`target_path` / `target_branch` / `snapshot_path`）；继续下方同步
-- exit 1 → **阻断**，stderr 有错误信息
-
-创建成功后，`worktree` 块（`created_by_polaris_flow` / `path` / `branch` / `origin_repo` / `created_at` / `status`）**已由 `worktree-create.mjs` 在同一次调用内写入** —— 本技能**不再重复声明**，也不直接编辑 `state.yaml`；顶层 `phase` 由后续 `complete-phase` 推进。
-
-同步主仓 workflow.yaml（脚本内含锁 / 写后校验，见 H12）：
-
-```bash
-node "$PLUGIN_ROOT/scripts/workflow-entry.mjs" update-active --kind coding --skill plan --where-task-id "$task_id" --set worktree-path="$target_path"
-```
-
-在 `.polaris/tasks/<task_id>/state.yaml`（worktree 内路径优先）写入 `runtime.plan.worktree_decision`：
-
-```bash
-node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
-  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
-  --set runtime.plan.worktree_decision=created
-```
-
-输出 `[polaris-flow 开发]提案 - worktree：created at <target_path> on branch <target_branch>`。
-
-#### 2.3.B 用户选 B — 留在主仓库
-
-不动 git。用脚本写入（顶层 `phase` 由后续 `complete-phase` 推进，此处不写）：
-
-```bash
-node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
-  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
-  --set worktree.created_by_polaris_flow=false \
-  --set worktree.status=main \
-  --set runtime.plan.worktree_decision=declined
-```
-
-输出 `[polaris-flow 开发]提案 - worktree：用户选择留在主仓库，工作区未创建。工作路径为: $REPO_ROOT`。
+输出 `[polaris-flow 开发]提案 - 工作位置：<worktree：<path> | 工作目录：$REPO_ROOT>，分支 <worktree.branch>。`
 
 ### Step 3：定位并校验 `intention.md`
 
@@ -118,8 +68,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 1. 若 `openspec/changes/<task_id>/intention.md` 已存在 → 视为已迁入；本步仅确认可读，后续若四件套已齐可从中断点续跑到 Step 5
 2. 否则读暂存：
-   - worktree 模式（2.3.A）：`<target_path>/.polaris/tasks/<task_id>/intention.md`
-   - 主仓模式（2.3.B）：`<main_repo_root>/.polaris/tasks/<task_id>/intention.md`
+   - worktree 模式：`$WORK_ROOT/.polaris/tasks/<task_id>/intention.md`
+   - 工作目录模式：`$REPO_ROOT/.polaris/tasks/<task_id>/intention.md`
 
 #### 3.2 检查文件存在性 + 完整性
 
@@ -255,7 +205,7 @@ Step 4.4 生成完成（Mode A 含批内审查）后执行。**禁止**在 `.pol
 2. 若 `.polaris/tasks/<task_id>/intention.md` 存在：
 
 ```bash
-# 工作树根：worktree 模式用 target_path，否则 main_repo_root
+# 工作树根：worktree 模式用 Step 2 的 $WORK_ROOT，否则 $REPO_ROOT
 mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/changes/$task_id/intention.md"
 ```
 确认 `.polaris/tasks/<task_id>/intention.md` 已不存在；目标路径存在且非空。
@@ -443,7 +393,6 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
-  --set "runtime.plan.worktree_decision=<created|reused|declined>" \
   --set "runtime.plan.opsx_propose_status=<ok|failed>" \
   --set "runtime.plan.review_round=<N>" \
   --set "runtime.plan.review_log_file=<path|skipped:after_all>" \

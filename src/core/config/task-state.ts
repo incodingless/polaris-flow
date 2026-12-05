@@ -159,7 +159,6 @@ export type TaskRuntimeVerifyState = {
 /** runtime.ship（旧 delivery 段，含产物补齐 backfill） */
 export type TaskRuntimeShipState = {
   status?: string;
-  merge_strategy?: string;
   harness_sync?: string;
   archive_dir?: string;
   /** 产物补齐（P01 快速通道：change-brief → 四件套） */
@@ -649,7 +648,6 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
       },
       ship: {
         status: '',
-        merge_strategy: '',
         harness_sync: '',
         archive_dir: '',
         backfill: '',

@@ -35,8 +35,10 @@ async function tmpRepo(): Promise<string> {
     "lang: zh\nplatform: claude\nplugin_root: '.claude/skills/polaris'\n",
     'utf-8',
   );
-  // createTask 会校验项目已纳入 git 版本管理（无 .git 则 exit 3），故临时仓先 git init
+  // createTask 会校验项目已 git 化且已 git flow 初始化（任一不满足则 exit 3），故临时仓先配好
   execFileSync('git', ['init', '-q'], { cwd: dir });
+  execFileSync('git', ['config', 'gitflow.branch.master', 'main'], { cwd: dir });
+  execFileSync('git', ['config', 'gitflow.branch.develop', 'develop'], { cwd: dir });
   return dir;
 }
 
@@ -49,6 +51,13 @@ async function tmpRepoNoGit(): Promise<string> {
     "lang: zh\nplatform: claude\nplugin_root: '.claude/skills/polaris'\n",
     'utf-8',
   );
+  return dir;
+}
+
+/** 已 git 化但未做 git flow 初始化 —— 专测 git-flow 的阻断路径 */
+async function tmpRepoNoGitFlow(): Promise<string> {
+  const dir = await tmpRepoNoGit();
+  execFileSync('git', ['init', '-q'], { cwd: dir });
   return dir;
 }
 
@@ -184,6 +193,21 @@ describe('task-entry · create', () => {
     expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(0);
   });
 
+  it('已 git 化但未做 git flow 初始化 → exit 3，提示先 git flow init，且不建目录', async () => {
+    const repo = await tmpRepoNoGitFlow();
+    const result = await runTaskEntry({
+      kind: 'coding',
+      as: 'tweak',
+      mode: 'tweak',
+      repoRoot: repo,
+    });
+
+    expect(result.exitCode).toBe(3);
+    expect(result.message).toContain('git flow init');
+    expect(result.payload).toBeUndefined();
+    expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(0);
+  });
+
   it('磁盘有未注册的 draft 残留 → resolve-drafts（不替用户裁决）', async () => {
     const repo = await tmpRepo();
     // 造孤儿：建 draft 目录与 state，但**不** append 游标
@@ -217,7 +241,9 @@ describe('task-entry · 判定（resume / handover / block）', () => {
     expect(result.payload?.action).toBe('resume');
     expect(result.payload?.phase).toBe('plan');
     expect(result.payload?.phase_label).toBe('规划');
-    expect(result.payload?.state_path).toContain(path.join('.polaris', 'tasks', 't-1', 'state.yaml'));
+    expect(result.payload?.state_path).toContain(
+      path.join('.polaris', 'tasks', 't-1', 'state.yaml'),
+    );
   });
 
   it('唯一 + skill 是别的技能 → handover（本技能不得接手，也不得新建）', async () => {

@@ -271,6 +271,33 @@ rootNotAllowed:
 gitMissing:
   en: 'git not found — Superpowers / diagram skills cannot be fetched online; falling back to local copies under ~/.polaris/components'
   zh: 未找到 git —— Superpowers / 图表技能无法在线拉取，回落到 ~/.polaris/components 本地副本
+gitRepoMissing:
+  en: This directory is not under git yet. A repository will be created here.
+  zh: 当前目录尚未纳入 git 版本管理，将在此处初始化仓库
+mainBranchPrompt:
+  en: 'Main branch name:'
+  zh: 主干分支名称：
+gitRepoInitialized:
+  en: 'git repository initialized (main branch {branch})'
+  zh: git 仓库已初始化（主干分支 {branch}）
+gitRepoInitFailed:
+  en: 'git init failed: {error}'
+  zh: 'git 初始化失败：{error}'
+worktreeContainerCreated:
+  en: 'Worktree container created → {path}'
+  zh: worktree 容器已创建 → {path}
+worktreeContainerExists:
+  en: 'Worktree container already exists → {path}'
+  zh: worktree 容器已存在 → {path}
+worktreeContainerFailed:
+  en: 'Worktree container not created ({path}): {error}'
+  zh: 'worktree 容器创建失败（{path}）：{error}'
+gitFlowHint:
+  en: 'Using git-flow: run `git flow init` to set up the branch model'
+  zh: 使用 git-flow：接下来执行 `git flow init` 完成分支模型初始化
+gitFlowNotInstalled:
+  en: 'Using git-flow: git-flow is not installed. Install it first (macOS: brew install git-flow-next · Debian/Ubuntu: sudo apt install git-flow · Fedora: sudo dnf install git-flow), then run `git flow init`'
+  zh: '使用 git-flow：未检测到 git-flow，请先安装（macOS：brew install git-flow-next · Debian/Ubuntu：sudo apt install git-flow · Fedora：sudo dnf install git-flow），再执行 `git flow init`'
 companionCliInUserDir:
   en: 'Companion CLIs installed to the user directory (global npm prefix is not writable). To run openspec / codegraph directly, add it to PATH:'
   zh: 伴生 CLI 已装到用户目录（全局 npm 前缀不可写）。要直接运行 openspec / codegraph，把它加进 PATH：

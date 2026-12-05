@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}intake
 description: "coding 工作流的任务管理与调度中心：恢复在途任务 → 入口判档 → 任务初始化 → 转交阶段技能。由入口技能（tweak / normal / strict）加载，或在用户新建 / 续写 / 恢复 coding 任务时直接使用。不要用于：判断需求是否合格（specify 的职责）、判断档位升降（specify 出口的职责）、产出任何需求 / 设计 / 代码产物。"
-version: 0.4
+version: 0.5
 ---
 
 # Polaris 工作流 - 任务管理与调度（intake）
@@ -145,6 +145,7 @@ CREATE_EXIT=$?
 
 - `CREATE_EXIT != 0` → **阻断**（按 H12）；stderr 写明原因（缺 `--mode` / 非法档 / 环境问题）。
   - stderr 提示「项目未纳入 git 版本管理」时 → **提示用户先执行 `git init`** 完成初始化，再重试本步；**不得**继续建任务。
+  - stderr 提示「项目未做 git flow 初始化」时 → **提示用户先人工执行 `git flow init`**（交互式配置分支模型，不代跑），再重试本步；**不得**继续建任务。Polaris 的分支管理建立在 git-flow 之上（每个任务一个功能分支、起点 develop），未初始化时 specify 出口无分支可建。
 - 按返回的 `action` 分派：
 
 | `action` | 含义 | 动作 |

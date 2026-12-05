@@ -21,8 +21,8 @@ install-time: "2026-06-25T02:05:29.066Z"
 # 仓库根目录
 main-repo-root: "<project_root>"
 
-# 工作树目录
-worktree-dir: "<project_root>/.worktrees"
+# 工作树容器（项目同级目录）
+worktree-dir: "<project_parent>/<project_name>-worktree"
 
 ####################
 # 运行配置 
@@ -354,10 +354,7 @@ runtime:
   ship:
     # 状态，可选值: in_progress-进行中 | completed-完成 | failed-失败 | skipped-跳过
     status: ""
-    # 合并策略，可选值: rebase-ff-变基快进 | pr-only-仅PR合入 | abandoned-已放弃 | n/a-未执行
-    merge_strategy: ""
-
-    # 同步状态，可选值: synced-同步 | partial_failure-部分失败 | skipped_no_source-跳过无源 | skipped_worktree_retained-跳过工作树保留 | deferred_archive_conflict-延迟归档冲突 | n/a-未执行
+    # 同步状态，可选值: synced-同步 | partial_failure-部分失败 | skipped_no_source-跳过无源 | deferred_archive_conflict-延迟归档冲突 | n/a-未执行
     harness_sync: ""
     
     # 归档目录，可选值: .polaris/archive/<change_id>（运行态快照；叙事随 openspec archive）

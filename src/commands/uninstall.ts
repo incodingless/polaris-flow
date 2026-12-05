@@ -3,13 +3,15 @@
  *
  * 卸载对象分三层（与 update 的 plan 对称）：
  * - assets（默认）：Polaris 自有资产 —— .polaris/、各平台 skills/polaris、
- *   commands/psfl、hooks 托管条目、.worktrees/
+ *   commands/psfl、hooks 托管条目
  * - deps：init 一并安装、且可精确识别的第三方组件（openspec / codegraph）的项目内落盘
  * - program：全局软件本体 —— ~/.polaris + npm 全局 polaris-flow / openspec / codegraph
  *
  * 边界沿用 core/update/prune.ts 的权威口径：Polaris 独占命名空间只有 skills 与 commands；
  * agents / rules 与用户自有内容共用目录，不参与卸载（避免误删，结果里给提示）。
  * superpowers 是独立技能包、落盘无所有权标记，也不自动删（结果里给手动卸载指引）。
+ * worktree 容器（项目同级 `<项目名>-worktree`）属于 assets 层：在项目目录之外、可能含
+ * 未合并的 worktree，所以和其它待删项一样列进清单，用户确认后才删。
  *
  * 删除是破坏性操作：默认列出待删路径并要求交互确认；--yes 跳过、--dry-run 只看不删。
  */
@@ -27,8 +29,7 @@ import {
   getCommandLayout,
   type Platform,
 } from '../core/domain/platforms.js';
-import { getPolarisDir, getPolarisHomeDir } from '../core/assets/polaris-paths.js';
-import { resolveWorktreeRoot } from '../core/install/layout.js';
+import { getPolarisDir, getPolarisHomeDir, getWorktreeRoot } from '../core/assets/polaris-paths.js';
 import { removePolarisHooksForPlatform } from '../core/install/hooks.js';
 import { POLARIS_PLUGIN_NAME, POLARIS_COMMAND_PREFIX } from '../core/config/polaris-constants.js';
 import { PACKAGE_NAME } from '../core/deps/version.js';
@@ -256,10 +257,11 @@ async function buildRemovalPlan(
       hooksRemovals.push({ platform, removed: 0 });
     }
 
-    // 3. .worktrees/（project scope 的 worktree 根）
-    const worktreeRoot = resolveWorktreeRoot(projectPath, 'project');
-    if (await fileExists(worktreeRoot)) {
-      pushItem(items, seen, 'dir', worktreeRoot, '.worktrees');
+    // 3. worktree 容器（项目同级 `<项目名>-worktree`）；可能含未合并的 worktree，
+    //    列进清单让用户在确认时看见
+    const worktreeDir = getWorktreeRoot(projectPath);
+    if (await fileExists(worktreeDir)) {
+      pushItem(items, seen, 'dir', worktreeDir, path.basename(worktreeDir));
     }
   }
 

@@ -1,7 +1,7 @@
 /**
  * task-state-entry 单元测试：路径 get/set、阶段进出、身份字段、worktree。
  */
-import { mkdir, readFile, writeFile } from 'fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
@@ -265,7 +265,7 @@ describe('runTaskStateEntry', () => {
 
   it('worktree.path 存在时优先读写 worktree 内 state', async () => {
     const repo = await tmpRepo();
-    const wt = path.join(repo, '.worktrees', 't1');
+    const wt = path.join(path.dirname(repo), `${path.basename(repo)}-worktree`, 't1');
     await mkdir(path.join(wt, '.polaris', 'tasks', 't1'), { recursive: true });
     const mainState = path.join(repo, '.polaris', 'tasks', 't1', 'state.yaml');
     const wtState = path.join(wt, '.polaris', 'tasks', 't1', 'state.yaml');
@@ -288,5 +288,8 @@ describe('runTaskStateEntry', () => {
     expect(wtRaw).toMatch(/phase:\s*design/);
     const mainRaw = await readFile(mainState, 'utf-8');
     expect(mainRaw).toMatch(/phase:\s*plan/);
+
+    // worktree 容器是仓库的同级目录，仓库删了它不会跟着没，单独清
+    await rm(path.dirname(wt), { recursive: true, force: true });
   });
 });

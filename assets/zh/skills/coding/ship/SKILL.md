@@ -1,19 +1,20 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}ship
-description: "verify 通过后完成交付：终验、提交代码、分支收尾、worktree 产物合回与清理、OpenSpec 归档，并清空游标。当用户要求交付、合回、归档、完结一个 change 时使用。不要用于：verify 未完成时强行交付、写业务实现、未经用户确认直接归档。"
-version: 0.3
+description: "verify 通过后完成交付：终验、把代码提交到功能分支、worktree 产物合回与清理、OpenSpec 归档，并清空游标。当用户要求交付、收尾、归档、完结一个 change 时使用。不要用于：verify 未完成时强行交付、写业务实现、未经用户确认直接归档。"
+version: 0.5
 ---
 
 # Polaris 工作流 - 阶段：交付（ship）
 
 <HARD-GATE>
-本 skill **仅**负责：在 **verify 已完成** 的前提下，做终验、提交本 change 的改动、分支收尾、worktree 产物合回与清理、OpenSpec 归档询问，并清理 workflow 游标。
+本 skill **仅**负责：在 **verify 已完成** 的前提下，做终验、把本 change 的改动提交到功能分支、worktree 产物合回与清理、OpenSpec 归档询问，并清理 workflow 游标。
 
 - **禁止**跳过 Step 1（ship lock）进入后续步骤（H11）
-- **禁止**跳过 Step 2.5 的提交确认：未提交改动不得被 `git worktree remove --force` 丢弃；本流程是 coding 链路里唯一执行 `git commit` 的阶段（build / verify 按约定不提交）
-- **禁止**在 `worktree.created_by_polaris_flow=true` 时，跳过 Step 4.5 的产物合回（`policies/polaris-sync.md`）直接 `git worktree remove`（H9）
+- **禁止**跳过 Step 2.5 的提交确认：未提交改动不得被 `git worktree remove --force` 丢弃；本流程与 `specify` 出口的分支准备是 coding 链路里**仅有的两处**执行 `git commit` 的地方（build / verify 按约定不提交）
+- **禁止**本阶段执行任何 git-flow 操作，或把功能分支合并进 `develop` / `main`、推送、删功能分支——交付边界是「代码在功能分支上」，合并由用户自己跑 `git flow feature finish`
+- **禁止**在 `isolation=worktree` 时，跳过 Step 4.3 的产物合回（`policies/polaris-sync.md`）直接 `git worktree remove`（H9）
 - **禁止**未按 `./policies/decision-point.md` 询问用户就执行 `/opsx:archive` / `openspec-cn archive`
-- **禁止**因 archive 失败回滚已完成的分支合并与 worktree 合回；失败时**不做归档**（不声称 archived、不移动 openspec 目录），照常进入 Step 7.1
+- **禁止**因 archive 失败回滚已完成的 worktree 合回；失败时**不做归档**（不声称 archived、不移动 openspec 目录），照常进入 Step 7.1
 - **tweak 快速工作流**：`workflow.mode=tweak` 时**必须**执行 Step 5.5 产物补齐；**禁止**跳过补齐直接 `openspec-cn archive`，**禁止**因补齐失败阻断交付收尾
 - **禁止**本阶段编写业务实现代码；终验失败 → 回 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}verify`（必要时再回 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}build`）
 - **H8**（状态行）：每个 Step 入口输出 `[polaris-flow 开发]交付 - 进入Step <N>: <动作>`
@@ -60,7 +61,7 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 |------|------|----------|
 | verify 已完成 | `runtime.verify.status=completed` | 阻断，提示先 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}verify` |
 | 未阻塞 | `runtime.verify.blocked != true`（或已合法 override） | 阻断，提示回 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}verify` 处理 |
-| worktree 合回分支 | `worktree.created_by_polaris_flow == true` | 触发本 skill Step 4；否则 Step 4 整段跳过 |
+| worktree 模式 | `isolation=worktree`（即 `worktree.created_by_polaris_flow == true`） | 触发本 skill Step 4；工作目录模式 Step 4 整段跳过 |
 
 通过后由 Step 5 的脚本推进 `phase: ship`（本步不单独写）。
 
@@ -89,63 +90,53 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 
 ### Step 2.5：提交本 change 的改动
 
-**前置**：`git status --porcelain` 为空 ⇒ 整步跳过（Step 7 摘要记「工作区已干净」），直接进 Step 3。
+**前置**：`git status --porcelain -- . ':!.polaris'` 为空 ⇒ 整步跳过（Step 7 摘要记「工作区已干净」），直接进 Step 3。
 
 非空 ⇒ 起草提交信息（含 `task_id` 与本 change 的一句话目标，取自 `proposal.md` / `change-brief.md`），连同 `git status` 摘要（文件数；与本 change 无关的文件单列提醒）**一并展示**，按 `./policies/decision-point.md` 三选一：
 
 | 选项 | 动作 |
 |---|---|
-| **A** 代为提交（推荐） | `git add -A` + `git commit -m "<起草的提交信息>"`（与 debug 族 closeout 同口径）；**不 push** |
+| **A** 代为提交（推荐） | `git add -A -- . ':!.polaris'` + `git commit -m "<起草的提交信息>"`；**不 push** |
 | **B** 我自己提交 | 暂停；用户提交完成后重新校验工作区，干净才进 Step 3，否则回到本步再问 |
-| **C** 先放着 | 不提交，直接进 Step 3。本流程创建过 worktree 时，Step 4.2 会因工作区不干净而阻断，届时须先提交再重进 ship |
+| **C** 先放着 | 不提交，直接进 Step 3。worktree 模式下，Step 4.2 会因工作区不干净而阻断，届时须先提交再重进 ship |
 
-- 提交范围 = 工作区全部改动（含未跟踪文件）；`.polaris/` 运行态是否入库由各项目 `.gitignore` 决定，本步不替项目判断
-- `push` / 远端 PR 一律不代执行（交 Step 3 的分支管理）
+- 提交范围 = `.polaris/` **之外**的全部改动（含未跟踪文件），与 `specify` 出口分支准备的清场提交同一口径。`.polaris/` 是 Polaris 运行态（游标 / 锁 / 任务档案），本步不替项目提交：提交进去后，Step 7.1 清理任务档案会留下一批待提交的删除，挡住用户随后的 `git flow feature finish`。项目若确实想把 `.polaris/` 纳入版本管理，由用户自己提交
+- `push` / 合并进 `develop` / 建 PR 一律不代执行：本流程不做任何分支操作，这些由用户在交付后自己处理
 
-### Step 3：分支管理（核心）
+### Step 3：确认代码已在功能分支上（只读，无交互）
 
-调用 `superpowers:finishing-a-development-branch`，呈现 PR / merge / cleanup 等选项给用户，等待其返回后再进入 Step 4。
+功能分支由 `specify` 出口（Step 5.5 ②）确定，本步只核对。**这是本阶段的交付边界**：代码在功能分支上即完成，不做任何 git-flow 操作，也不把功能分支合并进 `develop` / `main`——合并由用户自己跑 `git flow feature finish`。
 
-### Step 4：worktree 产物合回 + 清理（仅本流程创建过 worktree 时）
+| 隔离模式 | 核对命令 | 期望 |
+|---|---|---|
+| `worktree` | `git -C "$WORKTREE_PATH" branch --show-current` | = `worktree.branch` |
+| `branch` | `git -C "$MAIN_REPO" branch --show-current` | = `worktree.branch` |
 
-**条件**：`state.yaml: worktree.created_by_polaris_flow == true`。
-**顺序不可调换**：4.1–4.4 判定合并状态 → 4.5 先 sync 再 remove →（或 4.6 保留）。
+`$WORKTREE_PATH` 取交接里的 `worktree_path`（worktree 模式下非空）。`$MAIN_REPO` = 主仓根：worktree 模式取 `worktree.origin_repo`，工作目录模式即 `$REPO_ROOT`。
+
+- 相符 ⇒ 输出 `[polaris-flow 开发]交付 - 代码已在功能分支 <worktree.branch> 上。`，进 Step 4
+- 不相符（detached HEAD、被切到了别的分支）⇒ 阻断：展示实际分支，提示用户切回后重新进入本技能；**不得**代为切分支
+
+### Step 4：worktree 产物合回 + 清理（仅 worktree 模式）
+
+**条件**：`state.yaml: isolation=worktree`。工作目录模式整段跳过——主目录本来就停在功能分支上。
+**顺序不可调换**：4.1 读元信息 → 4.2 脏检查 → 4.3 先合回产物、再移除 worktree、最后主目录切回功能分支。
 
 #### 4.1 读取 worktree 元信息
 
-从 `worktree` 块取 `path`、`branch`、`origin_repo`。
+从 `worktree` 块取 `path`（`$WORKTREE_PATH`）、`branch`（`$BRANCH`）、`origin_repo`（`$ORIGIN_REPO`）。
 
-#### 4.2 脏检查 + 合并状态
-
-```bash
-node "$PLUGIN_ROOT/scripts/worktree-merge-status.mjs" "$WORKTREE_PATH" "$ORIGIN_REPO" "$BRANCH"
-case $? in
-  0) ALREADY_MERGED=1 ;;       # 干净 + 已合并 → 跳到 4.5
-  1) ALREADY_MERGED=0 ;;       # 干净 + 未合并 → 进 4.3
-  2) exit 1 ;;                 # 脏 → stderr 已含阻断话术
-  *) exit 1 ;;                 # 参数/环境异常
-esac
-```
-
-#### 4.3 若未合并：询问用户
-
-**必须**按 `./policies/decision-point.md` 询问：worktree 路径/分支，三选项：
-
-- **A**：已通过 PR 合并 / 不需本地合并 → 仅合回产物并清理
-- **B**：本地 rebase 到主干后 fast-forward 合入
-- **C**：暂不处理，保留 worktree
-
-#### 4.4 选项 B：本地 rebase + ff 合入
+#### 4.2 脏检查
 
 ```bash
-node "$PLUGIN_ROOT/scripts/worktree-rebase-ff.mjs" "$WORKTREE_PATH" "$ORIGIN_REPO" "$BRANCH"
-# 0=成功 / 1=rebase 冲突（worktree 留中间态；用户手动 git rebase --continue 后重跑 /polaris{{SKN_SPR}}coding{{SKN_SPR}}ship）
-# 2=ff merge 失败 / 3=环境异常
+git -C "$WORKTREE_PATH" status --porcelain -- . ':!.polaris'
 ```
 
-#### 4.5 产物合回 → 清理 worktree（A/B 共用；不可拆分）
+非空 ⇒ **阻断**：Step 2.5 选了「先放着」的，先提交（重新进入本技能）；**不得**用 `git worktree remove --force` 丢弃未提交改动。`.polaris/` 不算脏（Step 2.5 本就不提交它），它的产物由下一步合回。
 
-**C 跳过本步**（见 4.6）。必须同一步内先 sync 再 remove：
+#### 4.3 产物合回 → 移除 worktree → 主目录切到功能分支
+
+必须按下面的顺序，**禁止**跳过第一步直接执行第二步：
 
 ```bash
 # ━━━ 第一步：polaris-sync（合回产物到主仓 .polaris/）━━━
@@ -153,18 +144,21 @@ SYNC_RESULT=$(node "$PLUGIN_ROOT/scripts/harness-sync.mjs" "$WORKTREE_PATH" "$OR
 SYNC_EXIT=$?
 # 0=synced / 1=partial_failure / 2=archive 目录冲突（弹三选项后带 flag 重调）/ 3=skipped_no_source
 
-# ━━━ 第二步：清理 worktree（仅第一步完成后）━━━
+# ━━━ 第二步：移除 worktree（仅第一步完成后）━━━
 cd "$ORIGIN_REPO"
-git worktree remove "$WORKTREE_PATH"
-if [ "$ALREADY_MERGED" = "1" ] || git merge-base --is-ancestor "$BRANCH" HEAD; then
-  git branch -d "$BRANCH"
-fi
+git worktree remove --force "$WORKTREE_PATH"
 rmdir "$(dirname "$WORKTREE_PATH")" 2>/dev/null || true
+
+# ━━━ 第三步：主目录切到功能分支 ━━━
+git switch "$BRANCH"
 ```
 
 - `SYNC_EXIT=2` → 先按 decision-point 三选项（overwrite / suffix / skip）重调脚本，再执行第二步
-- `git worktree remove` 失败 → 提示用户 `git worktree remove --force`
-- **禁止**跳过第一步直接执行第二步
+- 第二步带 `--force`：worktree 里留着未跟踪的 `.polaris/`（Step 2.5 不提交它），不带 `--force` git 会拒绝移除。这是安全的——4.2 已确认 `.polaris/` 之外没有未提交改动，`.polaris/` 的产物也已由第一步合回
+- `git worktree remove --force` 仍失败 → **停止并报告**实际原因
+- 第三步失败（主目录有会被切换覆盖的改动）→ **停止并报告**实际原因，**不得**代为 stash 或强制切换。此时 worktree 已移除、代码已在功能分支上，用户处理后再 `git switch "$BRANCH"` 即可，**不必重跑 ship**
+- **禁止**删除功能分支（`git branch -d` / `-D`）：是否合并进 develop、何时删，由用户的 git-flow 流程决定
+- 移除 worktree 后，任务档案的终态以第一步合回的 `.polaris/archive/<task_id>/state.yaml` 为准；`.polaris/tasks/<task_id>.snapshot` 是只读快照，由 Step 7.1 一并清理
 
 合回目标（脚本契约，目标态）：
 
@@ -173,45 +167,29 @@ rmdir "$(dirname "$WORKTREE_PATH")" 2>/dev/null || true
 - `state.yaml` → `.polaris/archive/<task_id>/`（运行态快照）
 - 叙事文档（intention / detailed-design / `*-design.md` / `reviews/*`）已在 `openspec/changes/<task_id>/`，随后续 `/opsx:archive` 一并归档；**本步不要求**再把 detailed-design 拷进 `.polaris/archive/`
 
-#### 4.6 选项 C：保留 worktree
-
-不执行 4.5。用脚本写入（**禁止**直接编辑 `state.yaml`）：
-
-```bash
-node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
-  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
-  --set worktree.status=abandoned \
-  --set runtime.ship.harness_sync=skipped_worktree_retained
-```
-
-`harness_sync` 字段名沿用模板；语义 = 产物未合回（Step 5 会再写一次，幂等）。
-
-提醒用户：后续清理前须先手动合回 `.polaris/` 产物。
-
 ### Step 5：状态写入
 
-写入 `.polaris/tasks/<task_id>/state.yaml`（worktree 仍在则写 worktree 内；已 remove 则写主仓；**本步不删目录**——Step 6/7 仍需 `task_id`）。**走脚本**（持 `task-state-<id>.lock` + 写后校验；**禁止**直接编辑该文件）：
+写入 `.polaris/tasks/<task_id>/state.yaml`（worktree 模式下 worktree 已移除，写入落到主仓的同名路径；**本步不删目录**——Step 6/7 仍需 `task_id`）。**走脚本**（持 `task-state-<id>.lock` + 写后校验；**禁止**直接编辑该文件）：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
   --set runtime.ship.status=delivered \
   --set "runtime.ship.finished_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-  --set "runtime.ship.merge_strategy=<rebase-ff|pr-only|abandoned|n/a>" \
-  --set "runtime.ship.harness_sync=<synced|partial_failure|skipped_no_source|skipped_worktree_retained|deferred_archive_conflict|n/a>" \
+  --set "runtime.ship.harness_sync=<synced|partial_failure|skipped_no_source|deferred_archive_conflict|n/a>" \
   --set "runtime.ship.archive_dir=<.polaris/archive/<task_id>|空串>" \
   --set runtime.ship.archive= \
   --set runtime.ship.archive_path= \
   --set runtime.ship.archive_error= \
-  --set "worktree.status=<merged|abandoned>" \
+  --set "worktree.status=<removed|main>" \
   --set phase=ship
 ```
 
-- `harness_sync = "n/a"`：本次未创建 worktree，无需合回。
+- `harness_sync = "n/a"`：工作目录模式，本次没有 worktree，无需合回。
 - `runtime.ship.archive_dir` 仅 `harness_sync ∈ {synced, partial_failure}` 时给路径，否则传空串。
-- `worktree.status` 仅 `created_by_polaris_flow=true` 时更新；否则该 `--set` 可省。
+- `worktree.status`：worktree 模式写 `removed`（worktree 已移除，功能分支保留）；工作目录模式保持 `specify` 出口写的 `main`，该 `--set` 可省。
 
-> Step 5 在 archive **之前**写入 `runtime.ship.status=delivered`，确保 archive 跳过/失败时分支与合回结果不丢失。
+> Step 5 在 archive **之前**写入 `runtime.ship.status=delivered`，确保 archive 跳过/失败时合回结果不丢失。
 
 ### Step 5.5：tweak 产物补齐（条件执行）
 
@@ -291,17 +269,20 @@ openspec-cn archive "$task_id" --yes
 
   task_id     : <task_id>
   tier          : <current_tier>（complexity=<complexity_level> / risk=<risk_level>）   # 读 state.yaml 顶层分级三字段
-  分支          : <feature/...>
+  功能分支      : <feature/...>   # 代码已提交在此分支；未合并 develop
   提交          : <已代提交 <sha> | 用户自行提交 | 未提交（先放着）| 工作区已干净>   # 来自 Step 2.5
-  worktree      : <已合回并清理 / 已保留 / 未创建>
-  产物合回      : <已合回主仓 .polaris/archive/<task_id>/ | 未合回（worktree 保留）| 部分失败：<失败项> | n/a>
+  worktree      : <已合回产物并移除 | 未创建（工作目录模式）>
+  产物合回      : <已合回主仓 .polaris/archive/<task_id>/ | 部分失败：<失败项> | 无源可合回 | n/a>
   verify 总分   : <X>（来自 state.yaml 的 `runtime.verify.overall_score`）
   产物补齐      : <已补齐四件套（源：change-brief.md）| 无需补齐 | 补齐失败：<reason>>   # 仅 tweak 工作流显示
   archive       : <已归档于 <archive_path> | 已延迟（B）| 已跳过（C）| 未归档（失败：<archive_error>）>
   发布物        : <已生成 changelog / 版本建议 / 发布说明 | 未触发（非 technical）>   # 仅 technical 显示
+  工作区        : <干净 | 有 <N> 项未提交改动>   # 来自 Step 7.1 末尾的检查
 
 后续：
 ---
+当前分支已停在功能分支 <feature/...>。合并进 develop 由你执行（工作区须干净）：
+  git flow feature finish <task_id>
 下一个变更：从入口技能（`tweak` / `normal` / `strict`）重新进入；
 度量回顾：`retro`（**可选** —— 由用户**直接**说「看度量 / 复盘」调用，不经调度层）
 
@@ -320,14 +301,21 @@ node "$PLUGIN_ROOT/scripts/ship-cleanup.mjs" "$task_id" "$ORIGIN_REPO" || exit 1
 
 输出：`[polaris-flow 开发]交付 - workflow: entry removed, active changes: <N>`
 
+清理会删掉 `.polaris/tasks/<task_id>/`，若该目录被项目纳入了版本管理，这里会留下待提交的删除。所以清理后检查一次：
 
+```bash
+git -C "$MAIN_REPO" status --porcelain
+```
+
+非空 ⇒ 在交付摘要「工作区」行写明项数，并提醒：**合并进 develop 之前先处理这些改动**。
 
 ## 退出条件
 
 - ship lock 已获取并在流程结束时由 trap 释放
 - Step 2.5 已处理（已代提交 / 用户自行提交 / 选先放着 / 工作区已干净）
+- Step 3 已核对：代码在功能分支 `worktree.branch` 上
 - `runtime.ship.status=delivered` 已写入
-- 若 `created_by_polaris_flow`：已完成 4.5，或用户选 C 且已标注 abandoned
+- 若 `isolation=worktree`：已完成 4.3（产物已合回、worktree 已移除、主目录已切到功能分支）
 - Step 5.5 已处理（补齐 done / 无需补齐 / 失败已记录）
 - Step 6.5 已处理（technical 时生成发布物；非 technical 跳过）
 - archive 已询问；选 A 成功则为 archived，失败则为 failed（**未**移动 openspec）
@@ -339,9 +327,9 @@ node "$PLUGIN_ROOT/scripts/ship-cleanup.mjs" "$task_id" "$ORIGIN_REPO" || exit 1
 
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 Step 1 → 重新获取 lock（注意 stale）
-- 停在 Step 2.5（用户选自行提交）→ 先确认工作区已干净，再进 Step 3；选「先放着」的，Step 4.2 阻断后先提交再重进
-- 停在 Step 4.5 中途（sync 完、remove 未完）→ **禁止**直接 remove；先确认 sync 状态再续
-- 停在 Step 6 之后、6.1 之前 → 只补 6.1，勿重做分支合并；archive=failed 时勿假装已归档
+- 停在 Step 2.5（用户选自行提交）→ 先确认工作区已干净，再进 Step 3；选「先放着」的，worktree 模式下 Step 4.2 阻断后先提交再重进
+- 停在 Step 4.3 中途 → 以 git 现状判断，**勿重做已完成的部分**：`git worktree list` 里还有该 worktree ⇒ 先确认 `.polaris/archive/<task_id>/` 是否已合回（已合回则不重跑 sync），再移除；worktree 已不在 ⇒ 只补「主目录 `git switch "$BRANCH`」
+- 停在 Step 6 之后、6.1 之前 → 只补 6.1；archive=failed 时勿假装已归档
 - 停在 Step 5.5 补齐失败 → 不阻断；照常进入 Step 6，建议用户选 B 暂不归档
 - 勿重新跑 verify 全流程，除非 Step 2 终验失败
 - 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」

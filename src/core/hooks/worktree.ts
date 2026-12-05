@@ -1,9 +1,8 @@
 /**
- * Worktree 相关 hook 核心：创建隔离 worktree、合入状态检查、rebase + ff merge、提交并移除。
- * 由 `polaris worktree-create` / `worktree-merge-status` / `worktree-rebase-ff` / `worktree-commit-remove` 调用。
+ * Worktree 相关 hook 核心：为任务创建隔离 worktree、worktree 内提交并移除。
+ * 由 `polaris worktree-create` / `worktree-commit-remove` 调用。
  */
 import { execFileSync, type StdioOptions } from 'child_process';
-import { randomBytes } from 'crypto';
 import { appendFile, mkdir, rename } from 'fs/promises';
 import { cpSync } from 'fs';
 import path from 'path';
@@ -18,18 +17,11 @@ import {
 } from '../assets/polaris-paths.js';
 import { fileExists } from '../../utils/file-system.js';
 import { localIso } from '../../utils/time.js';
+import { readGitFlowConfig } from './git-branch.js';
 
 export type CreateResult = {
   exitCode: number;
   payload?: { target_path: string; target_branch: string; snapshot_path: string };
-  message?: string;
-};
-
-export type MergeResult = { exitCode: number; message?: string };
-
-export type RebaseResult = {
-  exitCode: number;
-  defaultBranch?: string;
   message?: string;
 };
 
@@ -62,75 +54,98 @@ function git(cwd: string, args: string[], opts: GitOpts = {}): string {
 }
 
 /**
- * 创建隔离 worktree（对齐 worktree-create.mjs）。
- * 传入的任务名称不含 6 位 hex 后缀时，在名称后增补随机后缀作为 worktree 标识；
- * 主仓任务目录、快照与 state.yaml 仍按调用方传入的 task_id 定位，避免与游标脱节。
+ * 本地分支是否存在。
+ */
+function localBranchExists(cwd: string, branch: string): boolean {
+  try {
+    git(cwd, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], {
+      stdio: 'ignore',
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 当前检出的分支名；detached HEAD 时为空串。
+ */
+function currentBranch(cwd: string): string {
+  try {
+    return git(cwd, ['branch', '--show-current']).trim();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 为任务创建隔离 worktree，检出**已存在**的 git-flow 功能分支。
+ *
+ * 分支由 `feature-branch-create` 事先建好（起点 develop），本函数不建分支：
+ * `git worktree add <项目名>-worktree/<task_id> <feature 前缀><task_id>`。
+ * 主仓任务目录拷进 worktree，主仓副本改名为 `<task_id>.snapshot` 作只读快照；
+ * state.yaml 的 `worktree:` 块在同一次调用内写入。
  */
 export async function create(taskId: string, mainRepoRoot: string): Promise<CreateResult> {
   if (!taskId || !mainRepoRoot) {
-    return { exitCode: 1, message: '用法: worktree-create <change_id> <main_repo_root>' };
+    return { exitCode: 1, message: '用法: worktree-create <task_id> <main_repo_root>' };
   }
 
-  // 任务名称不含 6 位 hash 后缀时，在名称后增补随机 6 位 hex
-  const hashedIdPattern = /^[a-z][a-z0-9-]*-[0-9a-f]{6}$/;
-  let changeId = taskId;
-  if (!hashedIdPattern.test(changeId)) {
-    changeId = `${changeId}-${randomBytes(3).toString('hex')}`;
-  }
-  // 增补后仍不合规说明名称本身含非法字符，阻断，避免拼出越界路径
-  if (!hashedIdPattern.test(changeId)) {
+  // task_id 会拼进容器下的目录名，非法字符会拼出越界路径
+  if (!/^[a-z][a-z0-9-]*$/.test(taskId)) {
     return {
       exitCode: 1,
-      message: `change_id 格式不合规：${taskId} (期望 ^[a-z][a-z0-9-]*(-[0-9a-f]{6})?$)`,
+      message: `task_id 格式不合规：${taskId} (期望 ^[a-z][a-z0-9-]*$)`,
     };
   }
 
   const root = path.resolve(mainRepoRoot);
-  const targetPath = getWorktreePath(root, changeId);
-  const targetBranch = `feature/${changeId}`;
+  const flow = readGitFlowConfig(root);
+  if (!flow) {
+    return {
+      exitCode: 1,
+      message: '项目未做 git flow 初始化，请先执行 git flow init',
+    };
+  }
+
+  // worktree 容器在项目同级目录（`<项目名>-worktree`），不在仓库内，无需写 .gitignore
+  const targetPath = getWorktreePath(root, taskId);
+  const targetBranch = `${flow.featurePrefix}${taskId}`;
   const changesSrc = getTaskDir(root, taskId);
   const snapshotPath = getTaskSnapshotDir(root, taskId);
 
-  try {
-    git(root, ['check-ignore', '-q', '.worktrees'], { stdio: 'ignore' });
-  } catch {
-    await appendFile(path.join(root, '.gitignore'), '.worktrees/\n', 'utf-8');
-    try {
-      git(root, ['add', '.gitignore'], { stdio: 'pipe' });
-      git(root, ['commit', '-m', 'chore: ignore .worktrees/ for polaris-flow', '--no-verify'], {
-        stdio: 'ignore',
-      });
-    } catch {
-      // ignore commit failure
-    }
+  if (!localBranchExists(root, targetBranch)) {
+    return {
+      exitCode: 1,
+      message: `分支 ${targetBranch} 不存在，请先执行 feature-branch-create`,
+    };
   }
-
+  // 同一分支不能同时在两处检出：主目录还停在目标分支上时先切回 develop
+  if (currentBranch(root) === targetBranch) {
+    return {
+      exitCode: 1,
+      message: `主目录当前检出着 ${targetBranch}，请先切回 ${flow.develop} 再创建 worktree`,
+    };
+  }
   if (await fileExists(targetPath)) {
     return {
       exitCode: 1,
-      message: `worktree 路径 ${targetPath} 已存在，请先 git worktree remove 或回到 design 用新 slug 重做`,
+      message: `worktree 路径 ${targetPath} 已存在，请先 git worktree remove`,
     };
-  }
-  try {
-    git(root, ['show-ref', '--verify', '--quiet', `refs/heads/${targetBranch}`], {
-      stdio: 'ignore',
-    });
-    return { exitCode: 1, message: `分支 ${targetBranch} 已存在` };
-  } catch {
-    // branch does not exist — ok
   }
   if (await fileExists(snapshotPath)) {
     return {
       exitCode: 1,
-      message: `上次 plan 残留快照目录 ${snapshotPath} 存在，请人工确认后删除`,
+      message: `任务快照目录 ${snapshotPath} 已存在，请人工确认后删除`,
     };
   }
 
   await mkdir(getWorktreeRoot(root), { recursive: true });
   try {
-    git(root, ['worktree', 'add', targetPath, '-b', targetBranch], { stdio: 'pipe' });
-  } catch {
-    return { exitCode: 1, message: 'git worktree add 失败' };
+    git(root, ['worktree', 'add', targetPath, targetBranch], { stdio: 'pipe' });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    return { exitCode: 1, message: `git worktree add 失败: ${detail}` };
   }
 
   if (await fileExists(changesSrc)) {
@@ -177,99 +192,6 @@ export async function create(taskId: string, mainRepoRoot: string): Promise<Crea
       snapshot_path: snapshotPath,
     },
   };
-}
-
-/**
- * 脏检查 + 分支是否已合入主干（对齐 worktree-merge-status.mjs）。
- */
-export async function merge(
-  worktreePath: string,
-  originRepo: string,
-  branch: string,
-): Promise<MergeResult> {
-  if (!worktreePath || !originRepo || !branch) {
-    return { exitCode: 3, message: '用法: <worktree_path> <origin_repo> <branch>' };
-  }
-  const wt = path.resolve(worktreePath);
-  const origin = path.resolve(originRepo);
-  if (!(await fileExists(wt)) || !(await fileExists(origin))) {
-    return { exitCode: 3, message: 'worktree_path 或 origin_repo 不是目录' };
-  }
-
-  let dirty: string;
-  try {
-    dirty = git(wt, ['status', '--porcelain']).trim();
-  } catch {
-    return { exitCode: 3, message: 'git status 异常' };
-  }
-  if (dirty) {
-    console.error('[polaris-flow] 阻断：worktree 有未提交文件,请先 commit 再 ship。');
-    try {
-      console.error(git(wt, ['status', '--short']));
-    } catch {
-      // ignore
-    }
-    return { exitCode: 2 };
-  }
-
-  try {
-    git(origin, ['merge-base', '--is-ancestor', branch, 'HEAD'], { stdio: 'ignore' });
-    return { exitCode: 0 };
-  } catch {
-    return { exitCode: 1 };
-  }
-}
-
-/**
- * worktree rebase 到默认分支后，主仓 ff-only 合入（对齐 worktree-rebase-ff.mjs）。
- */
-export async function rebase(
-  worktreePath: string,
-  originRepo: string,
-  branch: string,
-): Promise<RebaseResult> {
-  if (!worktreePath || !originRepo || !branch) {
-    return { exitCode: 3, message: '用法: <worktree_path> <origin_repo> <branch>' };
-  }
-  const wt = path.resolve(worktreePath);
-  const origin = path.resolve(originRepo);
-
-  let defaultBranch: string;
-  try {
-    const ref = git(origin, ['symbolic-ref', 'refs/remotes/origin/HEAD']).trim();
-    defaultBranch = ref.replace(/^refs\/remotes\/origin\//, '');
-  } catch {
-    return {
-      exitCode: 3,
-      message: '无法解析 origin/HEAD,请先 git remote set-head origin -a',
-    };
-  }
-  if (!defaultBranch) {
-    return {
-      exitCode: 3,
-      message: '无法解析 origin/HEAD,请先 git remote set-head origin -a',
-    };
-  }
-
-  try {
-    git(wt, ['rebase', defaultBranch], { stdio: 'inherit' });
-  } catch {
-    console.error(
-      '[polaris-flow] rebase 冲突 → 请在 worktree 内手动 git rebase --continue 解决后重新触发 /polaris:coding:ship,不自动放弃 worktree。',
-    );
-    return { exitCode: 1 };
-  }
-
-  try {
-    git(origin, ['checkout', defaultBranch], { stdio: 'inherit' });
-    git(origin, ['merge', '--ff-only', branch], { stdio: 'inherit' });
-  } catch {
-    console.error('[worktree-rebase-ff] git merge --ff-only 失败');
-    return { exitCode: 2 };
-  }
-
-  process.stdout.write(defaultBranch);
-  return { exitCode: 0, defaultBranch };
 }
 
 /**

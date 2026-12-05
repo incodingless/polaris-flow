@@ -248,27 +248,35 @@ flowchart TD
     S52 -->|"exit 0"| S53{"Step 5.3 全文整体确认<br/>阻塞点"}
     S53 -->|"不算确认 · 重跑 5.2"| S52
     S53 -->|"明确整体确认"| S54["Step 5.4 finalize<br/>5.4.1 分级初判 complexity / risk / current_tier"]
-    S54 --> S55["Step 5.5 游标推进 → phase=plan"]
-    S55 --> SNEXT(["交给 plan"])
+    S54 --> S55["Step 5.5 ① 出口判档<br/>全流程唯一的档位变更点"]
+    S55 --> SB{"5.5 ② 分支准备<br/>主目录在 develop / 生产分支 → 直接新建功能分支；在别的分支 → 问是否采用"}
+    SB -->|"新建 + 工作目录"| SBD["feature-branch-create --checkout"]
+    SB -->|"新建 + worktree"| SBW["feature-branch-create（只建分支）→ worktree-create"]
+    SB -->|"采用当前分支 + worktree"| SBC["主目录先干净（不干净先问是否提交，排除 .polaris/）<br/>→ git switch develop → worktree-create"]
+    SBD --> S56["5.5 ③ 推进阶段<br/>phase=plan / tasks"]
+    SBW --> S56
+    SBC --> S56
+    S56 --> SNEXT(["交给 plan / tasks"])
 
     classDef step fill:#f1f8e9,stroke:#689f38,color:#33691e
     classDef gate fill:#fdecea,stroke:#d93025,color:#a50e0e
     classDef out fill:#e8f0fe,stroke:#1a73e8,color:#174ea6
-    class S0,S1,S2,S30,S31,S32,S33,S34,S41,S42,S51,S52,S54,S55 step
-    class SC1,S53 gate
+    class S0,S1,S2,S30,S31,S32,S33,S34,S41,S42,S51,S52,S54,S55,SBD,SBW,SBC,S56 step
+    class SC1,S53,SB gate
     class SNEXT out
 ```
 
 **三处阻塞点**：draft 处置（Step 1）、任务名（4.1）、全文确认（5.3）。
 **档位分叉**：Step 3 的澄清强度按 `workflow.mode` 派生 —— `tweak` 走轻量调研（`policies/lite-clarify.md`），`normal` / `strict` 走 3.0–3.4 完整探索（3.0 是唯一带「提问下限」的步骤：≥3 问 / ≥3 类，模糊回答不计入）。
-**出口判档**：5.4.1 分级初判只落两轴字段，**改档在 5.5**（全流程唯一的档位变更点）。
+**出口判档**：5.4.1 分级初判只落两轴字段，**改档在 5.5 ①**（全流程唯一的档位变更点）。
+**分支准备**（5.5 ②）：git-flow 下每个任务一个功能分支、起点 develop；是否用 worktree 只对 `normal` / `strict` 问一次，`tweak` 固定工作目录模式。放在判档之后（定档后才知道问不问）、推进之前（被阻断时阶段不推进）。
 
 ### 4.2 plan（提案）
 
 ```mermaid
 flowchart TD
     P0["Step 1 接收 `intake` 交接（取 task_id / worktree_path）"]
-    P0 --> P1["Step 1 Worktree 决策（提示性）<br/>1.1 前置自检 → 1.2 询问 → 1.3.A 创建 / 1.3.B 留主仓"]
+    P0 --> P1["Step 2 定位工作位置（只读，无交互）<br/>isolation=worktree → 以 worktree 为工作根；=branch → 主仓（主目录已在功能分支上）"]
     P1 --> P2["Step 2 定位并校验 intention.md<br/>2.1 定位 → 2.2 必含节检查（缺节阻断）"]
     P2 --> PC2{"2.3 用户最终确认<br/>阻塞点"}
     PC2 -->|"B 暂停回 specify"| P2
@@ -471,20 +479,16 @@ flowchart TD
     H1 -->|"通过"| HC25{"2.5 工作区有未提交改动？"}
     HC25 -->|"否"| H2
     HC25 -->|"是"| HC25A{"2.5 提交确认<br/>阻塞点"}
-    HC25A -->|"A 代提交（不 push）"| H25A["git add -A + git commit"]
+    HC25A -->|"A 代提交（不 push，排除 .polaris/）"| H25A["git add -A -- . ':!.polaris' + git commit"]
     HC25A -->|"B 用户自行提交"| H25B["暂停，干净后继续"]
     HC25A -->|"C 先放着"| H2
-    H25A --> H2["Step 3 分支管理（核心）<br/>finishing-a-development-branch：PR / merge / cleanup"]
+    H25A --> H2["Step 3 确认代码已在功能分支上（只读）<br/>核对当前分支 = worktree.branch；不符则阻断，不代为切分支"]
     H25B --> H2
-    H2 --> HC3{"Step 3 本流程创建过 worktree？"}
-    HC3 -->|"否 · 整段跳过"| H4
-    HC3 -->|"是"| H32["3.2 脏检查 + 合并状态判定"]
-    H32 --> HC33{"3.3 未合并时询问<br/>阻塞点"}
-    HC33 -->|"A 已 PR 合并 / 不需本地合并"| H35["3.5 先 harness-sync 合回产物<br/>再 remove worktree（两步不可拆分）"]
-    HC33 -->|"B 本地 rebase 到主干后 ff 合入"| H34["3.4 worktree-rebase-ff.sh"] --> H35
-    HC33 -->|"C 暂不处理"| H36["3.6 保留 worktree，标 abandoned"]
+    H2 -->|"相符"| HC3{"isolation=worktree？"}
+    HC3 -->|"否 · 工作目录模式，整段跳过"| H4
+    HC3 -->|"是"| H32["4.2 脏检查<br/>有未提交改动则阻断"]
+    H32 --> H35["4.3 先 harness-sync 合回产物<br/>再 git worktree remove<br/>最后主目录 git switch 回功能分支"]
     H35 --> H4["Step 4 状态写入<br/>runtime.ship.status=delivered"]
-    H36 --> H4
     H4 --> HC45{"Step 4.5 tweak 产物补齐？<br/>仅 tweak 档且四件套缺失"}
     HC45 -->|"是"| H45["按 artifact-backfill 补 proposal / design / specs"]
     HC45 -->|"否"| H5
@@ -493,18 +497,19 @@ flowchart TD
     H5 -->|"B 暂不归档 / C 跳过"| H6
     H52 --> H6["Step 6 交付摘要"]
     H6 --> H61["6.1 主仓游标重置 + 清理<br/>ship-cleanup.sh 删 entry 与 tasks 档案"]
-    H61 --> HDONE(["change 完结"])
+    H61 --> HDONE(["change 完结<br/>当前分支停在功能分支"])
 
     classDef step fill:#f1f8e9,stroke:#689f38,color:#33691e
     classDef gate fill:#fdecea,stroke:#d93025,color:#a50e0e
     classDef out fill:#e8f0fe,stroke:#1a73e8,color:#174ea6
-    class H0,H1,H2,H32,H34,H35,H36,H4,H45,H52,H6,H61 step
-    class HC3,HC33,HC45,H5,HC25,HC25A gate
+    class H0,H1,H2,H32,H35,H4,H45,H52,H6,H61 step
+    class HC3,HC45,H5,HC25,HC25A gate
     class HFAIL,HDONE out
 ```
 
 **Step 0 的锁**：`ship` 是唯一带串行保护的技能（`.polaris/.locks/ship.lock`）。
-**3.5 的不可拆分**：必须先 `harness-sync` 合回产物、再 `git worktree remove`；顺序反了会丢 `.polaris/` 产物。
+**4.3 的不可拆分**：必须先 `harness-sync` 合回产物、再 `git worktree remove`；顺序反了会丢 `.polaris/` 产物。
+**交付边界**：ship 不做任何 git-flow 操作——不合并 develop、不推送、不删功能分支；两种隔离模式收尾后主目录都停在功能分支上，合并由用户自己跑 `git flow feature finish`。
 
 ### 4.8 retro（复盘）
 
@@ -564,8 +569,10 @@ flowchart TD
 | `verify` | 4 / 15 | 意图验收确认；人工业务语义确认（质量底线） | 全档 |
 | `verify` | 各闸门与检查项触发（全局决策点） | 验证失败 / override / 规格漂移决策 | A 回 build / B 接受风险并记 override / C 放弃 |
 | `verify` | 15 | 人工业务语义确认 | 必现（light / full 都要） |
+| `specify` | 5.5 ② | 主目录停在 develop / 生产分支以外的分支上 | 2（采用当前分支作为功能分支 / 仍从 develop 新建） |
+| `specify` | 5.5 ② | 是否用 worktree（仅 `normal` / `strict`；`tweak` 固定工作目录模式） | 2（用 worktree / 留在工作目录） |
+| `specify` | 5.5 ② | 采用当前分支 + worktree，且主目录不干净（排除 `.polaris/`） | 3（代提交 / 用户自行提交 / 不用 worktree） |
 | `ship` | 2.5 | 工作区有未提交改动时 | 3（代提交不 push / 用户自行提交 / 先放着） |
-| `ship` | 3.3 | worktree 未合并时 | 3（已 PR 合并 / 本地 rebase-ff / 暂不处理） |
 | `ship` | 5.1 | 是否归档 | 3（立即归档 / 暂不归档 / 跳过） |
 | `retro` | 5 | 复盘报告是否落盘 | 2（需要 / 不需要） |
 

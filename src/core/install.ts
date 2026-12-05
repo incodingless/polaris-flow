@@ -9,13 +9,17 @@ import path from 'path';
 import { getCommandLayout, getPlatformSkillsDir, type Platform } from './domain/platforms.js';
 import { type InstallScope, type Languages } from './config/polaris-project-config.js';
 
-import { getPolarisConfigPath, getPolarisGitignorePath } from './assets/polaris-paths.js';
+import {
+  getPolarisConfigPath,
+  getPolarisGitignorePath,
+  getWorktreeRoot,
+} from './assets/polaris-paths.js';
 import { getConfigExampleYamlSrc, getSharedGitignoreSrc } from './assets/manifest.js';
 import { copyPolarisAgents } from './install/agents.js';
 import { installPolarisCommandsForPlatform } from './install/commands.js';
 import { rewritePolarisCliPlatformId } from './install/hook-assets.js';
 import { installPolarisHooksForPlatform } from './install/hooks.js';
-import { initializeProjectLayout, resolveWorktreeRoot } from './install/layout.js';
+import { initializeProjectLayout } from './install/layout.js';
 import { copyPolarisRules } from './install/rules.js';
 import { copyPolarisSkillsForPlatform } from './install/skills.js';
 import { copyBundledSkillsToPlatform } from './integrations/bundled-skills.js';
@@ -39,7 +43,11 @@ export { copyPolarisRules, computeRuleDestPath } from './install/rules.js';
 export { copyPolarisAgents } from './install/agents.js';
 export { installPolarisHooksForPlatform } from './install/hooks.js';
 export { initializePolarisCommonLayout, initializeProjectLayout } from './install/layout.js';
-export type { ProjectLayoutOption } from './install/layout.js';
+export type {
+  ProjectLayoutOption,
+  CommonLayoutResult,
+  WorktreeContainerResult,
+} from './install/layout.js';
 
 /** 单平台安装结果汇总 */
 export type PolarisInstallResult = {
@@ -204,6 +212,7 @@ export async function installPolarisForPlatform(
  * 基于 config.example.yaml 生成 `.polaris/config.yaml`。
  * 保留模板注释；覆盖 language / platforms / scope / install-time /
  * main-repo-root / worktree-dir，以及 layout 下各绝对路径。
+ * worktree-dir 指向项目同级的 worktree 容器，与安装范围无关。
  * @param overwrite 为 true 时即使文件已存在也整文件按模板重写
  */
 export async function generatePolarisConfig(
@@ -219,7 +228,7 @@ export async function generatePolarisConfig(
   }
 
   const repoRoot = path.resolve(projectPath);
-  const worktreeRoot = resolveWorktreeRoot(projectPath, scope);
+  const worktreeRoot = getWorktreeRoot(repoRoot);
 
   await writeYamlFromTemplate(getConfigExampleYamlSrc(), polarisConfigPath, {
     keepComments: true,

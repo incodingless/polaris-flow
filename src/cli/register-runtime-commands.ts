@@ -12,6 +12,7 @@ import { taskStateEntryCommand } from '../commands/hooks/task-state-entry.js';
 import {
   constitutionValidityCommand,
   draftCreateCommand,
+  featureBranchCreateCommand,
   harnessSyncCommand,
   hotfixBranchCreateCommand,
   gitBranchMergeCommand,
@@ -22,8 +23,6 @@ import {
   intentionValidateCommand,
   worktreeCreateCommand,
   worktreeCommitRemoveCommand,
-  worktreeMergeStatusCommand,
-  worktreeRebaseFfCommand,
 } from '../commands/hooks/hooks-rest.js';
 
 /** hooks/scripts 薄包装经 `_polaris-cli.mjs` 追加的平台选项 */
@@ -300,12 +299,12 @@ export function registerRuntimeCommands(program: Command): void {
 
   program
     .command('worktree-create')
-    .description('Create isolated git worktree for a change')
-    .argument('<change_id>', 'change id')
+    .description('Create isolated git worktree for a task on its existing feature branch')
+    .argument('<task_id>', 'task id')
     .argument('<main_repo_root>', 'main repo root')
     .option(...PLATFORM_OPTION)
-    .action(async (changeId: string, mainRepoRoot: string) => {
-      await worktreeCreateCommand(changeId, mainRepoRoot);
+    .action(async (taskId: string, mainRepoRoot: string) => {
+      await worktreeCreateCommand(taskId, mainRepoRoot);
     });
 
   program
@@ -316,6 +315,20 @@ export function registerRuntimeCommands(program: Command): void {
     .option(...PLATFORM_OPTION)
     .action(async (worktreePath: string, options: { message: string }) => {
       await worktreeCommitRemoveCommand(worktreePath, options.message);
+    });
+
+  program
+    .command('feature-branch-create')
+    .description('Create the git-flow feature branch <prefix><task_id> from develop')
+    .argument('<task_id>', 'task id (final directory name)')
+    .argument('<repo_root>', 'repository root')
+    .option(
+      '--checkout',
+      'also switch the main checkout to the new branch (working-directory mode)',
+    )
+    .option(...PLATFORM_OPTION)
+    .action(async (taskId: string, repoRoot: string, options: { checkout?: boolean }) => {
+      await featureBranchCreateCommand(taskId, repoRoot, options);
     });
 
   program
@@ -336,28 +349,6 @@ export function registerRuntimeCommands(program: Command): void {
     .option(...PLATFORM_OPTION)
     .action(async (sourceBranch: string, repoRoot: string) => {
       await gitBranchMergeCommand(sourceBranch, repoRoot);
-    });
-
-  program
-    .command('worktree-merge-status')
-    .description('Worktree dirty check + merge ancestor status')
-    .argument('<worktree_path>')
-    .argument('<origin_repo>')
-    .argument('<branch>')
-    .option(...PLATFORM_OPTION)
-    .action(async (wt: string, origin: string, branch: string) => {
-      await worktreeMergeStatusCommand(wt, origin, branch);
-    });
-
-  program
-    .command('worktree-rebase-ff')
-    .description('Rebase worktree onto default branch then ff-only merge')
-    .argument('<worktree_path>')
-    .argument('<origin_repo>')
-    .argument('<branch>')
-    .option(...PLATFORM_OPTION)
-    .action(async (wt: string, origin: string, branch: string) => {
-      await worktreeRebaseFfCommand(wt, origin, branch);
     });
 
   program
