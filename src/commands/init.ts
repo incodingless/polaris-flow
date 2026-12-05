@@ -273,13 +273,10 @@ function logWorktreeContainer(
 }
 
 /**
- * 提示用户做 git-flow 初始化（只提示，不代跑）：git-flow 不在 PATH 时先给安装命令。
+ * 提示用户为项目做 git-flow 初始化（只提示，不代跑）。
  */
 function hintGitFlowInit(log: Logger, lang: Languages): void {
-  const text = resolveCliExecutable('git-flow')
-    ? t(lang, 'gitFlowHint')
-    : t(lang, 'gitFlowNotInstalled');
-  log(`\n  ${cyan('◆')}  ${text}`);
+  log(`\n  ${cyan('◆')}  ${t(lang, 'gitFlowHint')}`);
 }
 
 /**

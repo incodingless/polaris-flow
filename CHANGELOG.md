@@ -10,6 +10,7 @@
 
 ### Changed
 
+- **`polaris init` 的 git-flow 提示收敛为一句话**: 结束时统一提示「请为项目初始化git flow。推荐使用sourcetree来做Git Flow初始化。」，不再按「`git-flow` 是否在 PATH 上」给两套文案（原先已装 → 提示执行 `git flow init`；未装 → 附带 macOS / Debian / Fedora 安装命令）。随之删除 `gitFlowNotInstalled` 翻译键与 `hintGitFlowInit` 里的 PATH 探测分支 —— 两套文案已无差异，探测没有意义。init 仍只提示、不代跑 `git flow init`；`task-entry` 的 git-flow 初始化检查不受影响
 - **worktree 容器从项目内 `.worktrees/` 迁到项目同级 `<项目名>-worktree`**: 位置不再随安装范围变化（原先 global 范围的配置写 `~/.polaris/.worktrees`，而实际创建 worktree 时又落在项目内 `.worktrees/`，配置与实际两处不一致，现统一为一处）；每个任务的工作树仍是容器下的 `<change_id>/` 子目录。容器在仓库之外，创建 worktree 时不再往项目 `.gitignore` 追加 `.worktrees/` 并自动提交 —— 那个提交绕过了 hooks，也违反「coding 链路唯一提交点 = ship Step 2.5」。`.polaris/config.yaml` 的 `worktree-dir` / `layout.worktree` 与任务 `state.yaml` 的 `worktree-dir` 随之指向新位置；三个模板的占位符改为 `<project_parent>/<project_name>-worktree`。旧的 `.worktrees/` 不做迁移，升级前已存在的旧 worktree 需自行处理
 - **`polaris uninstall` 把 worktree 容器列进待删清单**：容器（项目同级 `<项目名>-worktree`）属于 assets 层，随 `.polaris/` 等一起列出；它在项目目录之外、可能含未合并的工作树，所以路径在清单里单独可见，用户确认后才删（`--dry-run` 只看不删）
 

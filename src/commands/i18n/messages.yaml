@@ -293,11 +293,8 @@ worktreeContainerFailed:
   en: 'Worktree container not created ({path}): {error}'
   zh: 'worktree 容器创建失败（{path}）：{error}'
 gitFlowHint:
-  en: 'Using git-flow: run `git flow init` to set up the branch model'
-  zh: 使用 git-flow：接下来执行 `git flow init` 完成分支模型初始化
-gitFlowNotInstalled:
-  en: 'Using git-flow: git-flow is not installed. Install it first (macOS: brew install git-flow-next · Debian/Ubuntu: sudo apt install git-flow · Fedora: sudo dnf install git-flow), then run `git flow init`'
-  zh: '使用 git-flow：未检测到 git-flow，请先安装（macOS：brew install git-flow-next · Debian/Ubuntu：sudo apt install git-flow · Fedora：sudo dnf install git-flow），再执行 `git flow init`'
+  en: Initialize git flow for the project. Sourcetree is recommended for Git Flow initialization.
+  zh: 请为项目初始化git flow。推荐使用sourcetree来做Git Flow初始化。
 companionCliInUserDir:
   en: 'Companion CLIs installed to the user directory (global npm prefix is not writable). To run openspec / codegraph directly, add it to PATH:'
   zh: 伴生 CLI 已装到用户目录（全局 npm 前缀不可写）。要直接运行 openspec / codegraph，把它加进 PATH：
