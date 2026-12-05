@@ -10,9 +10,8 @@ version: 0.5
 本 skill **仅**负责：在 **verify 已完成** 的前提下，做终验、把本 change 的改动提交到功能分支、worktree 产物合回与清理、OpenSpec 归档询问，并清理 workflow 游标。
 
 - **禁止**跳过 Step 1（ship lock）进入后续步骤（H11）
-- **禁止**跳过 Step 2.5 的提交确认：未提交改动不得被 `git worktree remove --force` 丢弃；本流程与 `specify` 出口的分支准备是 coding 链路里**仅有的两处**执行 `git commit` 的地方（build / verify 按约定不提交）
-- **禁止**本阶段执行任何 git-flow 操作，或把功能分支合并进 `develop` / `main`、推送、删功能分支——交付边界是「代码在功能分支上」，合并由用户自己跑 `git flow feature finish`
-- **禁止**在 `isolation=worktree` 时，跳过 Step 4.3 的产物合回（`policies/polaris-sync.md`）直接 `git worktree remove`（H9）
+- **禁止**跳过 Step 2.5 的提交确认：未提交改动不得被 `git worktree remove --force` 丢弃；本流程是 coding 链路里唯一执行 `git commit` 的阶段（build / verify 按约定不提交）
+- **禁止**在 `worktree.created_by_polaris_flow=true` 时，跳过 Step 4.5 的产物合回（`policies/polaris-sync.md`）直接 `git worktree remove`（H9）
 - **禁止**未按 `./policies/decision-point.md` 询问用户就执行 `/opsx:archive` / `openspec-cn archive`
 - **禁止**因 archive 失败回滚已完成的 worktree 合回；失败时**不做归档**（不声称 archived、不移动 openspec 目录），照常进入 Step 7.1
 - **tweak 快速工作流**：`workflow.mode=tweak` 时**必须**执行 Step 5.5 产物补齐；**禁止**跳过补齐直接 `openspec-cn archive`，**禁止**因补齐失败阻断交付收尾
@@ -90,17 +89,17 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 
 ### Step 2.5：提交本 change 的改动
 
-**前置**：`git status --porcelain -- . ':!.polaris'` 为空 ⇒ 整步跳过（Step 7 摘要记「工作区已干净」），直接进 Step 3。
+**前置**：`git status --porcelain` 为空 ⇒ 整步跳过（Step 7 摘要记「工作区已干净」），直接进 Step 3。
 
 非空 ⇒ 起草提交信息（含 `task_id` 与本 change 的一句话目标，取自 `proposal.md` / `change-brief.md`），连同 `git status` 摘要（文件数；与本 change 无关的文件单列提醒）**一并展示**，按 `./policies/decision-point.md` 三选一：
 
 | 选项 | 动作 |
 |---|---|
-| **A** 代为提交（推荐） | `git add -A -- . ':!.polaris'` + `git commit -m "<起草的提交信息>"`；**不 push** |
+| **A** 代为提交（推荐） | `git add -A` + `git commit -m "<起草的提交信息>"`（与 debug 族 closeout 同口径）；**不 push** |
 | **B** 我自己提交 | 暂停；用户提交完成后重新校验工作区，干净才进 Step 3，否则回到本步再问 |
 | **C** 先放着 | 不提交，直接进 Step 3。worktree 模式下，Step 4.2 会因工作区不干净而阻断，届时须先提交再重进 ship |
 
-- 提交范围 = `.polaris/` **之外**的全部改动（含未跟踪文件），与 `specify` 出口分支准备的清场提交同一口径。`.polaris/` 是 Polaris 运行态（游标 / 锁 / 任务档案），本步不替项目提交：提交进去后，Step 7.1 清理任务档案会留下一批待提交的删除，挡住用户随后的 `git flow feature finish`。项目若确实想把 `.polaris/` 纳入版本管理，由用户自己提交
+- 提交范围 = 工作区全部改动（含未跟踪文件）；`.polaris/` 运行态是否入库由各项目 `.gitignore` 决定，本步不替项目判断
 - `push` / 合并进 `develop` / 建 PR 一律不代执行：本流程不做任何分支操作，这些由用户在交付后自己处理
 
 ### Step 3：确认代码已在功能分支上（只读，无交互）
@@ -129,10 +128,10 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 #### 4.2 脏检查
 
 ```bash
-git -C "$WORKTREE_PATH" status --porcelain -- . ':!.polaris'
+git -C "$WORKTREE_PATH" status --porcelain
 ```
 
-非空 ⇒ **阻断**：Step 2.5 选了「先放着」的，先提交（重新进入本技能）；**不得**用 `git worktree remove --force` 丢弃未提交改动。`.polaris/` 不算脏（Step 2.5 本就不提交它），它的产物由下一步合回。
+非空 ⇒ **阻断**：Step 2.5 选了「先放着」的，先提交（重新进入本技能）；**不得**用 `git worktree remove --force` 丢弃未提交改动。
 
 #### 4.3 产物合回 → 移除 worktree → 主目录切到功能分支
 
@@ -146,7 +145,7 @@ SYNC_EXIT=$?
 
 # ━━━ 第二步：移除 worktree（仅第一步完成后）━━━
 cd "$ORIGIN_REPO"
-git worktree remove --force "$WORKTREE_PATH"
+git worktree remove "$WORKTREE_PATH"
 rmdir "$(dirname "$WORKTREE_PATH")" 2>/dev/null || true
 
 # ━━━ 第三步：主目录切到功能分支 ━━━
@@ -154,8 +153,7 @@ git switch "$BRANCH"
 ```
 
 - `SYNC_EXIT=2` → 先按 decision-point 三选项（overwrite / suffix / skip）重调脚本，再执行第二步
-- 第二步带 `--force`：worktree 里留着未跟踪的 `.polaris/`（Step 2.5 不提交它），不带 `--force` git 会拒绝移除。这是安全的——4.2 已确认 `.polaris/` 之外没有未提交改动，`.polaris/` 的产物也已由第一步合回
-- `git worktree remove --force` 仍失败 → **停止并报告**实际原因
+- `git worktree remove` 失败 → **停止并报告**（多半是未跟踪文件；确认不需要后由用户决定是否 `--force`）
 - 第三步失败（主目录有会被切换覆盖的改动）→ **停止并报告**实际原因，**不得**代为 stash 或强制切换。此时 worktree 已移除、代码已在功能分支上，用户处理后再 `git switch "$BRANCH"` 即可，**不必重跑 ship**
 - **禁止**删除功能分支（`git branch -d` / `-D`）：是否合并进 develop、何时删，由用户的 git-flow 流程决定
 - 移除 worktree 后，任务档案的终态以第一步合回的 `.polaris/archive/<task_id>/state.yaml` 为准；`.polaris/tasks/<task_id>.snapshot` 是只读快照，由 Step 7.1 一并清理
