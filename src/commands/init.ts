@@ -102,7 +102,7 @@ export type InitResult = {
   language: Languages;
   platforms: string[];
   results: InitPlatformResult[];
-  /** worktree 容器路径（项目同级 `<项目名>-worktree`） */
+  /** worktree 容器路径（项目内 `.worktree`） */
   worktreeDir: string;
   /** 未选任何平台时提前返回，此时还没走到 git 处理，字段缺省 */
   git?: GitInitState;
@@ -253,7 +253,7 @@ async function initGitIfMissing(
 }
 
 /**
- * 汇报 worktree 容器的创建情况。容器在项目目录之外，创建失败必须打出来 ——
+ * 汇报 worktree 容器的创建情况。创建失败必须打出来 ——
  * 否则 init 看起来成功，要到 worktree-create 才暴露。
  */
 function logWorktreeContainer(
@@ -525,7 +525,7 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
   if (polarisNeeded) {
     log(`\n  ${blue('⏳')} ${bold('Polaris')} ${dim('(bundled)')}...`);
     try {
-      //----- 1. 创建 Polaris 公共工作目录结构与配置（含项目同级的 worktree 容器）-----
+      //----- 1. 创建 Polaris 公共工作目录结构与配置（含项目内的 worktree 容器 `.worktree`）-----
       const layout = await initializePolarisCommonLayout(projectPath);
       logWorktreeContainer(log, lang, layout.worktree);
 

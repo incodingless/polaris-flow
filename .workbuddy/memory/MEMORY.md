@@ -41,7 +41,7 @@
 - 澄清提问（2026-12-03 敲定）：覆盖 ≥3 类保留，答案可来自原话；只问缺口、无数量下限；已答项必须摘录原话（推断不算已答）；3.0 有显式「摘要确认」。
 
 ## 提交归属（2026-12-02 敲定，2026-12-04 修订为两处，勿回退）
-- coding 链路里执行 `git commit` 的位置**只有两处**：① `specify` 出口分支准备的清场提交（仅「采用当前分支 + worktree + 主目录不干净」且用户同意；范围排除 `.polaris/`）；② `ship` Step 2.5（终验后，三选项：代提交不 push / 自行提交 / 先放着）。build / verify 按约定不提交。
+- coding 链路里执行 `git commit` 的位置**只有两处**：① `specify` 5.5.2 的清场提交（仅「分支上已有自己的提交 + 要建 worktree + 主目录不干净」且用户同意；范围排除 `.polaris/`）；② `ship` Step 2.5（终验后，三选项：代提交不 push / 自行提交 / 先放着）。build / verify 按约定不提交。
 - verify **不得**因「本 change 的改动未提交」阻断或回 build；Step 2 只登记工作区状态。工作区不干净时证据 commit SHA 写 `<HEAD SHA>+dirty:<工作区指纹>`（算法唯一出处 = verify Step 2）。
 - 分支管理（2026-12-04 改定）：ship **不做任何分支管理 / git-flow 操作**，Step 3 只读核对代码在功能分支上；「丢弃」选项已随 Step 3 退役。本步骤不删分支、不删 worktree 之外的东西（清理归 Step 4.3，H9 两段式）。`merge_strategy` 字段已删。
 
@@ -50,24 +50,28 @@
 - `finishing-a-development-branch.md` §2 `BASE_BRANCH` 口径混用：语义是**目标分支**（接收合并/PR），但源 3 判据与源 4 问句算的是**分叉来源**；§4.4 `git log BASE..HEAD` 只有按分叉源才对。已给 4 条最小改法（改标签 / 改问句 / §4.4 用 merge-base 作基线），用户未答复。
 
 ## worktree 容器与 git-flow（2026-12-04 敲定，勿回退）
-- worktree 容器 = **项目同级 `<项目名>-worktree/`**（容器，下面是 `<change_id>/`），不是项目内 `.worktrees/`。唯一出处 `polaris-paths.getWorktreeRoot`，与安装范围无关；`resolveWorktreeRoot` 已删。
+- worktree 容器 = **项目内 `.worktree/`**（容器，下面是 `<change_id>/`）。唯一出处 `polaris-paths.getWorktreeRoot`，与安装范围无关；`resolveWorktreeRoot` 已删。
+- 🔴 位置裁定（2026-12-07 用户定，推翻 12-04 的「项目同级 `<项目名>-worktree`」）：Trae 等平台**禁止访问项目目录以外的路径**，同级容器在 `worktree-create` 处直接授权失败，Polaris 侧无法突破 ⇒ 容器必须在项目内。**勿再改回项目外。**
+- 容器在仓库内 ⇒ 建容器时（`layout.ensureWorktreeContainer`，init 与 worktree-create 共用）把 `/.worktree/` 登记进 `.git/info/exclude`（仓库本地、不入库、幂等）；非 git 目录跳过。
 - `init`（仅 project 范围）：未 git 化 → 菜单选 `main|master` → `git init -b`（`--yes` 默认 main）；建容器并打印路径，失败打红字不吞；结束提示 `git flow init`（只提示，未装 git-flow 给安装命令）。嵌在父仓库 = 已托管，不建嵌套仓。
-- `worktree-create` **不再**写 `.gitignore` / 自动 commit。`uninstall` 把同级容器列进待删清单，**用户确认后才删**（用户 12-04 定，推翻「只提醒不删」的建议）。
+- `worktree-create` **不再**写 `.gitignore` / 自动 commit（改走 `.git/info/exclude`）。`uninstall` 把 `.worktree/` 容器列进待删清单，**用户确认后才删**（用户 12-04 定，推翻「只提醒不删」的建议）。
 - 🔴 未解冲突：用户用 git-flow，但 Polaris 的「主干」= `origin/HEAD` / `main` / `master`（`resolveMainBranch`、`worktree.ts rebase`、ship policy 源 2），不认识 `develop`；feature 合并会绕过 develop。**已在下一节裁定，待落盘。**
-- 测试坑：容器是临时项目的**同级目录**，`rm(项目)` 清不掉，须另删 `${项目}-worktree`（或用沙箱包一层）。
+- 测试坑：12-07 之前建的临时项目，其容器是同级目录 `${项目}-worktree`，`rm(项目)` 清不掉；现在容器在项目内，随项目一起清。
 
 ## git-flow 分支模型（2026-12-04 用户裁定 D1–D5，方案已定、落盘中）
 - 用 Polaris **必须 git-flow**，不留非 git-flow 路径；检测 = `git config gitflow.branch.develop`，未初始化在 intake 建任务处阻断、提示人工 `git flow init`。不把 git-flow 框架集成进 Polaris。
-- 建分支（specify 5.5，判档之后、推进之前）：主目录在 `develop` → 直接建 `feature/<task_id>`；在别的分支 → 问是否采用当前分支。
-- worktree：normal/strict 问一次；**tweak 也建 feature 但不建 worktree**。创建前目标 feature 检出必须干净，不干净先问是否提交。
+- 🔴 建分支 = **specify 4.1.1**（2026-12-06 用户定向前移，紧跟 4.1 任务名敲定、先于 4.2 落盘；此前在 5.5.2）：主目录在 `develop` / 生产分支 → 问一次确认后建 `feature/<task_id>` 并切过去；在别的分支 → 问是否采用当前分支，否掉即确认新建；「分支已存在」⇒ 回 4.1 重新选名（此刻零产物，改名零成本）。**先写 draft state 的 `worktree.branch` 再动 git**；此时写 state 必须带 `--state-path "$REPO_ROOT/.polaris/tasks/$draft_name/state.yaml"`，用 `--task-id "$task_id"` 会新建空壳目录、5.4 finalize 撞 exit 1（已实跑复现）。a-0 并行护栏随之前移（被占用：tweak 阻断，normal/strict 只建不切）。
+- 5.5.2 = **只定工作位置**（worktree / 工作目录），因为取决于 5.5.1 判档结果；幂等判据 = `worktree.status`（`active` / `main`），不再是 `worktree.branch`。`CUR ≠ 本任务分支` ⇒ normal/strict 固定 worktree、tweak 阻断。
+- worktree：normal/strict 在 5.5.2 问一次；**tweak 也建 feature 但不建 worktree**。主目录在本任务分支上且要与 `$DEVELOP` 同一提交 ⇒ 直接 `git switch`（未提交改动原样带回 develop，**不问清场提交**）；分支上已有自己的提交才走干净检查 + 三选一。
 - ship：**不做任何 git-flow 操作、不合 develop**；只确保代码落到 feature（概要 commit）；worktree 模式 = 提交 → 产物合回 → remove worktree → 主目录切回 feature；**feature 分支保留**，最终当前分支均为 feature。合并 develop 由用户自己跑 `git flow feature finish`。
 - 退役：ship Step 3 四选一 + `finishing-a-development-branch.md`、Step 4.3/4.4 rebase-ff、`worktree-rebase-ff`、plan Step 2 worktree 询问。
 - 进度（12-04 夜）：**批 1、2、3 全部落盘**（批 1 src 运行时层；批 2 specify 5.5「① 判档 → ② 分支准备 → ③ 推进」、plan Step 2 改只读；批 3 ship Step 3 改只读核对、Step 4 两段式 + 切回 feature、退役 finishing policy / `worktree-merge-status` / `worktree-rebase-ff` / `merge_strategy`）。版本：specify 0.5、plan 0.7、intake 0.5、ship 0.5。均未提交。
 - 🔴 实现要点：分支准备的干净检查与清场提交**必须排除 `.polaris/`**（任务自己的 `intention.md` 在里面；提交进去会让游标 / 锁在主目录切回 develop 后消失）。`runtime.plan.worktree_decision` 沿用原字段名。
-- 🔴 **Polaris 的提交一律排除 `.polaris/`**（用户 12-04 夜裁定，三处同口径）：分支准备的清场提交、ship 2.5 的提交、以及对应的「是否干净」检查（specify 5.5 ② c-2、ship 2.5 前置、ship 4.2）都用 `-- . ':!.polaris'`。理由：`.polaris/` 是运行态（游标 / 锁 / 任务档案），提交进 feature 后 7.1 删任务档案会留下待提交的删除，挡住 `git flow feature finish`。连带 ship 4.3 的 `git worktree remove` **必须带 `--force`**（worktree 留着未跟踪的 `.polaris/`）。项目想把 `.polaris/` 入库由用户自己提交。
+- 🔴 **Polaris 的提交一律排除 `.polaris/`**（用户 12-04 夜裁定，三处同口径）：分支准备的清场提交、ship 2.5 的提交、以及对应的「是否干净」检查（specify 5.5.2 b-1、ship 2.5 前置、ship 4.2）都用 `-- . ':!.polaris'`。理由：`.polaris/` 是运行态（游标 / 锁 / 任务档案），提交进 feature 后 7.1 删任务档案会留下待提交的删除，挡住 `git flow feature finish`。连带 ship 4.3 的 `git worktree remove` **必须带 `--force`**（worktree 留着未跟踪的 `.polaris/`）。项目想把 `.polaris/` 入库由用户自己提交。
 - 既有问题（未动）：worktree 移除后 Step 5 的 state 写入位置含糊（主仓只有 snapshot 时 `set` 会新建空壳）；工作目录模式 7.1 直接删终态 state。
+- 🔴 **worktree 任务的 state 写入必须带 worktree 路径**（12-07 已修 specify 5.5.2 c，用户同意）：`worktree-create` 之后主仓任务目录已改名为 snapshot，`task-state-entry set --repo-root "$REPO_ROOT" --task-id` 会在主仓**静默新建空壳**（exit 0），真正的 state 在 worktree 内。写法 = `--repo-root "$target_path"`；技能里加了写后校验（主仓不得重新出现 `<task_id>/`）。排查其它技能时同口径检查。
 - 🔴 未覆盖：`debug/diagnose` 仍按旧契约调 `worktree-create`，现以「分支不存在」显式阻断；hotfix 族「主干」仍是 main / master。
-- 规则修订：提交点由「唯一 = ship 2.5」改为**两处**（分支准备时仅「采用当前分支 + worktree + 不干净」须同意；ship 2.5）。
+- 规则修订：提交点由「唯一 = ship 2.5」改为**两处**（5.5.2 建 worktree 前的清场提交，仅「分支上已有自己的提交 + 主目录不干净」须同意；ship 2.5）。
 
 ## state.yaml 写入（2026-10-16 审计）
 - state 不套骨架：字段靠增量长出，「字段缺失」是常态，不是异常。

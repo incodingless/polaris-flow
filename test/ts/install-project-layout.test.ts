@@ -3,7 +3,8 @@
  */
 import path from 'path';
 import os from 'os';
-import { mkdtemp, access, rm, writeFile, mkdir } from 'fs/promises';
+import { execFileSync } from 'child_process';
+import { mkdtemp, access, readFile, rm, writeFile, mkdir } from 'fs/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -13,14 +14,18 @@ import {
   initializeProjectLayout,
   PROJECT_DOCS_SUBDIRS,
 } from '../../src/core/install/layout.js';
-import { getPolarisDir, getWorktreeRoot } from '../../src/core/assets/polaris-paths.js';
+import {
+  getPolarisDir,
+  getWorktreeRoot,
+  WORKTREE_CONTAINER_EXCLUDE,
+} from '../../src/core/assets/polaris-paths.js';
 import { PLATFORMS } from '../../src/core/domain/platforms.js';
 
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;
 
 const sandboxes: string[] = [];
 
-/** 每个用例一个沙箱目录，项目建在沙箱内 —— worktree 容器是项目的同级目录，随沙箱一起清 */
+/** 每个用例一个沙箱目录，项目建在沙箱内，随沙箱一起清 */
 afterEach(async () => {
   for (const dir of sandboxes.splice(0)) {
     await rm(dir, { recursive: true, force: true });
@@ -37,14 +42,14 @@ async function makeProject(): Promise<{ sandbox: string; projectPath: string }> 
 }
 
 describe('install/layout', () => {
-  it('getWorktreeRoot：项目同级 <项目名>-worktree，末尾斜杠不影响结果', () => {
-    expect(getWorktreeRoot('/tmp/proj')).toBe('/tmp/proj-worktree');
-    expect(getWorktreeRoot('/tmp/proj/')).toBe('/tmp/proj-worktree');
+  it('getWorktreeRoot：项目内 .worktree，末尾斜杠不影响结果', () => {
+    expect(getWorktreeRoot('/tmp/proj')).toBe('/tmp/proj/.worktree');
+    expect(getWorktreeRoot('/tmp/proj/')).toBe('/tmp/proj/.worktree');
   });
 
   it('ensureWorktreeContainer：首次创建，再次返回已存在', async () => {
     const { projectPath } = await makeProject();
-    const container = path.join(path.dirname(projectPath), 'proj-worktree');
+    const container = path.join(projectPath, '.worktree');
 
     const first = await ensureWorktreeContainer(projectPath);
     expect(first).toEqual({ path: container, status: 'created' });
@@ -54,14 +59,40 @@ describe('install/layout', () => {
     expect(second).toEqual({ path: container, status: 'exists' });
   });
 
-  it('ensureWorktreeContainer：同级位置被文件占住时如实返回失败与原因', async () => {
+  it('ensureWorktreeContainer：同名位置被文件占住时如实返回失败与原因', async () => {
     const { projectPath } = await makeProject();
-    await writeFile(`${projectPath}-worktree`, 'not a dir', 'utf-8');
+    await writeFile(path.join(projectPath, '.worktree'), 'not a dir', 'utf-8');
 
     const result = await ensureWorktreeContainer(projectPath);
     expect(result.status).toBe('failed');
-    expect(result.path).toBe(`${projectPath}-worktree`);
+    expect(result.path).toBe(path.join(projectPath, '.worktree'));
     expect(result.error).toBeTruthy();
+  });
+
+  it('ensureWorktreeContainer：git 仓库内把 /.worktree/ 登记进 .git/info/exclude，重复调用不重复写', async () => {
+    const { projectPath } = await makeProject();
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: projectPath, encoding: 'utf-8', stdio: 'pipe' });
+    git('init', '-q');
+
+    const first = await ensureWorktreeContainer(projectPath);
+    expect(first.status).toBe('created');
+    const exclude = await readFile(path.join(projectPath, '.git', 'info', 'exclude'), 'utf-8');
+    expect(exclude.split(/\r?\n/).filter((l) => l === WORKTREE_CONTAINER_EXCLUDE)).toHaveLength(1);
+    // 容器在项目内，但不出现在 git status 里
+    expect(git('status', '--porcelain').trim()).toBe('');
+
+    const second = await ensureWorktreeContainer(projectPath);
+    expect(second.status).toBe('exists');
+    const again = await readFile(path.join(projectPath, '.git', 'info', 'exclude'), 'utf-8');
+    expect(again.split(/\r?\n/).filter((l) => l === WORKTREE_CONTAINER_EXCLUDE)).toHaveLength(1);
+  });
+
+  it('ensureWorktreeContainer：非 git 目录照常建容器，不报错', async () => {
+    const { projectPath } = await makeProject();
+    const result = await ensureWorktreeContainer(projectPath);
+    expect(result.status).toBe('created');
+    await access(path.join(projectPath, '.worktree'));
   });
 
   it('getInstallSkillBase：project → 项目路径，global → 用户主目录', () => {
@@ -75,7 +106,7 @@ describe('install/layout', () => {
 
     expect(layout.polarisDir).toBe(getPolarisDir(projectPath));
     expect(layout.worktree.status).toBe('created');
-    expect(layout.worktree.path).toBe(path.join(path.dirname(projectPath), 'proj-worktree'));
+    expect(layout.worktree.path).toBe(path.join(projectPath, '.worktree'));
 
     await access(getPolarisDir(projectPath));
     await access(path.join(projectPath, '.polaris', 'tasks'));
@@ -85,7 +116,7 @@ describe('install/layout', () => {
       await access(path.join(projectPath, 'docs', name));
     }
     await access(layout.worktree.path);
-    // 容器在项目之外：项目内不再有 .worktrees
+    // 旧版本的容器名 .worktrees 不再出现
     await expect(access(path.join(projectPath, '.worktrees'))).rejects.toThrow();
   });
 

@@ -36,7 +36,7 @@ describe('polaris-project-config', () => {
     expect(config.language).toBe('zh');
     expect(config.plugin_root).toBe('.claude/skills/polaris');
     expect(config.main_repo_root).toBe('/tmp/proj');
-    expect(config.worktree_dir).toBe('/tmp/proj-worktree');
+    expect(config.worktree_dir).toBe('/tmp/proj/.worktree');
   });
 
   it('writeProjectPolarisConfigIfMissing 首次写入', async () => {

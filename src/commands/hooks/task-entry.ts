@@ -13,6 +13,8 @@ export type TaskEntryCommandOptions = {
   mode?: string;
   /** 多个候选时，用户选定后重跑 */
   taskId?: string;
+  /** 显式新建：跳过按在途数量的恢复分发（draft 态在途仍会被拦） */
+  create?: boolean;
   startedAt?: string;
   repoRoot?: string;
 };
@@ -24,6 +26,7 @@ export async function taskEntryCommand(options: TaskEntryCommandOptions): Promis
     as: options.as,
     mode: options.mode,
     taskId: options.taskId,
+    create: options.create,
     startedAt: options.startedAt,
     repoRoot: options.repoRoot,
   });

@@ -10,8 +10,8 @@
  * 边界沿用 core/update/prune.ts 的权威口径：Polaris 独占命名空间只有 skills 与 commands；
  * agents / rules 与用户自有内容共用目录，不参与卸载（避免误删，结果里给提示）。
  * superpowers 是独立技能包、落盘无所有权标记，也不自动删（结果里给手动卸载指引）。
- * worktree 容器（项目同级 `<项目名>-worktree`）属于 assets 层：在项目目录之外、可能含
- * 未合并的 worktree，所以和其它待删项一样列进清单，用户确认后才删。
+ * worktree 容器（项目内 `.worktree`）属于 assets 层：可能含未合并的 worktree，
+ * 所以和其它待删项一样列进清单，用户确认后才删。
  *
  * 删除是破坏性操作：默认列出待删路径并要求交互确认；--yes 跳过、--dry-run 只看不删。
  */
@@ -257,7 +257,7 @@ async function buildRemovalPlan(
       hooksRemovals.push({ platform, removed: 0 });
     }
 
-    // 3. worktree 容器（项目同级 `<项目名>-worktree`）；可能含未合并的 worktree，
+    // 3. worktree 容器（项目内 `.worktree`）；可能含未合并的 worktree，
     //    列进清单让用户在确认时看见
     const worktreeDir = getWorktreeRoot(projectPath);
     if (await fileExists(worktreeDir)) {

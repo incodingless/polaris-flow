@@ -212,7 +212,7 @@ export async function installPolarisForPlatform(
  * 基于 config.example.yaml 生成 `.polaris/config.yaml`。
  * 保留模板注释；覆盖 language / platforms / scope / install-time /
  * main-repo-root / worktree-dir，以及 layout 下各绝对路径。
- * worktree-dir 指向项目同级的 worktree 容器，与安装范围无关。
+ * worktree-dir 指向项目内的 worktree 容器 `.worktree`，与安装范围无关。
  * @param overwrite 为 true 时即使文件已存在也整文件按模板重写
  */
 export async function generatePolarisConfig(

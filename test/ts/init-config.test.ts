@@ -14,7 +14,7 @@ import { PLATFORMS } from '../../src/core/domain/platforms.js';
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;
 
 describe('initPolarisConfig', () => {
-  it('layout 路径物化为绝对路径；worktree 指向项目同级容器；workflow 无 version/install-time', async () => {
+  it('layout 路径物化为绝对路径；worktree 指向项目内容器 `.worktree`；workflow 无 version/install-time', async () => {
     const tmp = await mkdtemp(path.join(os.tmpdir(), 'polaris-cfg-'));
     try {
       await initPolarisConfig(tmp, 'zh', 'project', [claude], true);
@@ -47,8 +47,6 @@ describe('initPolarisConfig', () => {
       expect(wfRaw).toContain('testcase_tasks:');
       expect(wfRaw).toContain('prototype_tasks:');
     } finally {
-      // worktree 容器是项目的同级目录，项目删了它不会跟着没，单独清
-      await rm(getWorktreeRoot(tmp), { recursive: true, force: true });
       await rm(tmp, { recursive: true, force: true });
     }
   });

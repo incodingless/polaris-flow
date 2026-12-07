@@ -13,8 +13,8 @@ create_time: ""
 # 仓库根目录
 main-repo-root: "<project_root>"
 
-# 工作树容器（项目同级目录）
-worktree-dir: "<project_parent>/<project_name>-worktree"
+# 工作树容器（项目内目录）
+worktree-dir: "<project_root>/.worktree"
 
 ####################
 # 运行配置

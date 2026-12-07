@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}specify
 description: "把用户需求经澄清与确认后落地为 intention.md。当用户要求澄清需求、理清「要做什么」、把一句话需求展开成结构化需求文档时使用。不要用于：生成提案四件套（走 plan）、写实施计划（走 tasks）、写代码（走 build）。"
-version: 0.5
+version: 0.9
 ---
 # Polaris 工作流 - 阶段1：澄清
 
@@ -15,10 +15,13 @@ version: 0.5
 - **禁止**跳过设计决策 Options（`./policies/reframe-check.md` 第 2 节）
 - **禁止**跳过 Premise Challenge（`./policies/premise-challenge.md`）
 
-**下列两条对三档一律适用**：
+**下列三条对三档一律适用**：
 
 - **禁止**未拿到用户对 **intention.md 全文** 的整体确认就标记本阶段完成
 - **禁止**未读取 `./templates/intention-template.md` 就生成 `intention.md`（Step 4 强制前置）
+- **禁止**在本技能的分支准备（Step 4.2）里**抢占另一个在途任务的主目录** —— 不得采用它已占用的分支、
+  不得用工作目录模式切走它（见 4.2 的 **a-0**）。🔴 **更不得代它提交 / stash / 切分支** ——
+  那是别的任务的现场，本技能不代管（与 ship「不做分支管理」同一口径）。
 
 **档位消费者**：本技能**只读** `workflow.mode`（由 `intake` 落盘），**不覆盖它**；
 唯一的档位变更发生在**本技能的出口**（Step 5.5），且**过了出口即冻结**。
@@ -149,9 +152,115 @@ version: 0.5
 
 名称与已有 `$REPO_ROOT/.polaris/tasks/` 目录冲突时，报告冲突并请用户另选。
 
-用户确认后，**`task_id` 随 4.2 写入的 `intention.md` 首行一并落盘** —— 那是本阶段名称的**唯一落盘载体**。**禁止**只把它留在会话上下文里（会话丢失后无从恢复）。此时 **尚未** `mv` 目录。进入 4.2。
+用户确认后，**`task_id` 随 4.3 写入的 `intention.md` 首行一并落盘** —— 那是任务身份的落盘载体。**禁止**只把它留在会话上下文里（会话丢失后无从恢复）。此时 **尚未** `mv` 目录。进入 4.2。
 
-#### 4.2 写入 `intention.md`（仍在 draft 目录）：
+#### 4.2 分支准备（为本任务确定 git-flow 功能分支 · 先于一切产物落盘）
+
+> **为什么在这里**：分支名 = `task_id`，4.1 刚敲定；此刻目录还是 draft，除名称外**零产物** ⇒
+> 建分支失败（如同名分支已存在）时**改名零成本**，不必等到 5.5 才发现。
+> 分支一旦就绪，4.3 起的产物就落在本任务的分支上。
+> `$REPO_ROOT` = **主仓根**（本技能的会话开在主仓）。worktree 要到 5.5.2 才建 —— 建不建由定档结果决定。
+> `$draft_name` = `.polaris/tasks/` 下**唯一**的 `draft-*` 目录。
+> ⚠️ **并行场景**：`intake` 允许在正式任务在途时新建第二个任务 ⇒ 主目录可能正被**另一个在途任务**占用，
+> **a-0** 就是为此存在的护栏，**不得跳过**。
+
+🔴 **state 还在 draft 目录里**：本步读写 `state.yaml` 一律带 `--state-path "$REPO_ROOT/.polaris/tasks/$draft_name/state.yaml"`。
+**禁止**在这里用 `--task-id "$task_id"` 定位 —— 正式目录此刻还不存在，`set` 会新建一个空壳目录，5.4 的 `mv` 就会撞 `FINAL_EXIT=1`（目标目录已存在）。
+
+**幂等**（先读，不重复询问）：
+
+```bash
+RECORDED=$(node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get --state-path "$REPO_ROOT/.polaris/tasks/$draft_name/state.yaml" --path worktree.branch)
+```
+
+| `RECORDED` | 含义 | 动作 |
+| ---------- | ---- | ---- |
+| = `<feature 前缀><task_id>` | 新建分支已确定过 | 不再询问。分支已存在（`git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/<分支>"` 退出 0）⇒ 直接进 4.3；不存在 = 上次停在「写状态之后、建分支之前」⇒ 重跑 **a-0**（只为决定带不带 `--checkout`，不问用户），补 **b** 的新建后进 4.3 |
+| 其它非空 | 上次采用了当前分支，**或** 4.1 改过名 | 把已记录的分支名告知用户，按首次执行重走 **a-0 → a**（结果覆盖写入）。改名前建的旧分支**不删**（本技能不做分支管理），由用户自行处理 |
+| 空 | 首次到达 | 按首次执行 |
+
+**a-0. 主目录占用检查（并行场景护栏，先于 a）**
+
+🔴 **本步存在的前提**：并行新建已放开（`intake` 的「新建并行任务」）。任务 A 走**工作目录模式**时，
+主目录会停在 `feature/<A>`；此时任务 B 到本步，`CUR` 就不是 `$DEVELOP` —— 若照原流程问「是否采用它」，
+用户一句「是」就把 B 绑到 A 的分支上；即使选「新建」，`--checkout` 也会把主目录从 A 切走。
+**两种都会破坏另一个在途任务的工作区。**
+
+先取主目录当前分支与集成分支（**a-0 / a 共用，不要重复取值**）：
+
+```bash
+CUR=$(git -C "$REPO_ROOT" branch --show-current)
+DEVELOP=$(git -C "$REPO_ROOT" config --get gitflow.branch.develop)
+```
+
+再列出在途任务：
+
+```bash
+ROWS=$(node "$PLUGIN_ROOT/scripts/workflow-entry.mjs" get-active-changes --kind coding --repo-root "$REPO_ROOT" --format full)
+```
+
+对 `ROWS` 里**除本任务以外**的每一行，读它自己记录的分支：
+
+```bash
+node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get --state-path "<该行 state_path>" --path worktree.branch
+```
+
+| 判定 | 动作 |
+| ---- | ---- |
+| 任一行的 `worktree.branch` **== `CUR`** | **主目录被在途任务 `<task_id>` 占用** ⇒ 进入下方「被占用时」 |
+| 全部 ≠ `CUR` | **未被占用** ⇒ 按 a / b 原流程走 |
+| 某行 `state_readable=false` 或读不到 `worktree.branch` | **不断言占用**（无法确认就不抢），但把该行 `task_id` / `state_path` 标给用户知情 |
+
+**被占用时（`OWNER=<占用任务 id>`）**：
+
+| 原动作 | 放行 | 理由 |
+| ---- | ---- | ---- |
+| 采用当前分支 | ❌ **禁止** | 两个任务共用一个分支，产物混淆 |
+| 新建分支并切换（`--checkout`） | ❌ **禁止** | `git switch -c <本任务分支> $DEVELOP` 会把主目录从 `OWNER` 的分支切走，它的工作区被破坏 |
+| 新建分支、不切换 | ✅ 放行 | 只建分支、不动主目录 |
+
+- `tweak` 档固定工作目录模式 ⇒ **按 H12 阻断**：告知用户「主目录当前被在途任务 `<OWNER>` 占用（分支 `<CUR>`），
+  tweak 档必须用工作目录模式、无法并行」，请用户**自行** `git switch <$DEVELOP>` 让出主目录，或等该任务收尾后重试。
+  🔴 **本技能不代用户切分支、不 stash、不代为提交 `OWNER` 的改动** —— 那是另一个任务的现场（与 ship「不做分支管理」同一口径）。
+- `normal` / `strict` ⇒ **只建分支、不切换**；用不用 worktree 留给 5.5.2 按定档结果决定（届时固定 worktree）。
+- ⚠️ 边界（不在本步管）：`OWNER` 尚未到 4.2（`worktree.branch` 还没写）时本判据覆盖不到它 ——
+  那种情况下主目录在 `$DEVELOP`，用户自己在主目录的未提交改动属用户自己的事，git 会在切换时自行拒绝或带走，Polaris 不代管。
+
+**a. 确定功能分支**
+
+`CUR` / `DEVELOP` 已在 **a-0** 取好，本步不重复取值。
+
+| 主目录当前分支 `CUR` | 动作 |
+| ---- | ---- |
+| `$DEVELOP`，或它的生产分支（`git config --get gitflow.branch.master`） | **新建**功能分支（`gitflow.prefix.feature` 前缀 + `task_id`），起点 `$DEVELOP`。按 `./policies/decision-point.md` 问一次「将基于 `$DEVELOP` 创建 `<feature 前缀><task_id>` 作为本任务分支」，确认后才建 |
+| **被在途任务占用**（a-0 判定） | **强制新建**：不提供「采用当前分支」选项，创建前同样问一次确认 |
+| 其它分支（`feature/*`、`hotfix/*` 等） | 按 `./policies/decision-point.md` 问：「主目录当前在 `<CUR>`，本任务是否采用它作为功能分支？」—— 是 ⇒ **采用** `<CUR>`；否 ⇒ **新建**（否掉「采用」即视为确认新建，不再问） |
+
+**b. 执行**（顺序固定：**先写状态、后动 git** —— 反过来则「分支建了、状态没写」时中断，恢复后无从判断这个分支归谁）
+
+状态写入（采用 / 新建都写；5.4 的 finalize 只改任务身份与 `runtime.specify`，`worktree.branch` 原样带进正式目录）：
+
+```bash
+node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
+  --repo-root "$REPO_ROOT" \
+  --state-path "$REPO_ROOT/.polaris/tasks/$draft_name/state.yaml" \
+  --set "worktree.branch=<功能分支名>"
+```
+
+| 情形 | git 动作 |
+| ---- | -------- |
+| 采用当前分支 | 不动 git |
+| 新建 · 主目录未被占用 | `node "$PLUGIN_ROOT/scripts/feature-branch-create.mjs" "$task_id" "$REPO_ROOT" --checkout`（建分支并切过去） |
+| 新建 · 主目录被占用（仅 `normal` / `strict`） | `node "$PLUGIN_ROOT/scripts/feature-branch-create.mjs" "$task_id" "$REPO_ROOT"`（只建分支、不切换） |
+
+- `feature-branch-create` 非 0 退出（stderr 有原因）：
+  - 「分支已存在」⇒ **回 4.1 重新选名**（同名分支已被占用；此刻改名零成本 —— 正是本步紧跟 4.1 的原因），
+    **不得**改用其它分支名或起点
+  - 其它（未 git flow 初始化 / 找不到 `$DEVELOP` / 切换被拒）⇒ 按 H12 阻断，同样**不得**改用其它分支名或起点
+
+输出 `[polaris-flow 开发]澄清需求 - 分支：<功能分支名>（已切换 | 仅创建 | 采用当前分支）`，进 4.3。
+
+#### 4.3 写入 `intention.md`（仍在 draft 目录）：
 
 落盘路径：`$REPO_ROOT/.polaris/tasks/<draft_name>/intention.md`
 
@@ -253,14 +362,14 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 - **只初判不代决**：本步只把档位**落盘**；需要用户拍板的是下一步（**5.5 的出口判档**），本步不得代选
 - 输出判定依据（如 `幅度=线, 深度=结构, 风险=无`），随 5.6 状态行一并呈现
 
-#### 5.5 出口判档 + 分支准备 + 推进阶段（**全流程唯一一处档位变更**）
+#### 5.5 出口判档 + 工作位置 + 推进阶段（**全流程唯一一处档位变更**）
 
 > 🔴 **为什么在这里**：本步之前，本任务的产物**只有 `intention.md`** ⇒ 改档**零返工**。
 > 一旦进入 `tasks` 及以后，改档就意味着四件套 / `tasks.md` / 代码 / 验证报告**全部要按新档重做**。
 > ⇒ **过了本步 = 档位冻结**：`tasks` / `build` / `verify` / `ship` 的出口只按 `skill` 字段转交，
 > **不判档、不改 `mode`**。
 
-**顺序固定，不得颠倒**（定档 → 按定下的档准备分支 → 推进）：
+**顺序固定，不得颠倒**（定档 → 按定下的档定工作位置 → 推进）：
 
 ##### 5.5.1 判档（输入 = **落盘产物**，不得依赖会话记忆）
 
@@ -293,91 +402,108 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ⚠️ 用户不同意 → **保持当前档**，不写。（判定与理由一并落 5.6 状态行，便于回溯。）
 
-##### 5.5.2 分支准备（为本任务确定 git-flow 功能分支与工作位置）
+##### 5.5.2 工作位置（功能分支已在 4.2 就绪；本步只决定任务在哪工作）
 
-> **为什么在这里**：分支名用 `task_id`，5.4 才敲定；`tweak` 档不建 worktree，要等 ① 定档后才知道问不问。
+> **为什么还在这里**：建不建 worktree 取决于**定档结果** —— `tweak` 不建 worktree，要等 ① 判档后才知道问不问。
 > 放在 ③ 之前：本步被阻断时 `phase` 不推进，恢复时直接回到这里。
-> 本技能的会话开在主仓，`$REPO_ROOT` 就是**主仓根**（本步之后任务才可能搬进 worktree）。
+> 建分支已前移到 **4.2**（任务名一敲定就建，产物从一开始就落在功能分支上）；本步**不新建分支、不改分支名**。
 
-**幂等**：`state.yaml` 的 `worktree.branch` 已有值 ⇒ 已准备过，输出
-`[polaris-flow 开发]澄清需求 - 分支：已准备（<worktree.branch> / <isolation>），跳过。` 后进 ③。
+**幂等**：
 
-**a. 确定功能分支**
-
-执行命令：
 ```bash
-CUR=$(git -C "$REPO_ROOT" branch --show-current)；
-DEVELOP=$(git -C "$REPO_ROOT" config --get gitflow.branch.develop)）
+WSTATUS=$(node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get \
+  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --path worktree.status)
 ```
 
-| 主目录当前分支 `CUR` | 动作 |
-| ---- | ---- |
-| `$DEVELOP`，或它的生产分支（`git config --get gitflow.branch.master`） | **新建**功能分支（`gitflow.prefix.feature` 前缀 + `task_id`） |
-| 其它分支 | 按 `./policies/decision-point.md` 问：「主目录当前在 `<CUR>`，本任务是否采用它作为功能分支？」—— 是 ⇒ **采用** `<CUR>`；否 ⇒ **新建** |
+| `WSTATUS` | 含义 | 动作 |
+| --------- | ---- | ---- |
+| `active` | worktree 已建成 | 已完成，输出 `[polaris-flow 开发]澄清需求 - 工作位置：已确定（worktree），跳过。` 后进 ③ |
+| `main` | 工作目录模式 | 已完成，输出 `[polaris-flow 开发]澄清需求 - 工作位置：已确定（工作目录），跳过。` 后进 ③ |
+| 空 | 未定 | 继续 **a** |
 
-**b. 确定模式**
+**a. 主目录与本任务分支的关系**
 
-| `workflow.mode` | 模式 |
-| ---- | ---- |
-| `tweak` | 固定**工作目录模式**，不问 |
-| `normal` / `strict` | 按 `./policies/decision-point.md` 问一次：**A** 用 worktree（推荐） / **B** 留在工作目录 |
+```bash
+CUR=$(git -C "$REPO_ROOT" branch --show-current)
+BRANCH=$(node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get \
+  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --path worktree.branch)
+```
 
-**c. 执行**
+`BRANCH` 为空 ⇒ 按 H12 阻断（4.2 未完成）：回 4.2 补做，**不得在本步建分支**。
 
-| 模式 | 新建功能分支 | 采用当前分支 |
+| 档 | `CUR == $BRANCH`（4.2 已切过去，或采用了当前分支） | `CUR ≠ $BRANCH`（4.2 时主目录被在途任务占用，只建了分支、没切换） |
 | ---- | ---- | ---- |
-| 工作目录 | `node "$PLUGIN_ROOT/scripts/feature-branch-create.mjs" "$task_id" "$REPO_ROOT" --checkout`（建分支并切过去） | 不动 git |
-| worktree | `node "$PLUGIN_ROOT/scripts/feature-branch-create.mjs" "$task_id" "$REPO_ROOT"`（只建分支、不切换）→ **c-1** | 先 **c-2**，再 **c-1** |
+| `tweak` | 工作目录模式，**不问** → **c** 的工作目录模式写入 | **按 H12 阻断**：`tweak` 必须用工作目录模式，而主目录不在本任务分支上（当前 `<CUR>`）。请用户**自行** `git switch "$BRANCH"` 后重试；本技能不代切 |
+| `normal` / `strict` | 按 `./policies/decision-point.md` **问一次**：**A** 用 worktree（推荐）/ **B** 留在工作目录。A → **b-1** → **b-2**；B → **c** 的工作目录模式写入 | **固定 worktree，不问**，直接 **b-2** —— 本步不切主目录（4.2 已判定被占用，这里不重新判定） |
 
-- `feature-branch-create` 非 0 退出 → 按 H12 阻断（stderr 有原因：分支已存在 / 未 git flow 初始化 / 找不到 develop），**不得改用其它分支名或起点**
-- **c-1 建 worktree**：
+**b-1. 主目录切回 `$DEVELOP`**（走 worktree 且 `CUR == $BRANCH` 时：同一分支不能在两处检出）
 
-  ```bash
-  WT_RESULT=$(node "$PLUGIN_ROOT/scripts/worktree-create.mjs" "$task_id" "$REPO_ROOT")
-  WT_EXIT=$?
-  ```
+1. 分支与 `$DEVELOP` 指向同一提交（`git -C "$REPO_ROOT" rev-parse "$BRANCH"` 与 `git -C "$REPO_ROOT" rev-parse "$DEVELOP"` 的输出相等）⇒
+   直接 `git -C "$REPO_ROOT" switch "$DEVELOP"`：未提交改动原样带回 `$DEVELOP`（它们本来就在那，4.2 只是被 `switch -c` 原样带了过来），
+   **不需要清场提交**。→ **b-2**
+2. 否则（采用了带自己提交的分支，或分支上已有新提交）：`git -C "$REPO_ROOT" status --porcelain -- . ':!.polaris'` 为空 ⇒
+   `git -C "$REPO_ROOT" switch "$DEVELOP"` → **b-2**
+3. 不为空 ⇒ 展示 `git status --short` 摘要，按 `./policies/decision-point.md` 三选一：
+   - **A** 代为提交（推荐）：起草提交信息（含 `task_id` 与改动的一句话概要）并展示，用户同意后执行
+     `git -C "$REPO_ROOT" add -A -- . ':!.polaris'` + `git -C "$REPO_ROOT" commit -m "<起草的提交信息>"`；**不 push**。
+     `.polaris/` 不进这次提交 —— 它是运行态（游标 / 锁 / 任务档案），提交后主目录切回 `$DEVELOP` 会把它从工作区带走
+   - **B** 我自己提交：暂停；用户提交后重新检查，干净才继续
+   - **C** 不用 worktree：改走工作目录模式（分支不动，直接进 **c** 的工作目录模式写入）
+4. `git -C "$REPO_ROOT" switch "$DEVELOP"` → **b-2**
 
-  exit 0 → `WT_RESULT` 含 JSON（`target_path` / `target_branch` / `snapshot_path`）；非 0 → 按 H12 阻断。
-  成功后 `worktree` 块（`created_by_polaris_flow` / `path` / `branch` / `origin_repo` / `created_at` / `status`）**已由 `worktree-create.mjs` 写进 worktree 内的 `state.yaml`** —— 本技能**不重复声明**。随后同步主仓游标（脚本内含锁 / 写后校验，见 H12）：
+**b-2. 建 worktree**（仅 worktree 模式）
 
-  ```bash
-  node "$PLUGIN_ROOT/scripts/workflow-entry.mjs" update-active --kind coding --skill specify --where-task-id "$task_id" --set worktree-path="$target_path"
-  ```
+🔴 **唯一创建通道**：worktree 只能由 `worktree-create.mjs` 创建。
+**禁止**自行执行 `git worktree add`（不管路径写在哪），**禁止**自己拼 worktree 路径
+（如项目外的任何目录，或任何「看起来更顺手」的位置）——
+容器位置由脚本单点决定：**项目内 `.worktree/<task_id>/`**（部分 AI 平台禁止访问项目目录以外的路径，
+容器不放正项目内，创建 worktree 会直接因授权失败）。脚本会同时把 `.worktree/` 登记进 `.git/info/exclude`，
+它不会出现在 `git status` 里；**不要**为此改 `.gitignore` 或提交。
+后续一律以脚本返回的 `target_path` 为准：不猜、不改写、不「顺手挪位置」。
+脚本报出的 `target_path` 不在项目内 `.worktree/` 下 ⇒ 视为异常，按 H12 阻断并把原始输出交用户，
+**不得**自行改路径重试。
 
-- **c-2 采用当前分支 + worktree 的前置**：目标分支正被主目录检出，同一分支不能在两处检出，所以主目录必须**先干净、再切回 `$DEVELOP`**：
-  1. `git -C "$REPO_ROOT" status --porcelain -- . ':!.polaris'` 为空 ⇒ 直接到第 3 步（`.polaris/` 是运行态，本任务自己的 `intention.md` 就在里面，不算脏）
-  2. 不为空 ⇒ 展示 `git status --short` 摘要，按 `./policies/decision-point.md` 三选一：
-     - **A** 代为提交（推荐）：起草提交信息（含 `task_id` 与改动的一句话概要）并展示，用户同意后执行
-       `git -C "$REPO_ROOT" add -A -- . ':!.polaris'` + `git -C "$REPO_ROOT" commit -m "<起草的提交信息>"`；**不 push**。
-       `.polaris/` 不进这次提交 —— 它是运行态（游标 / 锁 / 任务档案），提交后主目录切回 `$DEVELOP` 会把它从工作区带走
-     - **B** 我自己提交：暂停；用户提交后重新检查，干净才继续
-     - **C** 不用 worktree：改走工作目录模式（分支不动，直接进 **d** 的工作目录模式写入）
-  3. `git -C "$REPO_ROOT" switch "$DEVELOP"` → 执行 **c-1**
+```bash
+WT_RESULT=$(node "$PLUGIN_ROOT/scripts/worktree-create.mjs" "$task_id" "$REPO_ROOT")
+WT_EXIT=$?
+```
 
-**d. 状态写入**（走脚本，**禁止**直接编辑 `state.yaml`；worktree 模式下游标已指向 worktree，`--repo-root "$REPO_ROOT"` 的写入会落到 worktree 内）
+exit 0 → `WT_RESULT` 含 JSON（`target_path` / `target_branch` / `snapshot_path`）；非 0 → 按 H12 阻断。
+成功后 `worktree` 块（`created_by_polaris_flow` / `path` / `branch` / `origin_repo` / `created_at` / `status`）**已由 `worktree-create.mjs` 写进 worktree 内的 `state.yaml`** —— 本技能**不重复声明**。随后同步主仓游标（脚本内含锁 / 写后校验，见 H12）：
 
-worktree 模式：
+```bash
+node "$PLUGIN_ROOT/scripts/workflow-entry.mjs" update-active --kind coding --skill specify --where-task-id "$task_id" --set worktree-path="$target_path"
+```
+
+**c. 状态写入**（走脚本，**禁止**直接编辑 `state.yaml`）
+
+worktree 模式 —— 🔴 **必须用 `--repo-root "$target_path"`（worktree 内），不得用 `"$REPO_ROOT"`**：
+`worktree-create.mjs` 已把主仓的任务目录改名为快照，主仓里已经没有本任务的 `state.yaml`；
+对主仓写入会**静默新建一个空壳目录**（exit 0，看似成功），而 worktree 内真正的 `state.yaml`
+拿不到 `isolation` / `worktree_decision`，后续阶段据此判断工作位置就会出错。
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
-  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
+  --repo-root "$target_path" --task-id "$task_id" --kind coding \
   --set isolation=worktree \
   --set runtime.plan.worktree_decision=created
 ```
 
-工作目录模式：
+写后校验：主仓 `.polaris/tasks/` 里**不得**重新出现 `<task_id>/`（只应有 `<task_id>.snapshot/`）；
+出现即为写错了位置，按 H12 阻断。
+
+工作目录模式（`worktree.branch` 已在 4.2 写入，这里不重复）：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
   --set isolation=branch \
-  --set worktree.branch=<功能分支名> \
   --set worktree.created_by_polaris_flow=false \
   --set worktree.status=main \
   --set runtime.plan.worktree_decision=declined
 ```
 
-输出 `[polaris-flow 开发]澄清需求 - 分支：<功能分支名>（worktree：<target_path> | 工作目录：$REPO_ROOT）`。
+输出 `[polaris-flow 开发]澄清需求 - 工作位置：<功能分支名>（worktree：<target_path> | 工作目录：$REPO_ROOT）`。
 
 ##### 5.5.3 推进阶段
 
@@ -389,7 +515,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 🔴 **不传 `--next-phase`** —— 缺省由代码按**当前的** `workflow.mode` 从阶段表派生
 （`phasesForMode` 为唯一真相）：`tweak → tasks`（跳过 `plan` / `design`）、`normal` / `strict → plan`。
 ⇒ **升档一律落 `plan`**，**不需要第二张转移表**。
-⚠️ 因此 **5.5.1 必须先于 5.5.3**：先改 `mode`，再按新 `mode` 派生下一阶段；**5.5.2 必须先于 5.5.3**：分支准备被阻断时不推进阶段。
+⚠️ 因此 **5.5.1 必须先于 5.5.3**：先改 `mode`，再按新 `mode` 派生下一阶段；**5.5.2 必须先于 5.5.3**：工作位置未定（5.5.2 被阻断）时不推进阶段。
 
 非 0 退出 → 按 H12 阻断，不得进入 5.6。
 
@@ -410,14 +536,16 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 ## 上下文压缩恢复
 
 重载：`draft_name`（`.polaris/tasks/` 下的 `draft-*`）、`intention.md` 是否已落盘及其**首行的 `task_id`**、
-`state.yaml`（顶层 `phase` + 分级三字段 `complexity_level` / `risk_level` / `current_tier`）、
+`state.yaml`（顶层 `phase` + 分级三字段 `complexity_level` / `risk_level` / `current_tier` + `worktree.branch` / `worktree.status`）、
 该任务在游标里的 `task_id` / `worktree_path`、本技能停在哪个 Step。
 
 - **名称的恢复**：`task_id` 从 `intention.md` 首行读（4.2 已写入真值）；首行缺失或文件未落盘 → 回 **4.1** 重新确认名称
+  （draft `state.yaml` 的 `worktree.branch` 若是 `<feature 前缀><kebab>` 形态，其后缀即上次确认的名字，可在 4.1 作为推荐名回显）
+- 停在 **4.2（分支准备）** → 按该步「幂等」表续做：`worktree.branch` 已记录 = 不重复询问；记录在案但分支不存在 = 上次停在「写状态之后、建分支之前」，只补建分支
 - 停在 **Step 3.x（`normal` / `strict` 档）** → 从 **3.0 自检**续做（原话 + 回答未覆盖 ≥3 类时继续只问缺口，不得跳过；摘要确认未通过不得进入 3.1）
 - 停在 **轻量调研中途（`tweak` 档）** → 先读 `workflow.mode` 确认确为 `tweak`；L2 六项摘要已在则从确认续，否则重做 L1 现状勘察（`./policies/lite-clarify.md`）
 - 停在 **4.2 之后、5.4 之前** → 从 **5.1** 续（产物已在 draft 目录，不必重写）
 - 停在 **5.4（finalize）** → 按 5.4 的恢复路径重跑；`mv` 失败按该步的退出码表处理
 - 停在 **5.4.1（分级初判）** → 三个字段已有值则直接用，**勿重判**；只缺部分字段则补齐缺失项（`current_tier` 须与两轴取高一致）
-- 停在 **5.5（阶段未推进）** → 补执行 5.5：先核对**出口判档**结论是否已落盘（`workflow.mode` 是否已是目标档；`set` 幂等，未落则补写）；再核对**分支准备**——`state.yaml` 的 `worktree.branch` 有值 = 已完成，跳过；没有值但功能分支（`gitflow.prefix.feature` 前缀 + `task_id`）已存在 = 建分支之后、写状态之前中断，**不要重跑 `feature-branch-create`**（会报已存在），按 git 现状续做：主目录在功能分支上 = 工作目录模式，直接补 **d** 的工作目录写入；主目录不在 = worktree 模式，续跑 **c-1**；最后跑 `complete-phase`。**勿重跑 finalize**（目录已改名，重跑会撞 `FINAL_EXIT=1`）
+- 停在 **5.5（阶段未推进）** → 补执行 5.5：先核对**出口判档**结论是否已落盘（`workflow.mode` 是否已是目标档；`set` 幂等，未落则补写）；再核对**工作位置**——`state.yaml` 的 `worktree.status` 有值（`active` / `main`）= 已完成，跳过；没有值时分支早已在 4.2 就绪，**不重建分支**：worktree 已建成（游标 `worktree_path` 指向的目录存在、其 `state.yaml` 里 `worktree.status=active`）= 停在「建 worktree 之后、写状态之前」，**不要重跑 `worktree-create`**（会撞「路径已存在」），只补 **c** 的 worktree 模式写入；否则从 5.5.2 的 **a** 重做。最后跑 `complete-phase`。**勿重跑 finalize**（目录已改名，重跑会撞 `FINAL_EXIT=1`）
 - 恢复依据是**落盘产物**（首行 `task_id` + draft 目录），不依赖会话记忆

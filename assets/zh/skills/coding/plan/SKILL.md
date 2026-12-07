@@ -265,15 +265,14 @@ mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/change
 
 2. **派发方式判定（一次性 vs 分段，回显不自动决策）**
 
-   先算主审 `materials` 合计行数 = proposal + specs（每个非空 spec）+ design + tasks + intention + review-log（若有）。
+  先算主审 `materials` 合计行数 = proposal + specs（每个非空 spec）+ design + tasks + intention + review-log（若有）。
+  | 情形 | 判定 |
+  |------|------|
+  | 合计 > **2500 行** | **强制分段**（超阈值是工程降级，分段是唯一不崩路径，直接执行并回显依据，不新增决策点） |
+  | 合计 ≤ 2500 行 且 `after_all` | **分段**（唯一主审，单批质量 + 跨批对齐都做，负载最重） |
+  | 合计 ≤ 2500 行 且 `per_batch` | **一次性**（批内已审，本步只做跨批 Verdict，负载轻） |
 
-   | 情形 | 判定 |
-   |------|------|
-   | 合计 > **2500 行** | **强制分段**（超阈值是工程降级，分段是唯一不崩路径，直接执行并回显依据，不新增决策点） |
-   | 合计 ≤ 2500 行 且 `after_all` | **分段**（唯一主审，单批质量 + 跨批对齐都做，负载最重） |
-   | 合计 ≤ 2500 行 且 `per_batch` | **一次性**（批内已审，本步只做跨批 Verdict，负载轻） |
-
-   判定结果与依据随派发一并回显：`[polaris-flow 开发]提案 - 主审派发方式：一次性|分段，依据：materials 合计 <N> 行 + 模式 <per_batch|after_all>`。
+  判定结果与依据随派发一并回显：`[polaris-flow 开发]提案 - 主审派发方式：一次性|分段，依据：materials 合计 <N> 行 + 模式 <per_batch|after_all>`。
 
 3. **派发前置**：`plan-review-agent` 已安装（init 已装到 `.<platform>/agents/`）。缺失 → 阻断，提示 `polaris-flow init/update`。一次性与分段派发共用以下目录准备；失败则不得派发：
 

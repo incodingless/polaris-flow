@@ -1,6 +1,6 @@
 /**
 /**
- * 路径助手：项目 `.polaris/`、项目同级的 worktree 容器、全局 `~/.polaris` 等运行时落盘路径。
+ * 路径助手：项目 `.polaris/`、项目内的 worktree 容器 `.worktree`、全局 `~/.polaris` 等运行时落盘路径。
  * 发布包 assets 源路径见 `assets/manifest.ts`；平台/插件路径见 `platforms.ts`；
  * scope/worktree 布局见 `install/layout.ts`。
  */
@@ -65,13 +65,18 @@ export function getPolarisConfigPath(projectPath: string): string {
 }
 
 /**
- * 返回 worktree 容器根路径：项目同级目录 `<项目名>-worktree`，与安装范围无关。
- * 每个任务的 worktree 落在其下：`<项目名>-worktree/<change_id>/`。
+ * 返回 worktree 容器根路径：项目内 `.worktree`，与安装范围无关。
+ * 每个任务的 worktree 落在其下：`.worktree/<change_id>/`。
+ *
+ * 必须在项目目录内：部分 AI 平台（如 Trae）禁止访问项目目录以外的路径，
+ * 容器放在项目同级会让 worktree-create 直接因授权失败。
  */
 export function getWorktreeRoot(projectPath: string): string {
-  const project = path.resolve(projectPath);
-  return path.join(path.dirname(project), `${path.basename(project)}-worktree`);
+  return path.join(path.resolve(projectPath), '.worktree');
 }
+
+/** 返回 `.git/info/exclude` 里用于忽略 worktree 容器的条目（相对仓库根） */
+export const WORKTREE_CONTAINER_EXCLUDE = '/.worktree/';
 
 /** 返回某 change 的 worktree 路径 */
 export function getWorktreePath(projectPath: string, changeId: string): string {

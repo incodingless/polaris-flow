@@ -3,7 +3,7 @@
  * 由 `polaris worktree-create` / `worktree-commit-remove` 调用。
  */
 import { execFileSync, type StdioOptions } from 'child_process';
-import { appendFile, mkdir, rename } from 'fs/promises';
+import { mkdir, rename } from 'fs/promises';
 import { cpSync } from 'fs';
 import path from 'path';
 
@@ -13,11 +13,11 @@ import {
   getTaskStatePath,
   getTasksDir,
   getWorktreePath,
-  getWorktreeRoot,
 } from '../assets/polaris-paths.js';
+import { ensureWorktreeContainer } from '../install/layout.js';
 import { fileExists } from '../../utils/file-system.js';
-import { localIso } from '../../utils/time.js';
 import { readGitFlowConfig } from './git-branch.js';
+import { runTaskStateEntry } from './task-state-entry.js';
 
 export type CreateResult = {
   exitCode: number;
@@ -82,7 +82,7 @@ function currentBranch(cwd: string): string {
  * 为任务创建隔离 worktree，检出**已存在**的 git-flow 功能分支。
  *
  * 分支由 `feature-branch-create` 事先建好（起点 develop），本函数不建分支：
- * `git worktree add <项目名>-worktree/<task_id> <feature 前缀><task_id>`。
+ * `git worktree add <项目>/.worktree/<task_id> <feature 前缀><task_id>`。
  * 主仓任务目录拷进 worktree，主仓副本改名为 `<task_id>.snapshot` 作只读快照；
  * state.yaml 的 `worktree:` 块在同一次调用内写入。
  */
@@ -108,7 +108,8 @@ export async function create(taskId: string, mainRepoRoot: string): Promise<Crea
     };
   }
 
-  // worktree 容器在项目同级目录（`<项目名>-worktree`），不在仓库内，无需写 .gitignore
+  // 容器在项目内 `.worktree/`（部分 AI 平台禁止访问项目目录以外的路径），
+  // 建容器时一并登记进 .git/info/exclude，不往 .gitignore 写、不产生提交
   const targetPath = getWorktreePath(root, taskId);
   const targetBranch = `${flow.featurePrefix}${taskId}`;
   const changesSrc = getTaskDir(root, taskId);
@@ -140,7 +141,13 @@ export async function create(taskId: string, mainRepoRoot: string): Promise<Crea
     };
   }
 
-  await mkdir(getWorktreeRoot(root), { recursive: true });
+  const container = await ensureWorktreeContainer(root);
+  if (container.status === 'failed') {
+    return {
+      exitCode: 1,
+      message: `worktree 容器 ${container.path} 不可用：${container.error ?? '未知原因'}`,
+    };
+  }
   try {
     git(root, ['worktree', 'add', targetPath, targetBranch], { stdio: 'pipe' });
   } catch (err) {
@@ -167,21 +174,31 @@ export async function create(taskId: string, mainRepoRoot: string): Promise<Crea
 
   const stateFile = getTaskStatePath(targetPath, taskId);
   if (await fileExists(stateFile)) {
-    const createdAt = localIso();
-    await appendFile(
-      stateFile,
-      [
-        'worktree:',
-        '  created_by_polaris_flow: true',
-        `  path: "${targetPath}"`,
-        `  branch: "${targetBranch}"`,
-        `  origin_repo: "${root}"`,
-        `  created_at: "${createdAt}"`,
-        '  status: active',
-        '',
-      ].join('\n'),
-      'utf-8',
-    );
+    // 走 `task-state-entry` 的 RMW 入口：持 `task-state-<id>.lock`、写后校验、重复键不会产生。
+    // 此前这里是 `appendFile` 追加顶层 `worktree:` 块 —— 全仓唯一绕过该入口的 state 写入，
+    // 重复调用会留下重复键让 `yaml` 解析直接抛错。
+    const written = await runTaskStateEntry({
+      op: 'set',
+      repoRoot: targetPath,
+      taskId,
+      statePath: stateFile,
+      skill: 'worktree-create',
+      sets: [
+        'worktree.created_by_polaris_flow=true',
+        `worktree.path=${JSON.stringify(targetPath)}`,
+        `worktree.branch=${JSON.stringify(targetBranch)}`,
+        `worktree.origin_repo=${JSON.stringify(root)}`,
+        'worktree.created_at=@now',
+        'worktree.status=active',
+      ],
+    });
+    if (written.exitCode !== 0) {
+      // worktree 已建成、任务目录已搬走，此时 state 写不进去不能静默：交人工处理
+      return {
+        exitCode: 1,
+        message: `worktree 已创建（${targetPath}），但写入 state.yaml 的 worktree 块失败：${written.message ?? `exit ${written.exitCode}`}。请人工检查后补写，勿重跑本命令（会撞「路径已存在」）`,
+      };
+    }
   }
 
   return {

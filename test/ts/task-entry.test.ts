@@ -1,5 +1,5 @@
 /**
- * `task-entry` 单测 —— 入口技能「进入任务」原语的六个出口。
+ * `task-entry` 单测 —— 入口技能「进入任务」原语的七个出口。
  *
  * 覆盖：
  *   1. 零个 → `create`（建目录 + 写 `workflow.mode` + 注册游标，一次调用完成）
@@ -11,6 +11,7 @@
  *   7. state 读不到 / `phase` 为空 → `block`
  *   8. `skill == null`（旁路阶段）→ `block`（**不得**落进 handover）
  *   9. 参数与顺序：缺 `--as`、缺 `--mode`、非法 `--mode`、`--task-id` 不存在 → exit 3
+ *  10. `--create` 并行新建：正式任务在途放行、draft 态在途拦成 `draft-in-flight`、与 `--task-id` 互斥
  */
 import { execFileSync } from 'child_process';
 import { mkdir, mkdtemp, utimes, writeFile } from 'fs/promises';
@@ -246,7 +247,7 @@ describe('task-entry · 判定（resume / handover / block）', () => {
     );
   });
 
-  it('唯一 + skill 是别的技能 → handover（本技能不得接手，也不得新建）', async () => {
+  it('唯一 + skill 是别的技能 → handover（不带 --create 时不得接手，也不得新建）', async () => {
     const repo = await tmpRepo();
     await seedTask(repo, 't-2', 'plan', 'strict');
 
@@ -254,7 +255,7 @@ describe('task-entry · 判定（resume / handover / block）', () => {
     expect(result.payload?.action).toBe('handover');
     expect(result.payload?.skill).toBe('plan');
     expect(result.payload?.skill_label).toBe('规划');
-    // 不得因「不是本技能」而新建第二个任务
+    // 不带 --create：不得因「不是本技能」而新建第二个任务（并行新建须显式 --create）
     expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(1);
   });
 
@@ -323,6 +324,166 @@ describe('task-entry · 判定（resume / handover / block）', () => {
     });
     expect(result.exitCode).toBe(3);
     expect(result.message).toContain('nope');
+  });
+});
+
+describe('task-entry · --create 并行新建', () => {
+  it('正式任务在途 + --create → create（并行开第二个任务）', async () => {
+    const repo = await tmpRepo();
+    await seedTask(repo, 't-formal', 'plan', 'normal');
+
+    const result = await runTaskEntry({
+      kind: 'coding',
+      as: 'intake',
+      mode: 'tweak',
+      create: true,
+      repoRoot: repo,
+      startedAt: '2026-07-21T00:00:00Z',
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(result.payload?.action).toBe('create');
+    expect(result.payload?.mode).toBe('tweak');
+    const newId = result.payload?.task_id ?? '';
+    expect(newId).toMatch(/^draft-/);
+
+    // 游标里现在有两个：原正式任务 + 新建的 draft
+    const ids = (await loadWorkflowState(repo)).coding_tasks.map((e) => e.task_id);
+    expect(ids).toEqual(['t-formal', newId]);
+    // 新任务的 mode 落在它自己的 state.yaml
+    const taskState = await loadTaskStateFromFile(getTaskKindStatePath(repo, 'coding', newId));
+    expect(taskState?.workflow?.mode).toBe('tweak');
+  });
+
+  it('多个正式任务在途 + --create → create（跳过 select）', async () => {
+    const repo = await tmpRepo();
+    await seedTask(repo, 'a-1', 'plan', 'tweak', 0);
+    await seedTask(repo, 'b-2', 'build', 'strict', 1000);
+
+    const result = await runTaskEntry({
+      kind: 'coding',
+      as: 'intake',
+      mode: 'normal',
+      create: true,
+      repoRoot: repo,
+    });
+
+    expect(result.payload?.action).toBe('create');
+    expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(3);
+  });
+
+  it('已注册的 draft 态任务在途 + --create → draft-in-flight（禁止新建，不写盘）', async () => {
+    const repo = await tmpRepo();
+    // draft- 前缀 = 尚未 finalize（需求仍在澄清中）
+    await seedTask(repo, 'draft-123456', 'specify', 'normal');
+
+    const result = await runTaskEntry({
+      kind: 'coding',
+      as: 'intake',
+      mode: 'tweak',
+      create: true,
+      repoRoot: repo,
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(result.payload?.action).toBe('draft-in-flight');
+    expect(result.payload?.drafts).toEqual(['draft-123456']);
+    expect(result.payload?.reason).toContain('draft');
+    // 纯读：不得建目录、不得注册游标
+    expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(1);
+  });
+
+  it('判据只看 task_id 前缀：已 finalize 的任务（phase 仍是 specify）不触发 draft-in-flight', async () => {
+    const repo = await tmpRepo();
+    // finalize 之后 phase 仍为 specify，要等 complete-phase 才推进 —— 不得因此误判成 draft
+    await seedTask(repo, 'finalized-task', 'specify', 'normal');
+
+    const result = await runTaskEntry({
+      kind: 'coding',
+      as: 'intake',
+      mode: 'tweak',
+      create: true,
+      repoRoot: repo,
+    });
+
+    expect(result.payload?.action).toBe('create');
+    expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(2);
+  });
+
+  it('零个在途 + --create → create（与不带开关等价）', async () => {
+    const repo = await tmpRepo();
+
+    const result = await runTaskEntry({
+      kind: 'coding',
+      as: 'intake',
+      mode: 'strict',
+      create: true,
+      repoRoot: repo,
+    });
+
+    expect(result.payload?.action).toBe('create');
+    expect(result.payload?.mode_label).toBe('严格');
+    expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(1);
+  });
+
+  it('--create 缺 --mode → exit 3；非法 --mode → exit 3；均不写盘', async () => {
+    const repo = await tmpRepo();
+    await seedTask(repo, 't-formal', 'plan', 'normal');
+
+    const noMode = await runTaskEntry({
+      kind: 'coding',
+      as: 'intake',
+      create: true,
+      repoRoot: repo,
+    });
+    expect(noMode.exitCode).toBe(3);
+    expect(noMode.message).toContain('--mode');
+
+    const badMode = await runTaskEntry({
+      kind: 'coding',
+      as: 'intake',
+      mode: 'full',
+      create: true,
+      repoRoot: repo,
+    });
+    expect(badMode.exitCode).toBe(3);
+    expect(badMode.message).toContain('未知工作流');
+
+    expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(1);
+  });
+
+  it('--create 与 --task-id 互斥 → exit 3', async () => {
+    const repo = await tmpRepo();
+    await seedTask(repo, 't-formal', 'plan', 'normal');
+
+    const result = await runTaskEntry({
+      kind: 'coding',
+      as: 'intake',
+      mode: 'tweak',
+      create: true,
+      taskId: 't-formal',
+      repoRoot: repo,
+    });
+    expect(result.exitCode).toBe(3);
+    expect(result.message).toContain('互斥');
+    expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(1);
+  });
+
+  it('draft 态在途时，零个在途的判定不受影响（守卫只在 create 内）', async () => {
+    const repo = await tmpRepo();
+    // 造一个**未注册**的孤儿 draft（磁盘有、游标无）—— 走 resolve-drafts，不是 draft-in-flight
+    const created = await init(repo, 'coding', {});
+    expect(created.exitCode).toBe(0);
+
+    const result = await runTaskEntry({
+      kind: 'coding',
+      as: 'intake',
+      mode: 'tweak',
+      create: true,
+      repoRoot: repo,
+    });
+    expect(result.payload?.action).toBe('resolve-drafts');
+    expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(0);
   });
 });
 

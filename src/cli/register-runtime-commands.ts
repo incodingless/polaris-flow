@@ -239,12 +239,16 @@ export function registerRuntimeCommands(program: Command): void {
   program
     .command('task-entry')
     .description(
-      'intake 专用的「进入任务」原语：一次调用返回 create|resolve-drafts|select|handover|resume|block',
+      'intake 专用的「进入任务」原语：一次调用返回 create|resolve-drafts|draft-in-flight|select|handover|resume|block',
     )
     .requiredOption('--kind <kind>', 'task kind: coding|requirement|testcase|prototype|debug')
     .requiredOption('--as <skill>', 'caller name (family-relative; always intake)')
     .option('--mode <mode>', 'workflow mode; written only when creating (tweak|normal|strict)')
     .option('--task-id <id>', 're-run for a candidate chosen by the user')
+    .option(
+      '--create',
+      'force create a new task even when other tasks are active (blocked if a draft-* task is still in flight)',
+    )
     .option('--started-at <iso>', 'started_at written on create')
     .option('--repo-root <path>', 'main repo root')
     .option(...PLATFORM_OPTION)
@@ -254,6 +258,7 @@ export function registerRuntimeCommands(program: Command): void {
         as: string;
         mode?: string;
         taskId?: string;
+        create?: boolean;
         startedAt?: string;
         repoRoot?: string;
       }) => {
@@ -262,6 +267,7 @@ export function registerRuntimeCommands(program: Command): void {
           as: options.as,
           mode: options.mode,
           taskId: options.taskId,
+          create: options.create,
           startedAt: options.startedAt,
           repoRoot: options.repoRoot,
         });

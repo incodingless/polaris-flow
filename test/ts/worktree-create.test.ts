@@ -1,12 +1,13 @@
 /**
  * worktree-create：worktree 检出**已存在**的 git-flow 功能分支；
- * 容器是项目同级目录 `<项目名>-worktree`，其下子目录名就是 task_id。
+ * 容器是项目内目录 `.worktree`，其下子目录名就是 task_id。
  */
 import { execFileSync } from 'child_process';
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 
 import { create } from '../../src/core/hooks/worktree.js';
 import { createFeatureBranch } from '../../src/core/hooks/git-branch.js';
@@ -22,9 +23,9 @@ function git(cwd: string, args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf-8', env: gitEnv, stdio: 'pipe' });
 }
 
-/** worktree 容器：项目同级 `<项目名>-worktree` */
+/** worktree 容器：项目内 `.worktree` */
 function containerOf(main: string): string {
-  return `${main}-worktree`;
+  return path.join(main, '.worktree');
 }
 
 /** 建一个 git-flow 已初始化的临时主仓：主目录停在 develop，带初始提交与任务目录 */
@@ -47,16 +48,15 @@ async function setupRepo(taskId: string): Promise<string> {
 
 const repos: string[] = [];
 
-/** 清理临时主仓与它的同级 worktree 容器 */
+/** 清理临时主仓（worktree 容器在项目内，随主仓一起清） */
 afterEach(async () => {
   for (const repo of repos.splice(0)) {
-    await rm(containerOf(repo), { recursive: true, force: true });
     await rm(repo, { recursive: true, force: true });
   }
 });
 
 describe('worktree create', () => {
-  it('检出已存在的功能分支，worktree 落在同级容器下，任务目录搬进 worktree', async () => {
+  it('检出已存在的功能分支，worktree 落在项目内容器下，任务目录搬进 worktree', async () => {
     const main = await setupRepo('fix-login-bug');
     repos.push(main);
     expect(createFeatureBranch('fix-login-bug', main, false).exitCode).toBe(0);
@@ -78,11 +78,22 @@ describe('worktree create', () => {
     expect(git(main, ['branch', '--show-current']).trim()).toBe('develop');
 
     // 调用方按 task_id 经 worktree_path 定位 state.yaml
-    const state = await readFile(
-      path.join(payload.target_path, '.polaris', 'tasks', 'fix-login-bug', 'state.yaml'),
-      'utf-8',
-    );
-    expect(state).toContain(`branch: "feature/fix-login-bug"`);
+    // 断言走 YAML 解析而非字符串包含：`worktree` 块现在由 `task-state-entry` 整文件 RMW 写回，
+    // 序列化格式（是否给值加引号）不该被测试钉死。
+    const state = parseYaml(
+      await readFile(
+        path.join(payload.target_path, '.polaris', 'tasks', 'fix-login-bug', 'state.yaml'),
+        'utf-8',
+      ),
+    ) as { worktree: Record<string, unknown> };
+    expect(state.worktree).toMatchObject({
+      created_by_polaris_flow: true,
+      path: payload.target_path,
+      branch: 'feature/fix-login-bug',
+      origin_repo: main,
+      status: 'active',
+    });
+    expect(typeof state.worktree.created_at).toBe('string');
     await expect(
       access(path.join(main, '.polaris', 'tasks', 'fix-login-bug.snapshot')),
     ).resolves.toBeUndefined();
@@ -100,7 +111,7 @@ describe('worktree create', () => {
     expect(result.payload?.target_branch).toBe('feat/feat-abc123');
   });
 
-  it('容器在项目之外，不再往仓库写 .gitignore 或产生提交', async () => {
+  it('容器在项目内：登记进 .git/info/exclude，不写 .gitignore、不产生提交', async () => {
     const main = await setupRepo('no-gitignore');
     repos.push(main);
     createFeatureBranch('no-gitignore', main, false);
@@ -111,6 +122,10 @@ describe('worktree create', () => {
 
     expect(git(main, ['rev-parse', 'develop']).trim()).toBe(developHead);
     await expect(access(path.join(main, '.gitignore'))).rejects.toThrow();
+    // 容器在项目内，但被本地忽略清单挡住，不出现在 git status 里
+    const exclude = await readFile(path.join(main, '.git', 'info', 'exclude'), 'utf-8');
+    expect(exclude.split(/\r?\n/)).toContain('/.worktree/');
+    expect(git(main, ['status', '--porcelain', '--', '.worktree']).trim()).toBe('');
   });
 
   it('功能分支不存在 → 阻断并指向 feature-branch-create，不建容器', async () => {

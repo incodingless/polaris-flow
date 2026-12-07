@@ -241,7 +241,9 @@ flowchart TD
     S32 --> S33["Step 3.3 决策方案 Options<br/>2–3 个方案 + 优劣权衡"]
     S33 --> S34["Step 3.4 Premise Challenge<br/>3–5 条前提全部认可"]
     S34 --> S41["Step 4.1 任务名称确认<br/>阻塞点 → task_id"]
-    S41 --> S42["Step 4.2 写 intention.md（仍在 draft 目录）<br/>首行直接写真实 task_id"]
+    S41 --> S411{"Step 4.1.1 分支准备（用户决策点）<br/>主目录在 develop / 生产分支 → 问确认后新建；在别的分支 → 问是否采用"}
+    S411 -->|"同名分支已存在"| S41
+    S411 -->|"新建（未被占用：建并切过去）· 被占用：只建不切<br/>采用当前分支：不动 git<br/>先写 worktree.branch 到 draft state"| S42["Step 4.2 写 intention.md（仍在 draft 目录）<br/>首行直接写真实 task_id"]
     S42 --> S51["Step 5.1 意图评审（人工）"]
     S51 --> S52{"Step 5.2 意图 Lint<br/>intention-validate.sh"}
     S52 -->|"exit 1 · 修正后重跑"| S42
@@ -249,10 +251,10 @@ flowchart TD
     S53 -->|"不算确认 · 重跑 5.2"| S52
     S53 -->|"明确整体确认"| S54["Step 5.4 finalize<br/>5.4.1 分级初判 complexity / risk / current_tier"]
     S54 --> S55["Step 5.5 ① 出口判档<br/>全流程唯一的档位变更点"]
-    S55 --> SB{"5.5 ② 分支准备<br/>主目录在 develop / 生产分支 → 直接新建功能分支；在别的分支 → 问是否采用"}
-    SB -->|"新建 + 工作目录"| SBD["feature-branch-create --checkout"]
-    SB -->|"新建 + worktree"| SBW["feature-branch-create（只建分支）→ worktree-create"]
-    SB -->|"采用当前分支 + worktree"| SBC["主目录先干净（不干净先问是否提交，排除 .polaris/）<br/>→ git switch develop → worktree-create"]
+    S55 --> SB{"5.5 ② 工作位置（分支已在 4.1.1 就绪）<br/>tweak：固定工作目录；normal / strict：问 worktree 还是工作目录"}
+    SB -->|"工作目录"| SBD["不再动 git"]
+    SB -->|"worktree · 主目录在本任务分支上"| SBC["与 develop 同一提交 → 直接 git switch develop（未提交改动原样带回）<br/>否则：主目录先干净（不干净先问是否提交，排除 .polaris/）→ git switch develop<br/>→ worktree-create"]
+    SB -->|"worktree · 主目录被在途任务占用（只建了分支没切）"| SBW["直接 worktree-create"]
     SBD --> S56["5.5 ③ 推进阶段<br/>phase=plan / tasks"]
     SBW --> S56
     SBC --> S56
@@ -262,14 +264,15 @@ flowchart TD
     classDef gate fill:#fdecea,stroke:#d93025,color:#a50e0e
     classDef out fill:#e8f0fe,stroke:#1a73e8,color:#174ea6
     class S0,S1,S2,S30,S31,S32,S33,S34,S41,S42,S51,S52,S54,S55,SBD,SBW,SBC,S56 step
-    class SC1,S53,SB gate
+    class SC1,S53,S411,SB gate
     class SNEXT out
 ```
 
-**三处阻塞点**：draft 处置（Step 1）、任务名（4.1）、全文确认（5.3）。
+**三处阻塞点**：draft 处置（Step 1）、任务名（4.1）、全文确认（5.3）；另有分支准备（4.1.1）一处用户决策点。
 **档位分叉**：Step 3 的澄清强度按 `workflow.mode` 派生 —— `tweak` 走轻量调研（`policies/lite-clarify.md`），`normal` / `strict` 走 3.0–3.4 完整探索（3.0 是唯一带「提问下限」的步骤：≥3 问 / ≥3 类，模糊回答不计入）。
 **出口判档**：5.4.1 分级初判只落两轴字段，**改档在 5.5 ①**（全流程唯一的档位变更点）。
-**分支准备**（5.5 ②）：git-flow 下每个任务一个功能分支、起点 develop；是否用 worktree 只对 `normal` / `strict` 问一次，`tweak` 固定工作目录模式。放在判档之后（定档后才知道问不问）、推进之前（被阻断时阶段不推进）。
+**分支准备**（4.1.1）：git-flow 下每个任务一个功能分支、起点 develop，任务名一敲定就建 —— 此刻除名称外零产物，同名分支已存在时改名零成本；分支先写进 draft `state.yaml` 的 `worktree.branch` 再动 git，4.2 起的产物从一开始就落在功能分支上。主目录被另一个在途任务占用时：`tweak` 阻断，`normal` / `strict` 只建分支不切换。
+**工作位置**（5.5 ②）：是否用 worktree 只对 `normal` / `strict` 问一次，`tweak` 固定工作目录模式。放在判档之后（定档后才知道问不问）、推进之前（被阻断时阶段不推进）。
 
 ### 4.2 plan（提案）
 

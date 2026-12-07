@@ -25,7 +25,9 @@ description: 复杂需求的完整链路入口：声明 strict 工作流 → 任
 ## 需求内容与中断恢复
 
 **都交给 `intake`**：它枚举在途任务，按该任务 `state.yaml` 的 `phase` 决定**接手还是转交**；
-**零个在途任务时**才建任务（并写 `workflow.mode=strict`）。
+**零个在途任务**时直接建任务，用户选了「新建并行任务」时也建（并写 `workflow.mode=strict`）。
+⚠️ 存在 **draft 态**在途任务（`task_id` 以 `draft-` 开头 = 需求仍在澄清）时**不得新建** ——
+先让它走完 `specify` 的 finalize。
 
 ⇒ 新开会话接续用 `/psfl{{CMD_SPR}}coding{{CMD_SPR}}resume`（不声明档位，直接恢复在途任务）；任务已越过澄清时会被自动转交给当前阶段技能。
 需求描述严重不足（如仅"实现 XX"）时，`specify` 的澄清流程会要求补全后才继续。

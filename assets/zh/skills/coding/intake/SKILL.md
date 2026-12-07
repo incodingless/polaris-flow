@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}intake
 description: "coding 工作流的任务管理与调度中心：恢复在途任务 → 入口判档 → 任务初始化 → 转交阶段技能。由入口技能（tweak / normal / strict）加载，或在用户新建 / 续写 / 恢复 coding 任务时直接使用。不要用于：判断需求是否合格（specify 的职责）、判断档位升降（specify 出口的职责）、产出任何需求 / 设计 / 代码产物。"
-version: 0.5
+version: 0.6
 ---
 
 # Polaris 工作流 - 任务管理与调度（intake）
@@ -13,6 +13,8 @@ version: 0.5
 - **禁止**在本技能内判断**档位升降** —— 那是 `specify` **出口**的职责；本技能只做**入口粗判**，且只为"选哪个入口技能"
 - **禁止**跳过 Step 1 的在途任务检测直接新建
 - **禁止**在"需求内容为空"或"输入不是功能开发需求"时建任务（准入检查，见 Step 3）
+- **禁止**把「新建并行任务」当成绕过 Step 1 的后门 —— 它是**用户在 Step 1 明确选择**的结果，且准入检查（Step 3 前置）照做不误
+- **禁止**在存在 **draft 态**在途任务时并行新建（`task-entry` 返回 `draft-in-flight` 即为权威阻断，**不得**改用别的路径硬建）
 - **禁止**内联任何「档位 → 阶段序列」表（唯一源 = 代码表，见下）
 - **禁止**在本技能内产出任何需求、设计、代码或测试产物
 - ❌ 用户未明确选择时不得自行推进
@@ -67,10 +69,12 @@ RTID_EXIT=$?
 |---|---|
 | 🔴 **上游已指定 `task_id`**（阶段出口的自动衔接交接） | **直接采用它** → 跳到 Step 4。**跳过下面的枚举与询问** |
 | **零个**在途任务 | 进入 Step 2（新建） |
-| **多个**在途任务 | 按 `./policies/decision-point.md` 列出候选请用户选 **1 个**，记下 `task_id`，然后进入 Step 4 |
-| **1 个**在途任务 | 按 `./policies/decision-point.md` 暂停：**A 继续该任务** / **B 新建** / **C 取消**；选 A → Step 4，选 B → Step 2 |
+| **多个**在途任务 | 按 `./policies/decision-point.md` 暂停：**A 继续其中 1 个**（列出候选选 1 个，记下 `task_id` → Step 4）/ **B 新建并行任务**（→ Step 2）/ **C 取消** |
+| **1 个**在途任务 | 按 `./policies/decision-point.md` 暂停：**A 继续该任务**（→ Step 4）/ **B 新建并行任务**（→ Step 2）/ **C 取消** |
 
-候选呈现格式：逐行给 `中文(英文)`，中文取不到时只显英文：
+> 🔴 **「新建并行任务」不是无条件可用**：存在**draft 态**在途任务（`task_id` 以 `draft-` 开头 = 需求仍在澄清、尚未 finalize）时**禁止新建** —— 权威判定在 Step 3.2 的 `task-entry --create`（返回 `draft-in-flight`）。Step 1 只需把 draft 态的行**标注出来**，不自行阻断，也不因此**隐藏** B 选项（用户有权表达意图，由 3.2 给出权威理由）。
+
+候选呈现格式：逐行给 `中文(英文)`，中文取不到时只显英文；**draft 态行追加「（draft 态，未 finalize）」**：
 
 ```
 - <task_id> (工作流：严格(strict)，阶段：提案(plan)，技能：polaris-coding-plan)
@@ -83,7 +87,7 @@ RTID_EXIT=$?
   - **表外未登记阶段** → 仍是阻断，交用户人工确认。
 - ⚠️ 「读不到」**只在你选中那一行时**才是阻塞；与本次操作无关的其它任务读不到，照常列出并标注。
 
-### Step 2：入口判档 / 复核（**仅「零个」时**）
+### Step 2：入口判档 / 复核（**新建路径**：零个在途，或用户选了「新建并行任务」）
 
 按 `./policies/entry-tiering.md` 对**需求侧**做一次**粗判**（只判幅度轴 + 风险一票，深度不可判）：
 
@@ -105,7 +109,7 @@ RTID_EXIT=$?
 - 依据：<从需求原文或材料摘录>
 ```
 
-### Step 3：任务初始化（**仅「零个」时**）
+### Step 3：任务初始化（**新建路径**：零个在途，或用户选了「新建并行任务」）
 
 **前置（准入检查）**：分两级，任一不通过即**不建任务**：
 
@@ -139,10 +143,15 @@ fi
 #### 3.2 建任务（**一次调用**完成三件事）
 
 ```bash
-CREATE=$(node "$PLUGIN_ROOT/scripts/task-entry.mjs" --kind coding --as intake --mode <档> --repo-root "$REPO_ROOT")
+CREATE=$(node "$PLUGIN_ROOT/scripts/task-entry.mjs" --kind coding --as intake --mode <档> --create --repo-root "$REPO_ROOT")
 CREATE_EXIT=$?
 ```
 
+- 🔴 **`--create` 必带**：它声明「本次调用就是要新建」，跳过按在途数量的恢复分发。
+  - 零个在途时带不带**等价**（都会走 `create`）；
+  - **有正式任务在途时**（用户选了「新建并行任务」）—— 不带就只会拿到 `handover` / `select`，**永远建不出任务**。
+  - ⚠️ 它**不放宽 draft 态**：`createTask` 内部先拦 `draft-*` 在途，见下表 `draft-in-flight`。
+  - ⚠️ 与 `--task-id` **互斥**（本步不带 `--task-id`，无需担心）。
 - `CREATE_EXIT != 0` → **阻断**（按 H12）；stderr 写明原因（缺 `--mode` / 非法档 / 环境问题）。
   - stderr 提示「项目未纳入 git 版本管理」时 → **提示用户先执行 `git init`** 完成初始化，再重试本步；**不得**继续建任务。
   - stderr 提示「项目未做 git flow 初始化」时 → **提示用户先人工执行 `git flow init`**（交互式配置分支模型，不代跑），再重试本步；**不得**继续建任务。Polaris 的分支管理建立在 git-flow 之上（每个任务一个功能分支、起点 develop），未初始化时 specify 出口无分支可建。
@@ -151,8 +160,16 @@ CREATE_EXIT=$?
 | `action` | 含义 | 动作 |
 | -------- | ---- | ---- |
 | `create` | **已一步建好**：目录 + `workflow.mode` + 游标（幂等） | 取 `task_id`（= `draft_name`）→ 3.3 |
+| `draft-in-flight` | 游标里有**已注册的 draft 态**任务（`drafts` 列表）——**禁止并行新建** | 按 `./policies/task-entry.md` **§5.3** 裁决（见下） |
 | `resolve-drafts` | 磁盘上有**未注册的** `draft-*` 残留 | 按 `./policies/task-entry.md` **§5.1** 裁决（见下） |
-| `select` / `handover` / `resume` / `block` | ⚠️ **本步不应出现**（本步只在「零个在途任务」时执行）⇒ 说明**状态在 Step 1 之后变了** | 按 `./policies/task-entry.md` §2 处理；**不要**当场硬用 —— 先回 **Step 1** 重判 |
+| `select` / `handover` / `resume` / `block` | ⚠️ **本步不应出现**（带 `--create` 时不会返回它们）⇒ 说明状态变了或开关没生效 | 按 `./policies/task-entry.md` §2 处理；**不要**当场硬用 —— 先回 **Step 1** 重判 |
+
+`draft-in-flight` 的裁决（**不得**自行裁决，按 `./policies/decision-point.md` 暂停询问）：
+
+- 理由 = `reason` 字段原文（存在 draft 态任务，需求仍在澄清中，不允许并行新建）。
+- **A. 先去 finalize 那个 draft** → 结束本技能，把 `drafts` 列给用户，提示其用 `/psfl{{CMD_SPR}}coding{{CMD_SPR}}resume` 继续该任务走完 `specify` 的 finalize，之后再新建。
+- **B. 取消** → 结束本技能。
+- 🔴 **本步不得**「丢弃 draft 之后新建」—— draft 目录里是用户在澄清中的真实需求，删它属破坏性操作，本技能不做（用户明确要求时按 policy §5.2 手工执行）。
 
 `resolve-drafts` 的裁决（**不得**自行裁决，按 `./policies/decision-point.md` 暂停询问）：
 
