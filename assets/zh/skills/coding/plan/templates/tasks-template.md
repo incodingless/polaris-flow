@@ -1,7 +1,7 @@
 # tasks.md 模板与规则（polaris-flow 工作流）
 
 > **重要**：
-> - **plan** 阶段调用 `/opsx:propose` 生成四件套前，必须 `read_file` 重读本文件（产出**粗骨架** tasks）。
+> - **plan** 阶段生成四件套前，必须 `read_file` 重读本文件（产出**粗骨架** tasks）—— `per_batch` 下由 `openspec-artifact-generate-agent` 通过派发的 `materials` 读取，`after_all` 下由主代理读取。
 > - **tasks** 阶段在 design 完成后**覆写**同一路径的 `tasks.md` 为可执行细计划；每次覆写前必须再次 `read_file` 本文件。
 
 ## 模板正文（plan 初稿 / tasks 覆写须按此格式）
@@ -116,6 +116,6 @@
 |------------|----------------------|
 | **plan** 阶段 | 按本模板生成**粗骨架**（可过 lint）；细粒度留给 plan |
 | **tasks** 阶段 | **覆写**为可执行细计划（Files + Interfaces + TDD/非TDD + 可复制命令）；跑 `tasks-lint`；再派 `tasks-review-agent` |
-| `tasks-review-agent`（由 plan 派发） | 评审粒度、依赖排序、可执行性、测试缺口；写入 `reviews/tasks-review-report.md`，**评审期间不直接改 tasks**；消化与改写由 plan skill 完成；可选 Outside Voice（`openspec-review-agent`） |
+| `tasks-review-agent`（由 plan 派发） | 评审粒度、依赖排序、可执行性、测试缺口；写入 `reviews/tasks-review-report.md`，**评审期间不直接改 tasks**；消化与改写由 plan skill 完成；可选 Outside Voice（`openspec-ov-review-agent`） |
 | **build** 阶段（implementer 跑 `/opsx:apply`） | 按 task 顺序逐条执行；通过 `<!-- TDD 任务 / 非 TDD 任务 -->` 决定子步骤节奏；apply 负责更新 checkbox |
 | verify / audit | 实施完成后对照产物；audit 可不读 tasks，只看代码改动与产出 |

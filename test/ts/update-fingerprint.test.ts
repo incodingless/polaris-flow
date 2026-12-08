@@ -70,7 +70,7 @@ function baseSpec() {
     langDirs: {
       skills: { 'coding/build/SKILL.md': 'build v1' },
       commands: { 'coding/normal.md': 'normal v1' },
-      agents: { 'review/plan-review-agent.md': 'agent v1' },
+      agents: { 'review/openspec-artifact-review-agent.md': 'agent v1' },
       policies: { 'ask-question-react.md': 'policy v1' },
     },
     langFiles: { 'hooks.json': '{"hooks":{}}' },

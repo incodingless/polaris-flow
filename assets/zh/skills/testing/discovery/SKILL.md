@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}testing{{SKN_SPR}}discovery
 description: 触发场景：用户持有定稿的 PRD（含验收标准），需要先定清「要测什么」——梳理测试意图、锁定需求条目清单、确定测试范围与测试粒度、选择分层与自动化策略（如「编写测试用例」「设计测试用例」「梳理解测试范围」「测哪些」「测试计划」）。本技能覆盖单个阶段：探索并澄清测试意图，输出《测试计划》testcase_plan.md。硬性约束：用例源于需求不源于想象；需求条目编号沿用 PRD 原编号；不得臆造需求未声明的行为；范围与策略必须经用户确认。
-version: 0.1
+version: 0.2
 ---
 
 # 测试用例-探索并澄清测试意图
@@ -292,13 +292,11 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
   --phase discovery --next-phase draft
 ```
 
-2. 输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**）。
-   先按「自动衔接下一阶段」一节运行 `state next`，**下一步的技能名与括注均取自其输出**
-   —— `SKILL` 直填；括注按 `NEXT` 取（`manual` → 「建议新开会话」；`auto` → 「可同会话继续」）。**两者都不得写死**：
+2. 运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**「只告知」一套输出阶段完成提示；
+   状态行与「恢复」行取下方值：
 
 ```text
 [polaris-flow 测试用例] 探索并澄清测试意图 - 阶段完成，状态已落盘。
-下一步：/<SKILL>（建议新开会话 | 可同会话继续）。
 恢复：先读 .polaris/testcases/<task_id>/testcase_plan.md 的「测试意图清单」与「范围与粒度」，再从下一步技能的 Step 0 开始。
 ```
 
@@ -321,13 +319,3 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 - 停在 **Step 3**（PRD 已加载、清单未定）→ 读 `testcase_plan.md` 已写入部分，从未完成的章节继续
 - 停在 **Step 5–6**（策略未定版）→ 重新发起对应询问，不得沿用未确认的中间结论
 - 停在 **Step 7** → 只补门禁自检与落盘，**不重做**前面的拆解
-- 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
-```

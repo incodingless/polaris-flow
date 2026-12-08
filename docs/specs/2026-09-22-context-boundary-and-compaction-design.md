@@ -285,6 +285,8 @@ result:
    → **agent 不能自己执行压缩**，只能给出本平台对应的操作提示。
 2. **动作随宿主形态而变**（IDE 用按钮、CLI 用斜杠命令），而现有 `platforms.ts` 只按平台 id 分派，
    **没有 IDE / CLI 维度** → **D6 已决（A 案），落地形态见 §5.6.3**。
+3. **维护约束**：上表是查证记录；技能读的运行副本是 `assets/zh/policies/auto-transition.md` 的「压缩动作表」（2026-12-02 自本节内联过去）。
+   改任一平台的动作描述，须同步该运行副本与 `src/core/domain/platforms.ts` 的 `compressionAction`。
 
 #### 5.6.2 auto 的真实语义是「半自动」
 

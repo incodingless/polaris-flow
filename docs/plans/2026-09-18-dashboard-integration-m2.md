@@ -172,12 +172,12 @@
 | | plan | `openspec/changes/<id>/{proposal,design,specs,tasks}.md` | file-exists ×4 |
 | | design | `openspec/changes/<id>/detailed-design.md` | file-exists |
 | | tasks | `openspec/changes/<id>/tasks.md` | tasks-all-checked |
-| | verify | `openspec/changes/<id>/reviews/verify-report.md` | file-exists |
+| | verify | `openspec/changes/<id>/verify-report.md` | file-exists |
 | | ship | `.polaris/archive/<id>/` | dir-exists |
-| | （各阶段可选） | `openspec/changes/<id>/reviews/*.md` | dir-has-md |
-| debug | diagnose | `diagnose-brief.md`（过程档案）＋ `reviews/rca-report.md`（RCA 成品）＋ `tasks.md`（修复方案） | file-exists；`tasks.md` 用 tasks-all-checked |
+| | （各阶段可选） | `openspec/changes/<id>/*.md` | dir-has-md |
+| debug | diagnose | `diagnose-brief.md`（过程档案）＋ `rca-report.md`（RCA 成品）＋ `tasks.md`（修复方案） | file-exists；`tasks.md` 用 tasks-all-checked |
 | | patch | `verification.md`（「自验」节；生产通道另含 1.5 步的「独立验证」节） | file-exists |
-| | closeout | `reviews/bugfix-report.md` ＋ 归档 `docs/troubleshooting/<id>/`（扁平 4 文件，**复制不移动**） | file-exists + dir-exists |
+| | closeout | `bugfix-report.md` ＋ 归档 `docs/troubleshooting/<id>/`（扁平 4 文件，**复制不移动**） | file-exists + dir-exists |
 | requirement | discovery / draft / refine | `.polaris/tasks/<id>/` 下的过程文件（已核：`assets/zh/skills/prd/README.md` §产物布局） | file-exists |
 | | ship | `docs/prd/<name>.md`（`$PRD_DOC_DIR`，默认 `$REPO_ROOT/docs/prd/`，README §产物布局已核） | file-exists |
 | testcase | draft | `.polaris/testcases/<id>/testcase_plan.md`（`task-kind-layout.ts` 的 `bootstrapFiles` 已核） | file-exists |

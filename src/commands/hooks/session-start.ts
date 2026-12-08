@@ -2,7 +2,8 @@
  * SessionStart 事件实现（HostHookEventHandler）：调 core，并向 Agent 注入平台路径、
  * subagent 能力变量，以及 SessionStart 扫描得到的 probe 缓存路径。
  *
- * 路径事实（repoRoot / platformId / pluginRoot）一律来自 `runSessionStart` 返回值，本层不拼接。
+ * 路径事实（repoRoot / platformId / pluginRoot / skillsRoot）一律来自 `runSessionStart` 返回值，本层不拼接。
+ * SKILLS_LAYOUT 为能力映射（按 platformId 查 `getSkillsLayout`），与 subagent 能力同模式。
  * 能力与 agents 快照由 `buildSubagentProbeSnapshot` 写出（与 platform-probe.md / subagent-probe 同源）。
  *
  * 注入渠道：
@@ -17,8 +18,10 @@ import path from 'path';
 
 import { getPolarisCacheDir, getSubagentProbeCachePath } from '../../core/assets/polaris-paths.js';
 import {
-  resolveSubagentCapability,
+  PLATFORMS,
+  getSkillsLayout,
   resolveCompressionAction,
+  resolveSubagentCapability,
 } from '../../core/domain/platforms.js';
 import { createHookIo, writeTtyLine } from '../../core/hooks/hook-io.js';
 import { runSessionStart, type SessionStartPaths } from '../../core/hooks/session-start.js';
@@ -36,6 +39,10 @@ export type SessionRuntimePaths = {
   PLATFORM_ID: string;
   /** 与 skill 文档中的 PLUGIN_ROOT 对齐 */
   PLUGIN_ROOT: string;
+  /** 技能安装根（`<contextDir>/skills`）；SKILL.md 内 `./` 相对引用的解析锚点 */
+  SKILLS_ROOT: string;
+  /** 技能布局：flat → 技能目录 = `${SKILLS_ROOT}/<name>`；nested → `${PLUGIN_ROOT}/<family>/<name>` */
+  SKILLS_LAYOUT: 'flat' | 'nested';
   /** 平台是否支持 subagent（'true' | 'false'） */
   SUPPORTS_SUBAGENT: 'true' | 'false';
   /** 空串 = probe 语义 null；否则 inline | unsupported */
@@ -63,11 +70,14 @@ export type SessionPathContextExtras = {
  */
 export function toSessionRuntimeEnv(paths: SessionStartPaths): SessionRuntimePaths {
   const cap = resolveSubagentCapability(paths.platformId);
+  const platform = PLATFORMS.find((p) => p.id === paths.platformId);
   return {
     REPO_ROOT: paths.repoRoot,
     CONTEXT_DIR: paths.contextDir,
     PLATFORM_ID: paths.platformId,
     PLUGIN_ROOT: paths.pluginRoot,
+    SKILLS_ROOT: paths.skillsRoot,
+    SKILLS_LAYOUT: platform ? getSkillsLayout(platform) : 'nested',
     SUPPORTS_SUBAGENT: cap.supportsSubagent ? 'true' : 'false',
     PLATFORM_DEGRADATION: cap.platformDegradation ?? '',
     HOST_FORM: paths.hostForm ?? '',
@@ -92,14 +102,21 @@ export function formatSessionPathContext(
     `PLATFORM_ID=${paths.PLATFORM_ID}`,
     `CONTEXT_DIR=${paths.CONTEXT_DIR}`,
     `PLUGIN_ROOT=${paths.PLUGIN_ROOT}`,
+    `SKILLS_ROOT=${paths.SKILLS_ROOT}`,
+    `SKILLS_LAYOUT=${paths.SKILLS_LAYOUT}`,
     `SUPPORTS_SUBAGENT=${paths.SUPPORTS_SUBAGENT}`,
     `PLATFORM_DEGRADATION=${paths.PLATFORM_DEGRADATION}`,
     `HOST_FORM=${paths.HOST_FORM}`,
     `CONTEXT_COMPRESSION_ACTION=${paths.CONTEXT_COMPRESSION_ACTION}`,
     `SUBAGENT_PROBE_CACHE=${paths.SUBAGENT_PROBE_CACHE}`,
     `subagent_agents_summary=count=${count}; ids=${ids}`,
-    'Do not expand <repo_root> / <platform> placeholders; prefer $PLUGIN_ROOT / $REPO_ROOT.',
-    'Context compaction: HOST_FORM + CONTEXT_COMPRESSION_ACTION describe how the user compacts context on this platform. Agents cannot trigger compaction themselves — always surface the action as a user-facing hint.',
+    'Do not expand <repo_root> / <platform> placeholders.',
+    'Path resolution rules:',
+    '- Shell scripts and plugin common files (scripts/templates/hooks/scorers): use $PLUGIN_ROOT absolute paths.',
+    "- A relative ./xxx referenced inside a SKILL.md resolves against that SKILL.md's own directory:",
+    `  - SKILLS_LAYOUT=flat: skill dir = \${SKILLS_ROOT}/<skill-name>; <skill-name> equals the frontmatter "name" of that SKILL.md.`,
+    '  - SKILLS_LAYOUT=nested: skill dir = $PLUGIN_ROOT/<family>/<skill-name> (top-level skills omit <family>).',
+    '  Example (flat): name=polaris-coding-intake, ./policies/decision-point.md → ${SKILLS_ROOT}/polaris-coding-intake/policies/decision-point.md',
     'Subagent: full agents list is in SUBAGENT_PROBE_CACHE (JSON). subagent-probe should prefer that cache when PLATFORM_ID matches, then apply task_type/subagent_id filters. If SUPPORTS_SUBAGENT=true and PLATFORM_DEGRADATION is empty and this step needs only the default general agent (no subagent_id / no task_type prefilter), orchestrators may skip subagent-probe and dispatch with agent=null. inline/unsupported → degrade without probe.',
   ].join('\n');
 }

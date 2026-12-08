@@ -44,6 +44,10 @@ tasks.md 支持两类任务：
 
 **Tech Stack**：{{TECH_STACK}}
 
+**人工验证节点（HV）**：{{涉 UI / 真实外部服务时列出；纯内部重构写「无」}}
+- HV-1：{{验证动作（看什么 / 怎么触发）· 预期结果 · 验证人}}
+- HV-2：{{验证动作 · 预期结果 · 验证人}}
+
 ---
 
 ## 1. {{TASK_GROUP_NAME}}
@@ -138,6 +142,12 @@ tasks.md 支持两类任务：
 - 禁止在未观察到测试失败的情况下编写 TDD 任务的实现代码（N.M.2 必须在 N.M.3 之前完成）
 - 禁止跳过 REFACTOR 步骤（即便代码已干净，也必须显式确认"无需重构"）
 
+### 7. 人工验证节点（HV）
+
+- 涉真实外部服务 或 有最终用户可见 UI 的 change，头部「人工验证节点」清单按场景列点：每个用户可见的核心场景、每个关键外部调用**各 ≥ 1 个 HV**；纯内部重构（零 UI / 零真实服务）写「无」并在 Goal 说明
+- HV 是**规划布点**（哪些实物必须人看），verify 的 Step 16 是**验证收口**（先机器后人工，逐项签收）——HV 列出即须在 verify 阶段逐项闭环，不另起炉灶
+- HV **不写触发时机、批次标题不加触发标记**：build 不为人工验证暂停
+
 ---
 
 ## 与 plan / plan / lock / build 的契约
@@ -146,7 +156,7 @@ tasks.md 支持两类任务：
 |------------|----------------------|
 | **plan** 阶段 | 按本模板生成**粗骨架**（可过 lint）；细粒度留给 plan |
 | **tasks** 阶段 | **覆写**为可执行细计划（Files + Interfaces + TDD/非TDD + 可复制命令）；跑 `tasks-lint`；再派 `tasks-review-agent` |
-| `tasks-review-agent`（由 plan 派发） | 评审粒度、依赖排序、可执行性、测试缺口；写入 `reviews/tasks-review-report.md`，**评审期间不直接改 tasks**；消化与改写由 plan skill 完成；可选 Outside Voice（`openspec-review-agent`） |
+| `tasks-review-agent`（由 plan 派发） | 评审粒度、依赖排序、可执行性、测试缺口；写入 `reviews/tasks-review-report.md`，**评审期间不直接改 tasks**；消化与改写由 plan skill 完成；可选 Outside Voice（`openspec-ov-review-agent`） |
 | **build** 阶段（implementer 跑 `/opsx:apply`） | 按 `## N.` 批次逐批派发 subagent 执行；每批通过 `<!-- TDD 任务 / 非 TDD 任务 -->` 决定子步骤节奏；apply 负责更新 checkbox |
 | verify / audit | 实施完成后对照产物；audit 可不读 tasks，只看代码改动与产出 |
 

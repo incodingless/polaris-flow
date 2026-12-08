@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}prototype{{SKN_SPR}}build
 description: "当《原型蓝图》已确认、要把它做成 HTML 原型时使用。通常由 blueprint 确认后推进，或由 ship 的返工回路调用；用户直接说接续语义的话时也走这里。用户要求：照蓝图做原型 / 蓝图确认了开始做 / 按页面清单出原型 / 继续做原型 / 重做某几个页面 / 修改已有原型 / 补页面与交互状态 / 原型要能点击演示 / 原型要能交研发。不触发：还没有蓝图、要先出原型制作思路或梳理页面清单（走 polaris{{SKN_SPR}}prototype{{SKN_SPR}}blueprint）、只评审已有原型能否交研发（走 polaris{{SKN_SPR}}prototype{{SKN_SPR}}review）、交付归档与任务收尾（走 polaris{{SKN_SPR}}prototype{{SKN_SPR}}ship）、只写 PRD 或需求文档、只做需求澄清与需求评审、只要低保真线稿或页面流程图（走 lofi-prototype）、只要技术方案 / 接口设计 / 数据库设计、只要视觉走查或设计规范文档、只要前端代码实现。"
-version: 3.7.0
+version: 3.8.0
 ---
 
 # 产品原型制作与研发交付
@@ -278,13 +278,11 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 
 2. 输出阶段完成状态行：`[polaris-flow 原型] 交付原型 - 已完成构建，机器人工双自检评审，当前任务成功完成。`
 
-3. 输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**）。
-   先按「自动衔接下一阶段」一节运行 `state next`，**下一步的技能名与括注均取自其输出**
-   —— `SKILL` 直填；括注按 `NEXT` 取（`manual` → 「建议新开会话」；`auto` → 「可同会话继续」）。**两者都不得写死**：
+3. 运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**「只告知」一套输出阶段完成提示；
+   状态行与「恢复」行取下方值：
 
 ```text
 [polaris-flow 原型] 原型交付 - 环节完成，状态已落盘。
-下一步：/<SKILL>（建议新开会话 | 可同会话继续）。
 恢复：先读 .polaris/tasks/<task_id>/state.yaml 的 work_dir，再核对该目录下的交付物、page-structure.md、flow.json 与 verify 最近一次退出码，从下一步技能的 Step 0 开始。
 ```
 
@@ -309,16 +307,6 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 **Step 3.x** → 按已落盘的最后一份文档续做
 - 停在 **Step 4.1** → 从 `scaffold` / 页面主体续写；停在 **Step 4.2** → 从 `verify` 重跑；停在 **Step 5** → 补齐缺失交付物
-- 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
-```
 
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}prd{{SKN_SPR}}discovery
 description: 触发场景：用户给出需求文档或想法，需要先理清需求、识别并澄清模糊点、推导功能架构（如「探索需求」「澄清需求」「需求理解」「需求基线」「梳理功能架构」「做需求 discovery」）。本技能覆盖单个阶段：探索并澄清需求，输出需求基线（含功能架构草案）。
-version: 0.10
+version: 0.11
 ---
 # 编写产品需求-探索并澄清需求
 
@@ -582,13 +582,11 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 
 > **禁止传 `--next-phase`**：显式值会覆盖按档派生，简单档将无法跳过 `refine`。
 
-3. 输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**）。
-   先按「自动衔接下一阶段」一节运行 `state next`，**下一步的技能名与括注均取自其输出**
-   —— `SKILL` 直填；括注按 `NEXT` 取（`manual` → 「建议新开会话」；`auto` → 「可同会话继续」）。**两者都不得写死**：
+3. 运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**「只告知」一套输出阶段完成提示；
+   状态行与「恢复」行取下方值：
 
 ```text
 [polaris-flow 需求工程] 需求探索 - 阶段完成，状态已落盘。
-下一步：/<SKILL>（建议新开会话 | 可同会话继续）。
 恢复：先读 .polaris/tasks/<task_id>/req_baseline.md 的「需求唯一标识」与各章完成情况、req_clarify_summary.md 的「问题闭环明细」，再从下一步技能的 Step 0 开始。
 ```
 
@@ -603,13 +601,3 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 - 停在 **Step 2–3**（目录已建、基线初稿已写）→ 读 `req_baseline.md` 已写入的章节，从未完成的维度继续拆解
 - 停在 **Step 4–6**（澄清阶段）→ 读 `req_clarify_summary.md` 的「问题闭环明细」，从未闭环的模糊点继续澄清
 - 停在 **Step 7** → 只补终版输出与阶段推进，**不重做**前面的澄清
-- 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
-```

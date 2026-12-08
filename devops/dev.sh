@@ -9,6 +9,7 @@
 #   bash devops/dev.sh <编号>     # 直接执行某一项（可脚本化 / 挂 CI）
 #   bash devops/dev.sh h <编号>   # 看该项对应脚本的用法头部
 #   bash devops/dev.sh list       # 只打印菜单
+#   bash devops/dev.sh 10 <目标项目路径> [verify-prep 选项]   # 验证准备：等效 polaris update <项目>；不带路径则交互询问
 #
 # 设计约束（改本文件前先读）:
 #   - 菜单里**不写参数说明**。参数归各脚本自己，这里只给「一句话 + 命令」，
@@ -80,6 +81,7 @@ print_menu() {
   printf '   2) %-34s %s\n' 'devops/build.sh --check' '构建 + lint + test（提交前推荐）'
   printf '   3) %-34s %s\n' 'pnpm test' '只跑测试'
   printf '   4) %-34s %s\n' 'devops/sync-bundled-skills.mjs' '检查附带技能有没有新版'
+  printf '  10) %-34s %s\n' 'devops/verify-prep.mjs' '验证准备：对目标项目执行 polaris update'
   printf '\n  %s\n' "$(bold '发版')"
   printf '   5) %-34s %s\n' 'devops/package.sh' '打离线安装包 → release-<版本>-<日期>/'
   printf '   6) %-34s %s\n' 'npm pack --dry-run' '看 npm 包里有什么（会先构建）'
@@ -97,8 +99,9 @@ print_menu() {
 target_file() {
   case "$1" in
     1 | 2) echo 'devops/build.sh' ;;
-    3) echo 'package.json' ;;
-    4) echo 'devops/sync-bundled-skills.mjs' ;;
+  3) echo 'package.json' ;;
+  4) echo 'devops/sync-bundled-skills.mjs' ;;
+  10) echo 'devops/verify-prep.mjs' ;;
     5) echo 'devops/package.sh' ;;
     6) echo 'package.json' ;;
     7 | 8) echo 'devops/publish.sh' ;;
@@ -124,9 +127,25 @@ run_item() {
     # 前置检查不通过时以 3 退出，让调用方区分「取消」与「编号不存在」
     7) precheck_publish || exit 3; announce 'bash devops/publish.sh --dry-run'; exec bash devops/publish.sh --dry-run ;;
     8) precheck_publish || exit 3; announce 'bash devops/publish.sh'; exec bash devops/publish.sh ;;
-    9) run_flow 1 ;;
-    99) run_flow 0 ;;
-    *) return 1 ;;
+  9) run_flow 1 ;;
+  99) run_flow 0 ;;
+  10)
+    # 验证准备必须知道目标项目：命令行第二参数优先，否则交互询问；留空即取消，不猜路径。
+    # 第三参数起原样透传给 verify-prep（如 --dry-run / --force / --prune / --only / --no-build）
+    target="${2:-}"
+    if [ -z "$target" ]; then
+      printf '\n  目标项目路径（回车取消）: '
+      read -r target || target=''
+    fi
+    if [ -z "$target" ]; then
+      printf '  已取消。\n'
+      return 0
+    fi
+    if [ $# -ge 2 ]; then shift 2; else shift $#; fi
+    announce "node devops/verify-prep.mjs $target $*"
+    exec node devops/verify-prep.mjs "$target" "$@"
+    ;;
+  *) return 1 ;;
   esac
 }
 
@@ -270,9 +289,9 @@ case "${1:-}" in
     exit 0
     ;;
   *)
-    run_item "$1" || {
+    run_item "$@" || {
       printf '  未知参数: %s\n' "$1"
-      printf '  用法: bash devops/dev.sh [编号 | h <编号> | list]\n'
+      printf '  用法: bash devops/dev.sh [编号 | h <编号> | list | 10 <目标项目路径> [verify-prep 选项]]\n'
       exit 2
     }
     ;;

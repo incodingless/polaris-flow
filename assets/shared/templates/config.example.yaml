@@ -20,14 +20,14 @@ install-time: "2026-06-25T02:05:29.066Z"
 # 仓库根目录
 main-repo-root: "<project_root>"
 
-# 工作树目录
-worktree-dir: "<project_root>/.worktrees"
+# 工作树容器（项目内目录，每个任务的工作树是其下一个子目录）
+worktree-dir: "<project_root>/.worktree"
 
 # 布局配置
 layout:
 
-  # 工作树目录
-  worktree: "<project_root>/.worktrees"
+  # 工作树容器
+  worktree: "<project_root>/.worktree"
 
   # openspec目录
   openspec: "<project_root>/openspec"
@@ -51,7 +51,7 @@ layout:
 # 模型配置
 model:
   # 提案模型
-  propose: GLM5.2
+  propose: GLM5.3
   # 编码模型
   code: Doubao-Seed-2.1-Pro
   # 审查模型
@@ -72,7 +72,7 @@ context-compression: beta
 
 # 自动衔接下一阶段
 # 可选值: auto-自动衔接（须 context-compression 非 off）| off-手动衔接
-# 出厂默认 off：每个技能完成后停下，提示新开会话并输入下一技能名
+# 出厂默认 off：每个阶段完成后停下并告知下一阶段，由用户新开会话后进入
 auto-transition: off
 
 # 宿主形态（影响「压缩上下文」的提示语：IDE 点按钮 / CLI 输入斜杠命令）

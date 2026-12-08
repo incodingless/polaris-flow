@@ -25,13 +25,25 @@
 - 总行数 / 可解析 / 未结构化
 - 理由分布与反复项（无则写「无记录」）
 
-## 4. 改进建议 [LLM_SELF_CHECK]
+## 4. 健康度仪表盘 [MACHINE_VERIFIED]
+
+| 维度（scorer） | 最近值 | 健康度 | 环比趋势 |
+|----------------|--------|--------|----------|
+| audit-violation-rate | … | 🟢/🟡/🔴 | ↑/→/↓ |
+| constitution-violation-count | … | … | … |
+| test-coverage | … | … | … |
+| complexity | … | … | … |
+| doc-sync | … | … | … |
+
+分级与环比规则见 SKILL.md Step 3（🟢 ≥80 · 🟡 60–79 · 🔴 <60，0–100 分越高越好；环比 ±5 内算持平，单条记录写「—」）
+
+## 5. 改进建议 [LLM_SELF_CHECK]
 
 1. …
 2. …
 3. …（可选）
 
-## 5. 后续
+## 6. 后续
 
 - 继续度量：对进行中 change 跑完 `verify` 阶段（worktree 场景需经 `ship` 阶段合回主仓）
 - 新变更：从入口技能重新进入（`tweak` / `normal` / `strict`）

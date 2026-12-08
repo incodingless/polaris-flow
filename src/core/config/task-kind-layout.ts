@@ -115,6 +115,7 @@ export const TASK_KIND_LAYOUTS: Record<WorkflowTaskKind, TaskKindLayout> = {
     stateTemplate: 'state.example.yaml',
     initPatches: {
       kind: 'coding',
+      requirement_type: 'business',
       change_id: '$taskId',
       task_id: '$taskId',
       phase: 'specify',
@@ -161,7 +162,7 @@ export const TASK_KIND_LAYOUTS: Record<WorkflowTaskKind, TaskKindLayout> = {
       },
       {
         phase: 'verify',
-        relPaths: ['openspec/changes/<id>/reviews/verify-report.md'],
+        relPaths: ['openspec/changes/<id>/verify-report.md'],
         kind: 'file',
       },
       { phase: 'ship', relPaths: ['.polaris/archive/<id>'], kind: 'dir' },
@@ -311,7 +312,7 @@ export const TASK_KIND_LAYOUTS: Record<WorkflowTaskKind, TaskKindLayout> = {
     // 注意：debug 归档落 docs/troubleshooting/<id>/，**不用** .polaris/archive/。
     artifacts: [
       { phase: 'diagnose', relPaths: ['.polaris/tasks/<id>/diagnose-brief.md'], kind: 'file' },
-      { phase: 'diagnose', relPaths: ['.polaris/tasks/<id>/reviews/rca-report.md'], kind: 'file' },
+      { phase: 'diagnose', relPaths: ['.polaris/tasks/<id>/rca-report.md'], kind: 'file' },
       {
         phase: 'diagnose',
         relPaths: ['.polaris/tasks/<id>/tasks.md'],
@@ -321,7 +322,7 @@ export const TASK_KIND_LAYOUTS: Record<WorkflowTaskKind, TaskKindLayout> = {
       { phase: 'patch', relPaths: ['.polaris/tasks/<id>/verification.md'], kind: 'file' },
       {
         phase: 'closeout',
-        relPaths: ['.polaris/tasks/<id>/reviews/bugfix-report.md'],
+        relPaths: ['.polaris/tasks/<id>/bugfix-report.md'],
         kind: 'file',
       },
       { phase: 'closeout', relPaths: ['docs/troubleshooting/<id>'], kind: 'dir' },

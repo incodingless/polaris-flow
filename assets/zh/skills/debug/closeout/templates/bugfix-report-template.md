@@ -1,7 +1,7 @@
 # bugfix 交付报告模板
 
 > **使用范围**：仅 `polaris{{SKN_SPR}}debug{{SKN_SPR}}closeout` 技能。
-> **落盘路径**：`.polaris/tasks/<issue_id>/reviews/bugfix-report.md`。本通道**不使用 openspec**；收尾时复制到 `docs/troubleshooting/<issue_id>/bugfix-report.md`。
+> **落盘路径**：`.polaris/tasks/<issue_id>/bugfix-report.md`。本通道**不使用 openspec**；收尾时复制到 `docs/troubleshooting/<issue_id>/bugfix-report.md`。
 > **原则**：报告的每一节都必须有对应证据；无证据的结论不得写入。
 
 ## 模板骨架
@@ -12,7 +12,7 @@
 ## 1. 结论
 
 - **现象**：<一句话>
-- **根因**：<引用 reviews/rca-report.md，不重述>
+- **根因**：<引用 rca-report.md，不重述>
 - **修复**：<一句话>
 - **状态**：<已修复 / 部分修复（残留现象见第 7 节）>
 
@@ -33,7 +33,7 @@
 
 ## 4. 根因与证据链（引用 rca-report.md）
 
-- 根因结论与九节详见 `reviews/rca-report.md`；本报告只留指针，不重述
+- 根因结论与九节详见 `rca-report.md`；本报告只留指针，不重述
 
 ## 5. 方案与影响面
 
@@ -67,7 +67,7 @@
 | # | 交付物 | 状态 |
 |---|--------|------|
 | 1 | `.polaris/tasks/<issue_id>/diagnose-brief.md` | ✅ / ❌ |
-| 2 | `.polaris/tasks/<issue_id>/reviews/rca-report.md` | ✅ / ❌ |
+| 2 | `.polaris/tasks/<issue_id>/rca-report.md` | ✅ / ❌ |
 | 3 | `.polaris/tasks/<issue_id>/tasks.md`（tasks-lint 通过） | ✅ / ❌ |
 | 4 | 修复代码（diff 无夹带） | ✅ / ❌ |
 | 5 | 新增用例（覆盖故障路径 + 边界 ≥2 条） | ✅ / ❌ |

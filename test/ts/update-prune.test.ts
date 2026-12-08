@@ -163,4 +163,61 @@ describe('pruneOwnedFiles', () => {
     });
     expect(result.deleted).toEqual([]);
   });
+
+  it('agents：只删上次记录过、本次清单里没有的文件，用户自建 agent 不受影响', async () => {
+    const projectPath = await makeProject();
+    const agentsDir = path.join(projectPath, '.claude', 'agents');
+    const kept = await plant(path.join(agentsDir, 'openspec-artifact-review-agent.md'));
+    const renamed = await plant(path.join(agentsDir, 'openspec-review-agent.md'));
+    const userAgent = await plant(path.join(agentsDir, 'my-domain-expert.md'));
+    const userReadme = await plant(path.join(agentsDir, 'README.md'));
+
+    const result = await pruneOwnedFiles({
+      platform: claude,
+      scope: 'project',
+      projectPath,
+      kind: 'agents',
+      expectedFiles: [kept],
+      previousAgentFiles: ['openspec-artifact-review-agent.md', 'openspec-review-agent.md'],
+    });
+
+    expect(result.deleted).toContain(renamed);
+    expect(await fileExists(renamed)).toBe(false);
+    expect(await fileExists(kept)).toBe(true);
+    expect(await fileExists(userAgent)).toBe(true);
+    expect(await fileExists(userReadme)).toBe(true);
+  });
+
+  it('agents：没有历史记录时只清 legacy 名单，其余一律不碰', async () => {
+    const projectPath = await makeProject();
+    const agentsDir = path.join(projectPath, '.claude', 'agents');
+    const legacy = await plant(path.join(agentsDir, 'plan-review-agent.md'));
+    const legacyMechanical = await plant(path.join(agentsDir, 'plan-mechanical-check-agent.md'));
+    const userAgent = await plant(path.join(agentsDir, 'code-explorer-agent.md'));
+
+    const result = await pruneOwnedFiles({
+      platform: claude,
+      scope: 'project',
+      projectPath,
+      kind: 'agents',
+      expectedFiles: [],
+    });
+
+    expect(result.deleted).toContain(legacy);
+    expect(result.deleted).toContain(legacyMechanical);
+    expect(await fileExists(userAgent)).toBe(true);
+  });
+
+  it('agents：目录不存在时返回空结果', async () => {
+    const projectPath = await makeProject();
+    const result = await pruneOwnedFiles({
+      platform: claude,
+      scope: 'project',
+      projectPath,
+      kind: 'agents',
+      expectedFiles: [],
+      previousAgentFiles: ['openspec-review-agent.md'],
+    });
+    expect(result.deleted).toEqual([]);
+  });
 });

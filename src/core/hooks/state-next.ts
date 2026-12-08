@@ -211,7 +211,12 @@ export async function runStateNext(args: StateNextArgs): Promise<StateNextResult
     exitCode: 0,
     next: 'manual',
     skill: fullName,
-    hint: `请新开会话并执行 /${fullName}（当前为手动衔接模式）`,
+    // 文案对齐 assets/zh/policies/auto-transition.md 层级 C 的「手动转交」（coding 族）
+    // 与「只告知」（其余四族）两套操作行；<SKILL> 不加斜杠（技能名不是命令）。
+    hint:
+      hit.kind === 'coding'
+        ? `当前为手动衔接模式：请新开会话并从入口技能进入，由 intake 转交到 ${fullName}`
+        : `当前为手动衔接模式：请新开会话后加载 ${fullName}`,
     phase,
     kind: hit.kind,
   };

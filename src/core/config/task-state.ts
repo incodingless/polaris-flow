@@ -159,7 +159,6 @@ export type TaskRuntimeVerifyState = {
 /** runtime.ship（旧 delivery 段，含产物补齐 backfill） */
 export type TaskRuntimeShipState = {
   status?: string;
-  merge_strategy?: string;
   harness_sync?: string;
   archive_dir?: string;
   /** 产物补齐（P01 快速通道：change-brief → 四件套） */
@@ -219,6 +218,8 @@ export interface TaskState {
 
   /** 任务类型：coding（开发变更） */
   kind?: string;
+  /** 需求性质：business（业务型，用户可见功能）| technical（技术型，库/组件/中间件封装）。默认 business */
+  requirement_type?: string;
   change_id?: string;
   /** 旧字段兼容 */
   task_id?: string;
@@ -532,6 +533,7 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
     main_repo_root: '',
     worktree_dir: '',
     kind: options.kind ?? 'coding',
+    requirement_type: 'business',
     change_id: options.change_id ?? '',
     task_id: task_id,
     phase: options.phase ?? 'idle',
@@ -646,7 +648,6 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
       },
       ship: {
         status: '',
-        merge_strategy: '',
         harness_sync: '',
         archive_dir: '',
         backfill: '',

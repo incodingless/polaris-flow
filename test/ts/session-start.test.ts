@@ -214,6 +214,7 @@ describe('runSessionStart', () => {
       repoRoot: path.resolve(tmp),
       platformId: 'claude',
       pluginRoot: path.posix.join(path.resolve(tmp), '.claude', 'skills', 'polaris'),
+      skillsRoot: path.posix.join(path.resolve(tmp), '.claude', 'skills'),
       contextDir: '.claude',
       hostForm: null,
     });
@@ -223,20 +224,10 @@ describe('runSessionStart', () => {
     const tmp = await makeProject({ platform: 'claude', challengerModel: 'test-model' });
     await mkdir(path.join(tmp, '.claude', 'agents'), { recursive: true });
     const agentPath = path.join(tmp, '.claude', 'agents', 'plan-reviewer.md');
-    await writeFile(
-      agentPath,
-      '---\nname: plan-reviewer\nmodel: inherit\n---\nbody\n',
-      'utf-8',
-    );
+    await writeFile(agentPath, '---\nname: plan-reviewer\nmodel: inherit\n---\nbody\n', 'utf-8');
 
     const { io, lines } = createCaptureIo();
-    const ok = await injectReviewAgentModel(
-      io,
-      tmp,
-      claudePlatform,
-      'plan-reviewer',
-      'test-model',
-    );
+    const ok = await injectReviewAgentModel(io, tmp, claudePlatform, 'plan-reviewer', 'test-model');
     expect(ok).toBe(true);
     const updated = await readFile(agentPath, 'utf-8');
     expect(updated).toContain('model: test-model');
@@ -262,6 +253,7 @@ describe('runSessionStart', () => {
       repoRoot: path.resolve(tmp),
       platformId: 'claude',
       pluginRoot: path.posix.join(path.resolve(tmp), '.claude', 'skills', 'polaris'),
+      skillsRoot: path.posix.join(path.resolve(tmp), '.claude', 'skills'),
       contextDir: '.claude',
       hostForm: null,
     });

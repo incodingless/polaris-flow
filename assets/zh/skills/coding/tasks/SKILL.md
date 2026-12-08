@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}tasks
 description: "把已锁定的需求/设计拆解为可执行任务清单 tasks.md（含 TDD 标注）。当用户要求写实施计划、拆解任务、细化 tasks.md 时使用。不要用于：澄清需求（走 specify）、生成提案四件套（走 plan）、写代码（走 build）。"
-version: 0.1
+version: 0.7
 ---
 
 # Polaris 工作流 - 阶段：任务规划（tasks）
@@ -68,7 +68,7 @@ version: 0.1
 
 > **链路**：`tweak`：`specify → **tasks** → build → verify → ship`（**无 plan / design**）；
 > `normal`：`specify → plan → **tasks** → …`；`strict`：`specify → plan → design(可选) → **tasks** → …`。
-> 细计划 = f(四件套, detailed-design 若有)；plan 的 tasks 只是输入粗骨架。主审走 `tasks-review-agent`；可选 Outside Voice 走 `openspec-review-agent`。
+> 细计划 = f(四件套, detailed-design 若有)；plan 的 tasks 只是输入粗骨架。主审走 `tasks-review-agent`；可选 Outside Voice 走 `openspec-ov-review-agent`。
 
 ## 有效 vs 无效（写计划前默念）
 
@@ -168,7 +168,7 @@ mv "$REPO_ROOT/.polaris/tasks/<task_id>/intention.md" \
 🔻 **`tweak` 档：不询问** —— 按任务类型**自动标注**（沿用下表 A 的规则：新功能 / Bug 修复 / 含分支逻辑 →
 `<!-- TDD 任务 -->`；配置 / 重命名 / 文档 / 依赖升级 / 纯脚手架 → `<!-- 非 TDD 任务 -->`；无法判断 → **默认 TDD**），
 并把 `tdd_policy` 写为 **`prefer_tdd`**（**记录为"档位派生"，非用户选择**），随后**直接进 Step 4**。
-**不要**发起 decision-point 询问 —— 「只是选个强度」的询问一律改由档位派生（见 `./policies/auto-transition.md` 同级原则）。
+**不要**发起 decision-point 询问 —— 「只是选个强度」的询问一律改由档位派生。
 
 `normal` / `strict` 档：在加载 `writing-plans`、拆任务、覆写 `tasks.md` **之前**，必须按
 `./policies/decision-point.md` 暂停，询问本次 change 的 TDD 策略。
@@ -292,7 +292,20 @@ read_file ./templates/tasks-template.md
 - 「补充适当错误处理」「写测试覆盖上述内容」（无具体路径与命令）
 - 引用从未在任何任务 Produces 中出现的类型 / 函数名
 
-#### 5.5 覆写落盘
+#### 5.5 人工验证节点（HV）识别
+
+写任务时显式标出**人工验证节点（HV）**：哪些实物必须由人看过才能算过（机器验不了的部分）。规则：
+
+| Feature 类型 | HV 要求 |
+|---|---|
+| 涉真实外部服务 或 有最终用户可见 UI | 每个用户可见的核心场景、每个关键外部调用**各 ≥ 1 个** |
+| 纯内部重构（零 UI / 零真实外部服务） | 0 个（Goal 里显式写「无用户可见面，无人工验证节点」） |
+
+每个 HV 写清：**验证动作（看什么 / 怎么触发）+ 预期结果 + 验证人**，落到 tasks.md 头部「人工验证节点」清单。**不写触发时机** —— HV 在 verify Step 16 统一签收，build 不为它暂停。
+
+**与 verify Step 16 的分工**：HV 是**规划时布点**（哪些实物必须人看），Step 16 是**验证时收口**（先机器、后人工：编译 / 测试 / 独立评审都过了，再请人逐项签收）。HV 列出的节点，verify 阶段据此逐项签收，不另起炉灶。
+
+#### 5.6 覆写落盘
 
 将完整计划写入（**覆写**）`openspec/changes/<task_id>/tasks.md`。  
 `## N.` 的 N 就是**执行批次号**，按依赖拓扑连续编号——这是 build 逐批派发 subagent 的边界。  
@@ -336,7 +349,11 @@ LINT_EXIT=$?
    - `SUPPORTS_SUBAGENT=true`（degradation 空）→ **仍须 probe（H10）**：调用 `polaris{{SKN_SPR}}subagent-probe`（传 `platform`），随后进 Step 7.1.2 派发固定 `tasks-review-agent`。
    - **缺注入** → 调用 `polaris{{SKN_SPR}}subagent-probe`（传入 `platform`；**优先读** `$SUBAGENT_PROBE_CACHE`，勿重复扫盘）。`inline` / `unsupported` → 同上阻断。
 2. **解析 StandardsRoot**：本 skill 安装根目录（含 `policies/`、`references/`、`prompts/`）。例：`$PLUGIN_ROOT/tasks`（nested）或项目 skills 下的 `polaris{{SKN_SPR}}flow{{SKN_SPR}}tasks`（flat）。目录缺失 → 阻断，提示 `polaris init/update`。
-3. **派发**：注册名 / `subagent_type` = `tasks-review-agent`（init 已装到 `.<platform>/agents/`）。文件缺失 → 阻断。
+3. **派发**：注册名 / `subagent_type` = `tasks-review-agent`（init 已装到 `.<platform>/agents/`）。文件缺失 → 阻断。派发前准备报告目录；失败则不得派发：
+
+   ```bash
+   mkdir -p "$REPO_ROOT/openspec/changes/$task_id/reviews"
+   ```
 
    调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 工具判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=tasks-review-agent` 的项）、`task_spec`：
 
@@ -362,11 +379,11 @@ LINT_EXIT=$?
      13. 若有：`openspec/changes/<task_id>/*-design.md`（专项设计；排除四件套 `design.md`）
      14. 若有：`openspec/changes/<task_id>/intention.md`
    - `constraints`:
-     - `output_path: openspec/changes/<task_id>/reviews/tasks-review-report.md`（报告写入该文件后只回报路径）
-     - 只评审，**禁止**修改任何文件
+     - `output_path: openspec/changes/<task_id>/reviews/tasks-review-report.md`（由 `tasks-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+     - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件
    - `language`: 跟随主会话语言
 
-4. **落盘**：确保 `openspec/changes/<task_id>/reviews/` 存在；将完整 **Plan Review Report** 写入 `openspec/changes/<task_id>/reviews/tasks-review-report.md`。
+4. **回读校验**：固定专用 agent 调用只接受 `dispatch.status=dispatched`；`result.status=FAILED`、`artifact_path` 未指向本次 `output_path`、文件缺失或为空，均为本轮产出无效。`read_file` 实际报告，只核对 `change_id`、合法 STATUS 与 findings，随后消费结论；主代理禁止代写、补写、格式化或覆盖报告。无有效报告不得进入 Step 8 / 9；合规报告中的 `BLOCKED` / `NEEDS_CONTEXT` 仍按 Step 8 的既有表格处理，不误判为传输失败。
 
 输出：`[polaris-flow 开发]任务规划: tasks-review-agent 已完成，报告已落盘`
 
@@ -374,12 +391,12 @@ LINT_EXIT=$?
 
 1. `read_file` `./policies/outside-voice.md` 并按其执行。
 2. 按复杂度给出建议，decision-point：**A 启动** / **B 跳过**（AI 不得代决）。
-3. 用户选 A → 填充本 skill 的 `prompts/main-review-summary.tmpl.md`，派发 `openspec-review-agent`。
+3. 用户选 A → 填充本 skill 的 `prompts/main-review-summary.tmpl.md`，派发 `openspec-ov-review-agent`。
 
-   调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-review-agent` 的项）、`task_spec`：
+   调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
-   - `task_description`: 填充后的 `prompts/main-review-summary.tmpl.md`（`Change` / `Stage` / `PrimaryReport` + 主审 findings 五类摘录；摘录从刚落盘的 `tasks-review-report.md` 提取，**不含**用户对 findings 的采纳决策）
+   - `task_description`: 填充后的 `prompts/main-review-summary.tmpl.md`（`Change` / `Stage` / `PrimaryReport` + 主审 findings 五类摘录；摘录从刚落盘的 `reviews/tasks-review-report.md` 提取，**不含**用户对 findings 的采纳决策）
    - `materials`:
      1. `openspec/changes/<task_id>/proposal.md`
      2. `openspec/changes/<task_id>/design.md`
@@ -387,11 +404,11 @@ LINT_EXIT=$?
      4. `openspec/changes/<task_id>/tasks.md`
      5. 若有（`runtime.design.status=completed`）：`openspec/changes/<task_id>/detailed-design.md`
    - `constraints`:
-     - `output_path: openspec/changes/<task_id>/reviews/openspec-review-report.md`（报告写入该文件后只回报路径）
-     - 只评审，**禁止**修改任何文件；挑战标准在 `openspec-review-agent` 定义内（frontmatter 已载入）
+     - `output_path: openspec/changes/<task_id>/reviews/openspec-review-report.md`（由 `openspec-ov-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+     - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件；挑战标准在 `openspec-ov-review-agent` 定义内（frontmatter 已载入）
    - `language`: 跟随主会话语言
 
-4. 通过可信度门禁后写入 `openspec/changes/<task_id>/reviews/openspec-review-report.md`。
+4. 按共享 Outside Voice 协议的 OV-4 回读实际报告并执行可信度门禁；通过后才消费，失败按协议作废。主代理不得代写、补写或覆盖 OV 报告。
 5. 宿主无 subagent 时主审已在 6.1 阻断，不会到达本步的「无 subagent 自动跳过 OV」。
 
 ### Step 8：消化评审结论（**仅 `normal` / `strict` 档**）
@@ -465,9 +482,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 执行方式：按 `tasks.md` 由 implementer 执行 `/opsx:apply`。
 
-输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**，`NEXT` 取 manual/auto 对应一套）。
-先按「自动衔接下一阶段」一节运行 `state next`，`<SKILL>` 与 `<mode>` 均取自其输出，**不得写死**。
-本技能填写的状态行与「恢复」行（「下一步」「操作」两行以模板为准，不在此复制）：
+运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**（`NEXT` 为 manual / auto 取对应一套）输出阶段完成提示。
+状态行与「恢复」行取下方值：
 
 ```text
 [polaris-flow 开发]任务规划 - 阶段完成，状态已落盘。
@@ -493,13 +509,3 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 - 停在 **Step 2.0 未迁入**（`tweak` 档）→ 先补齐目录与 `intention.md` 迁入，再读依据
 - 停在 **Step 3 未选定**（`normal` / `strict` 档）→ 先完成 TDD 策略再写 tasks；`tweak` 档沿用档位派生值，不询问
 - 停在 **`runtime.tasks.status=in_progress` 且 tasks 已写未评审** → `normal` / `strict` 档从 Step 6.2 / Step 7 续；`tweak` 档跳过 Step 7 直接从 Step 9 续。勿无故重写全部任务（除非用户要求改 `tdd_policy`，则须重跑 Step 3→4）。
-- 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
-```

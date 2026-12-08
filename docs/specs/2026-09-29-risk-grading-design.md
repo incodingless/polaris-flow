@@ -204,7 +204,7 @@ current_tier: ""
 
 | # | 检查项 | 结论 |
 |---|--------|------|
-| 1 | **命名撞名** | ⚠️ `critical` vs `review-rubric.md` 的 `Critical` —— **域隔离可解**：前者**变更级**只出现在 `state.yaml`，后者**发现级**只出现在 `reviews/code-review-report.md`，从不同句，大小写惯例亦不同 |
+| 1 | **命名撞名** | ⚠️ `critical` vs `review-rubric.md` 的 `Critical` —— **域隔离可解**：前者**变更级**只出现在 `state.yaml`，后者**发现级**只出现在 `code-review-report.md`，从不同句，大小写惯例亦不同 |
 | 2 | **严重度口径唯一源** | ✅ 不冲突（同上：不同维度） |
 | 3 | **阶段枚举权威** | ✅ 只引用 `task-kind-layout.ts` 的现行阶段名 |
 | 4 | **单源判据** | ✅ 信号表唯一（`zh/policies/risk-signals.md`）；config 零改动；`tier-gate` 由「拥有者」改「引用者」 |

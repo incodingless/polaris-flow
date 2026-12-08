@@ -18,7 +18,7 @@
 | 澄清 | `specify` | `intention.md`（9 节极简） | `.polaris/tasks/<id>/`（暂存） | `tasks` |
 | 任务 | `tasks` | `intention.md`（迁入）+ `tasks.md`（覆写） | `openspec/changes/<id>/` | `build` |
 | 构建 | `build` | 代码改动 | 仓库源码文件 | `verify` |
-| 验证 | `verify` | `verify-report.md` + `metrics` | `reviews/` + `.polaris/metrics/` | `ship` |
+| 验证 | `verify` | `verify-report.md` + `metrics` | `` + `.polaris/metrics/` | `ship` |
 | 交付 | `ship` | 四件套补齐 + 归档 | `openspec/changes/archive/` + `.polaris/archive/` | 终点 |
 
 > 链路里每个产物都有唯一的「下一站」：`intention` → `tasks` 读、`tasks.md` → `build` 执行、代码 → `verify` 验证、`verify-report`/`metrics` → `ship` 终验与归档。
@@ -53,7 +53,7 @@ tweak 档由档位派生 `build_mode=inline` + `review_mode=standard`（不询�
 
 编译闸门 → 意图验收 → 自动检查项 → 单元测试 → 覆盖率打分 → 按启发式定 `verify_mode` → 按强度跑测试 → 独立代码评审（`review_mode=standard` 触发）→ 人工业务语义确认 → 落盘证据。
 
-- **产物**：`openspec/changes/<id>/reviews/verify-report.md` + `.polaris/metrics/<UTC时间戳>-metrics.json`（含 `task_id`）+（可选）`reviews/code-review-report.md`。
+- **产物**：`openspec/changes/<id>/verify-report.md` + `.polaris/metrics/<UTC时间戳>-metrics.json`（含 `task_id`）+（可选）`code-review-report.md`。
 
 ### 2.6 `ship`：交付与归档
 

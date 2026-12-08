@@ -46,6 +46,8 @@ User-facing CLI only (runtime hooks use `polaris-flow`):
 - `polaris update` — update the program, workflow assets, and dependencies (scope selectable)
 - `polaris uninstall` — remove Polaris components from a project (scope selectable, assets by default)
 
+Besides installing the workflow, `polaris init` does three more things: when the project is not under git yet, it asks for the main branch name (`main` / `master`; `main` under `--yes`) and runs `git init`; it creates the worktree container `.worktree/` inside the project (one sub-directory per task's worktree; registered in `.git/info/exclude`, never committed); and at the end it reminds you to run `git flow init` (reminder only, never run for you; gives the install command when git-flow is not installed).
+
 ### `polaris update` scope
 
 Three layers, independently selectable; all by default.
@@ -74,12 +76,13 @@ Mirrors the three update layers; `assets` by default. Removal is destructive: it
 
 | Layer | Removes |
 |---|---|
-| `assets` | `.polaris/`, per-platform `skills/polaris`, `commands/psfl`, managed hook entries, `.worktrees/` |
+| `assets` | `.polaris/`, per-platform `skills/polaris`, `commands/psfl`, managed hook entries, the in-project `.worktree/` container |
 | `deps` | in-project `openspec` / `codegraph` artifacts (`openspec/`, matching skills/commands) |
 | `program` | `~/.polaris` + global npm `polaris-flow` / `openspec` / `codegraph` |
 
 - `--targets assets|deps|program|all` (default `assets`); `--keep-data` keeps `.polaris` runtime data (tasks/sessions/metrics/archive); `--yes` / `--dry-run` / `--json`
 - `agents` / `rules` are not removed (shared with user-owned content); `superpowers` is a standalone skill pack and is also left untouched
+- `.worktree/` may still hold unmerged worktrees — check that line in the plan before confirming
 
 Examples: `polaris uninstall --targets deps --dry-run`, `polaris uninstall --targets all --yes`
 

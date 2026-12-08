@@ -67,7 +67,7 @@ EXIT_CODE=$?
 
 C3–C6 依赖「用例被执行」的数据，而**执行口径的唯一源是 `polaris{{SKN_SPR}}coding{{SKN_SPR}}verify`**（五槽探测 / 三级分叉 / 覆盖率 / 基线红名单），本族不重定义。数据获取顺序：
 
-1. 若本项目已有编码链的 `verify` 产物（`openspec/changes/<id>/reviews/verify-report.md` 或 `.polaris/metrics/*-metrics.json`）→ **读取并引用**其结论；
+1. 若本项目已有编码链的 `verify` 产物（`openspec/changes/<id>/verify-report.md` 或 `.polaris/metrics/*-metrics.json`）→ **读取并引用**其结论；
 2. 由用户在 Step 2 确认时提供；
 3. 两者皆无 → 对应维度标注 **「无执行数据」**，**禁止编造通过率**。
 

@@ -3,7 +3,7 @@
 # （specify 起草：.polaris/tasks/draft-<session_suffix>-<unix_ts>/state.yaml；
 #  finalize 后 mv 到 .polaris/tasks/<change_id>/state.yaml）
 #
-# 叙事文档不在本目录：plan 成功后 intention / 四件套 / detailed-design / *-design.md / reviews/*
+# 叙事文档不在本目录：plan 成功后 intention / 四件套 / detailed-design / *-design.md / *
 # 均在 openspec/changes/<change_id>/。本文件只维护阶段状态与 worktree 等运行态。
 #
 # worktree 阶段拷贝整个 .polaris/tasks/<change_id>/ 到 worktree 内同名路径，
@@ -21,14 +21,17 @@ install-time: "2026-06-25T02:05:29.066Z"
 # 仓库根目录
 main-repo-root: "<project_root>"
 
-# 工作树目录
-worktree-dir: "<project_root>/.worktrees"
+# 工作树容器（项目内目录）
+worktree-dir: "<project_root>/.worktree"
 
 ####################
 # 运行配置 
 ####################
 # 任务类型，可选值: coding
 kind: coding
+
+# 需求性质，可选值: business-业务型（用户可见功能）| technical-技术型（库/组件/中间件封装）。默认 business
+requirement_type: "business"
 
 # 变更ID
 # 与父目录名一致；draft-* 阶段为占位，specify finalize 回填
@@ -173,13 +176,13 @@ runtime:
     # 审查模式，可选值: per_batch-分批审查 | after_all-齐套审查
     review_mode: ""
     
-    # 审查报告，可选值: openspec/changes/<change_id>/reviews/plan-review-report.md 或 skipped:<reason>
+    # 审查报告，可选值: openspec/changes/<change_id>/plan-review-report.md 或 skipped:<reason>
     review_report: ""
     
     # 外部声音，可选值: ran-运行 | skipped:<reason>-跳过 | not_run:<reason>-未运行
     outside_voice: ""
     
-    # 外部声音报告，可选值: openspec/changes/<change_id>/reviews/openspec-review-report.md
+    # 外部声音报告，可选值: openspec/changes/<change_id>/openspec-review-report.md
     outside_voice_report: ""
     
     # 开始时间，格式: YYYY-MM-DDTHH:MM:SS.SSSZ
@@ -210,7 +213,7 @@ runtime:
     # 路径，可选值: openspec/changes/<change_id>/detailed-design.md
     path: ""
     
-    # 审查报告，可选值: openspec/changes/<change_id>/reviews/design-review-report.md 或 skipped:<reason>
+    # 审查报告，可选值: openspec/changes/<change_id>/design-review-report.md 或 skipped:<reason>
     review_report: ""
     
     # 外部声音，可选值: ran-运行 | skipped:<reason>-跳过 | not_run:<reason>-未运行
@@ -232,11 +235,11 @@ runtime:
     plan_review_status: ""
     # 任务路径，可选值: openspec/changes/<change_id>/tasks.md
     tasks_path: ""
-    # 审查报告，可选值: openspec/changes/<change_id>/reviews/tasks-review-report.md
+    # 审查报告，可选值: openspec/changes/<change_id>/tasks-review-report.md
     review_report: ""
     # 外部声音，可选值: ran-运行 | skipped:<reason>-跳过 | not_run:<reason>-未运行
     outside_voice: ""
-    # 外部声音报告，可选值: openspec/changes/<change_id>/reviews/openspec-review-report.md  
+    # 外部声音报告，可选值: openspec/changes/<change_id>/openspec-review-report.md  
     outside_voice_report: ""
 
     # 开始时间，格式: YYYY-MM-DDTHH:MM:SS.SSSZ
@@ -313,7 +316,7 @@ runtime:
     # 是否阻断，可选值: true-阻断 | false-不阻断
     blocked: false
     
-    # 验证报告，可选值: openspec/changes/<change_id>/reviews/verify-report.md
+    # 验证报告，可选值: openspec/changes/<change_id>/verify-report.md
     verification_report: ""
 
     # 构建/测试命令（探测或确认后回写）
@@ -323,7 +326,7 @@ runtime:
     # 代码评审回报状态，可选值: done-完成 | degraded_inline-降级内联 | skipped:off-关闭而跳过 | skipped:no_independent_reviewer-无独立评审者
     codereview_status: ""
 
-    # 代码评审报告，可选值: openspec/changes/<change_id>/reviews/code-review-report.md
+    # 代码评审报告，可选值: openspec/changes/<change_id>/code-review-report.md
     codereview_report: ""
 
     # 测试结果，可选值: passed-通过 | failed-失败 | no_verification-未验证
@@ -351,10 +354,7 @@ runtime:
   ship:
     # 状态，可选值: in_progress-进行中 | completed-完成 | failed-失败 | skipped-跳过
     status: ""
-    # 合并策略，可选值: rebase-ff-变基快进 | pr-only-仅PR合入 | abandoned-已放弃 | n/a-未执行
-    merge_strategy: ""
-
-    # 同步状态，可选值: synced-同步 | partial_failure-部分失败 | skipped_no_source-跳过无源 | skipped_worktree_retained-跳过工作树保留 | deferred_archive_conflict-延迟归档冲突 | n/a-未执行
+    # 同步状态，可选值: synced-同步 | partial_failure-部分失败 | skipped_no_source-跳过无源 | deferred_archive_conflict-延迟归档冲突 | n/a-未执行
     harness_sync: ""
     
     # 归档目录，可选值: .polaris/archive/<change_id>（运行态快照；叙事随 openspec archive）

@@ -1,6 +1,6 @@
 # Plan 技能审查机制优化方案
 
-> 状态：已落盘（2026-10-16），测试通过。落点两文件：`assets/zh/skills/coding/plan/SKILL.md`、`assets/zh/agents/review/plan-review-agent.md`。仅中文版（英文版暂不处理，未同步前不写 Changelog）。
+> 状态：已落盘（2026-10-16），测试通过。落点两文件：`assets/zh/skills/coding/plan/SKILL.md`、`assets/zh/agents/review/openspec-artifact-review-agent.md`。仅中文版（英文版暂不处理，未同步前不写 Changelog）。
 
 ## 1. 背景与问题
 
@@ -103,8 +103,8 @@
 | 2 | proposal+specs → design | design 每个决策是否对应 proposal capability；是否暗改边界/非目标；Premises / Alternatives / Constitution Alignment 存在 | 段 1 已锁摘要 |
 | 3 | 全上游 → tasks | tasks 覆盖 specs 全部需求（无闲置需求/孤立任务）；不越 proposal 非目标；迁移/兼容/异常兜底项 | 全部上游摘要 |
 
-- 每段 agent 拿「上游决策摘要 + 本段全量」，产出 `reviews/plan-review-<segment>.md`
-- 主代理汇总三段 findings 合成最终 Verdict，写入 `reviews/plan-review-report.md`
+- 每段 agent 拿「上游决策摘要 + 本段全量」，产出 `plan-review-<segment>.md`
+- 主代理汇总三段 findings 合成最终 Verdict，写入 `plan-review-report.md`
 
 **跨段脱节 checklist（写进 agent 定义，每段必查）**：
 
@@ -121,7 +121,7 @@
 - B. 原样重试一次
 - C. 用户接受 SKIPPED（按现有协议）
 
-### 4.5 agent 定义瘦身（plan-review-agent.md）
+### 4.5 agent 定义瘦身（openspec-artifact-review-agent.md）
 
 - 存量 `openspec/specs/*/spec.md` 从「全量读」改为「按变更涉及 capability **定向读**」（Grep 定位，≤3 次）
 - 支持分段模式：注入 `Segment: 1|2|3` + 上游决策摘要
@@ -135,7 +135,7 @@
 |------|------|------|
 | ① 低风险 | 3.1 / 3.2 / 3.3 | SKILL.md |
 | ② | 4.1 / 4.2 / 4.3 / 4.4（5.2 分段派发 + 失败降级） | SKILL.md |
-| ③ | 4.5（分段模式 + checklist + 定向读） | plan-review-agent.md |
+| ③ | 4.5（分段模式 + checklist + 定向读） | openspec-artifact-review-agent.md |
 
 落盘后跑 26/26 技能测试通过方可提交。
 

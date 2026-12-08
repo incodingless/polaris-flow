@@ -4,22 +4,34 @@
  * 把「选任务 → 判阶段 → 建任务」收敛成**一次调用**，返回一个 `action`；
  * `intake` 只按 `action` 分派动作，不复制任何判定表。
  *
- * **调用位置**：`intake` 的 Step 3（**仅「零个在途任务」时**）。它是**写**操作
- * —— 零候选时**一步**建目录 + 写 `workflow.mode` + 注册游标（幂等）。
+ * **调用位置**：`intake` 的 Step 3。它是**写**操作 —— `create` 时**一步**建目录
+ * + 写 `workflow.mode` + 注册游标（幂等）。
  * 只想**读**列表（`intake` 的 Step 1 恢复分发）请用只读的 `workflow-entry get-active-changes`。
+ * 两条进入 `create` 的路径：**零个在途任务**（默认），或**显式 `--create`**（已有正式任务在途时并行新建）。
  *
  * 🔴 **不得由执行层（节点技能）调用** —— 执行层只有一个入口 = `intake`；
  * 节点技能的 Step 1 只「接收 `intake` 的交接」，不做任何任务判定。
  *
- * 出口语义（**非 `create` / `resolve-drafts` 的出口 = 状态在本调用之前变了**，
+ * 出口语义（**非 `create` / `resolve-drafts` / `draft-in-flight` 的出口 = 状态在本调用之前变了**，
  * 应让调用方**回到 Step 1 重跑**，而不是当场处理）：
- *   - `create`         零个在途任务 → 已建目录、写 `workflow.mode`、注册游标（幂等）
- *   - `resolve-drafts` 零个在途任务但磁盘上**有未注册的 draft 残留** → 交出 `drafts` 列表，
- *                      由调用方按决策点协议裁决（见 `policies/task-entry.md` §5）
- *   - `select`         **多个**在途任务 → 只列出候选，**不替用户选**
- *   - `handover`       唯一任务，但该由别的技能接手（`skill` ≠ `--as`）
- *   - `resume`         唯一任务且 `skill == --as`（`intake` 永不命中：它不执行任何阶段）
- *   - `block`          读不到 state / `phase` 为空 / 无可路由技能（`skill == null`）→ 没有答案，停下
+ *   - `create`           零个在途任务（或显式 `--create`）→ 已建目录、写 `workflow.mode`、注册游标（幂等）
+ *   - `resolve-drafts`   磁盘上有**未注册的** draft 残留（游标里没有）→ 交出 `drafts` 列表，
+ *                        由调用方按决策点协议裁决（见 `policies/task-entry.md` §5）
+ *   - `draft-in-flight`  游标里有**已注册的 draft 态任务** → **禁止新建**，交出 `drafts` 列表
+ *   - `select`           **多个**在途任务 → 只列出候选，**不替用户选**
+ *   - `handover`         唯一任务，但该由别的技能接手（`skill` ≠ `--as`）
+ *   - `resume`           唯一任务且 `skill == --as`（`intake` 永不命中：它不执行任何阶段）
+ *   - `block`            读不到 state / `phase` 为空 / 无可路由技能（`skill == null`）→ 没有答案，停下
+ *
+ * **并行新建（`--create`）**：不带该开关时「游标非空 ⇒ 永不可能建任务」，这让「已有正式任务在途时
+ * 再开一个任务」无路可走。带上 `--create` 后跳过按数量的恢复分发直接走 `create`，但 **`createTask`
+ * 内部会先拦 draft 态在途**（见下）—— 开关只放宽「正式任务在途」，不放宽「draft 态在途」。
+ *
+ * 🔴 **draft 态的唯一判据 = 游标 `task_id` 以 `draft-` 开头**（`specify` finalize 之前）。
+ * 刻意**不看** `phase` / `runtime.specify.status`：finalize 之后 `phase` 仍是 `specify`
+ * （要等 specify 的 `complete-phase` 才推进），`runtime.specify.status` 在 finalize 之后、
+ * 推进之前是 `completed` —— 两者都会把「已 finalize 的正式任务」误判成 draft。
+ * 该判据与 `draft-create` 的单 draft 锁**同源**（它也只认 `draft-` 前缀），不引入第二套口径。
  *
  * 三点刻意的约定：
  *   1. **`--mode` 只在 `create` 时被写入**；判定阶段一律用任务**自己** `state.yaml` 里的 `mode`。
@@ -36,9 +48,11 @@ import {
   parseWorkflowTaskKind,
   resolveGitRoot,
   workflowTaskKindErrorMessage,
+  type WorkflowTaskEntry,
   type WorkflowTaskKind,
 } from '../config/workflow-state.js';
 import { runTaskStateEntry } from './task-state-entry.js';
+import { isGitFlowInitialized } from './git-branch.js';
 import { init } from './task.js';
 import {
   buildDispatchRow,
@@ -51,7 +65,7 @@ import {
 
 /** 入口原语的出口动作 */
 export type TaskEntryAction =
-  'resume' | 'handover' | 'create' | 'select' | 'resolve-drafts' | 'block';
+  'resume' | 'handover' | 'create' | 'select' | 'resolve-drafts' | 'draft-in-flight' | 'block';
 
 export type TaskEntryArgs = {
   /** 任务类型（coding / requirement / testcase / prototype / debug） */
@@ -62,6 +76,14 @@ export type TaskEntryArgs = {
   mode?: string;
   /** 多个候选时，用户选定后带此参数重跑 */
   taskId?: string;
+  /**
+   * 显式要求新建任务：**跳过按在途数量的恢复分发**，直接走 `create`。
+   *
+   * 用途：已有**正式任务**在途时并行开第二个任务。不带该开关时游标非空即永不可能建任务。
+   * ⚠️ 它**不放宽 draft 态在途** —— `createTask` 内部仍会先拦 `draft-*` 任务并返回
+   * `draft-in-flight`。与 `--task-id` 互斥（同一次调用不能既选任务又建任务）。
+   */
+  create?: boolean;
   /** `create` 落到游标条目的 `started_at`；缺省取当前时间 */
   startedAt?: string;
   repoRoot?: string;
@@ -83,9 +105,12 @@ export type TaskEntryPayload = {
   skill_label?: string;
   /** `action=select`：候选列表（形状与 `--format full` 的行一致） */
   candidates?: WorkflowDispatchRow[];
-  /** `action=resolve-drafts`：磁盘上存在、但游标里没有的 `draft-*` 目录名 */
+  /**
+   * `action=resolve-drafts`：磁盘上存在、但游标里没有的 `draft-*` 目录名；
+   * `action=draft-in-flight`：游标里**已注册**的 `draft-*` 任务 id（禁止新建的原因）
+   */
   drafts?: string[];
-  /** `action=block` / `resolve-drafts`：为什么需要裁决 */
+  /** `action=block` / `resolve-drafts` / `draft-in-flight`：为什么需要裁决 */
   reason?: string;
 };
 
@@ -145,22 +170,55 @@ async function judgeTask(
 }
 
 /**
- * 零个在途任务时新建：建目录 + 写 `workflow.mode` + 注册游标（`append-active` 幂等）。
+ * 游标里**已注册**的 draft 态任务 id（`task_id` 以 `draft-` 开头）。
+ *
+ * 判据刻意只有这一个：与 `draft-create` 的单 draft 锁同源（它也只认 `draft-` 前缀）。
+ * **不看** `phase` / `runtime.specify.status` —— finalize 之后 `phase` 仍是 `specify`，
+ * `runtime.specify.status` 在 finalize 之后、推进之前是 `completed`，两者都会误判。
+ */
+function registeredDraftIds(entries: WorkflowTaskEntry[]): string[] {
+  return entries.map((e) => e.task_id).filter((id) => id.startsWith('draft-'));
+}
+
+/**
+ * 新建任务：建目录 + 写 `workflow.mode` + 注册游标（`append-active` 幂等）。
+ *
+ * `entries` = 调用时游标里该 kind 的全部条目，用于 **draft 态在途守卫**：
+ * 存在已注册的 `draft-*` 任务时**拒绝新建**（返回 `draft-in-flight`）。
+ * 「正式任务在途」不阻断 —— 那正是 `--create` 要支持的并行场景。
  */
 async function createTask(
   repoRoot: string,
   kind: WorkflowTaskKind,
   rawMode: string | undefined,
   startedAt: string | undefined,
+  entries: WorkflowTaskEntry[],
 ): Promise<TaskEntryResult> {
   const mode = (rawMode ?? '').trim();
   if (!mode) {
-    return { exitCode: 3, message: '零个在途任务时须用 --mode <tweak|normal|strict> 指定工作流' };
+    return { exitCode: 3, message: '新建任务时须用 --mode <tweak|normal|strict> 指定工作流' };
   }
   if (!Object.prototype.hasOwnProperty.call(WORKFLOW_MODE_LABELS, mode)) {
     return {
       exitCode: 3,
       message: `未知工作流：${mode}；合法取值 ${Object.keys(WORKFLOW_MODE_LABELS).join(' | ')}`,
+    };
+  }
+
+  // 🔴 draft 态在途 → 禁止新建。该任务的需求尚未澄清完、名字还没敲定，
+  // 此时并行开第二个任务会让两个 draft 抢同一个「唯一 draft 槽位」（draft-create 的单 draft 锁），
+  // 且 clarify 阶段的上下文也会互相污染。**先把它 finalize 掉，再开新任务。**
+  const inFlightDrafts = registeredDraftIds(entries);
+  if (inFlightDrafts.length > 0) {
+    return {
+      exitCode: 0,
+      payload: {
+        action: 'draft-in-flight',
+        drafts: inFlightDrafts,
+        reason:
+          '存在已注册但尚未 finalize 的 draft 态任务（需求仍在澄清中），不允许并行新建；' +
+          '请先让该任务走完 specify 的 finalize，再新建',
+      },
     };
   }
 
@@ -170,6 +228,16 @@ async function createTask(
     return {
       exitCode: 3,
       message: '项目未纳入 git 版本管理（未检测到 .git），请先执行 git init 完成初始化后再新建任务',
+    };
+  }
+
+  // Polaris 的分支管理建立在 git-flow 之上：每个任务一个功能分支、起点 develop。
+  // 未初始化就建任务，specify 出口无分支可建，所以在这里拦下并提示人工初始化
+  // （`git flow init` 是交互式的分支模型配置，不代跑）。
+  if (!isGitFlowInitialized(repoRoot)) {
+    return {
+      exitCode: 3,
+      message: '项目未做 git flow 初始化，请先人工执行 git flow init 完成初始化后再新建任务',
     };
   }
 
@@ -250,6 +318,17 @@ export async function runTaskEntry(args: TaskEntryArgs): Promise<TaskEntryResult
   const state = await loadWorkflowState(repoRoot);
   const entries = listTasks(state, kind).filter((e) => e.task_id.length > 0);
 
+  // `--create` 与 `--task-id` 互斥：一次调用不能既「选一个已有任务」又「建一个新任务」。
+  if (args.create && args.taskId) {
+    return { exitCode: 3, message: '--create 与 --task-id 互斥：要么新建任务，要么判定指定任务' };
+  }
+
+  // 显式新建：跳过按在途数量的恢复分发，直接走 create。
+  // draft 态在途的守卫在 `createTask` 内部（任何到达 create 的路径都绕不过去）。
+  if (args.create) {
+    return createTask(repoRoot, kind, args.mode, args.startedAt, entries);
+  }
+
   // 已指定任务 → 直接判定（多个候选时用户选完后的第二跳）
   if (args.taskId) {
     const hit = entries.find((e) => e.task_id === args.taskId);
@@ -264,7 +343,7 @@ export async function runTaskEntry(args: TaskEntryArgs): Promise<TaskEntryResult
 
   const sorted = await sortByUpdatedAt(entries, repoRoot, kind);
   if (sorted.length === 0) {
-    return createTask(repoRoot, kind, args.mode, args.startedAt);
+    return createTask(repoRoot, kind, args.mode, args.startedAt, entries);
   }
   if (sorted.length === 1) {
     const only = sorted[0];

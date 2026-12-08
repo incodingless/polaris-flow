@@ -7,15 +7,22 @@
  */
 import path from 'path';
 import os from 'os';
+import { writeFile } from 'fs/promises';
 
-import { t } from './i18n/index.js';
+import { t, tf } from './i18n/index.js';
 import {
   InitPromptOptions,
   buildInstallPlans,
+  promptOverwriteAgentsMd,
+  resolveAgentsMd,
   selectLanguage,
+  selectMainBranch,
   selectPlatforms,
   selectScope,
 } from './prompts.js';
+import { isGitRepository, initRepo, type MainBranch } from '../core/hooks/git-branch.js';
+import { detectProjectProfile } from '../core/agents-md/detect-project.js';
+import { generateAgentsMd } from '../core/agents-md/generate.js';
 import { detectPlatforms, getBaseDir } from '../core/integrations/detect.js';
 import {
   DEPENDENCIES,
@@ -51,7 +58,11 @@ import {
   type InstallScope,
   type Languages,
 } from '../core/config/polaris-project-config.js';
-import { initializePolarisCommonLayout } from '../core/install/layout.js';
+import {
+  initializePolarisCommonLayout,
+  type WorktreeContainerResult,
+} from '../core/install/layout.js';
+import { getWorktreeRoot } from '../core/assets/polaris-paths.js';
 import { fileExists } from '../utils/file-system.js';
 import { localIso } from '../utils/time.js';
 import { removeYamlTopLevelKeys, writeYamlFromTemplate } from '../utils/yaml-io.js';
@@ -78,12 +89,23 @@ export type InitPlatformResult = {
   hooks: { installed: boolean; reason?: string };
 };
 
+/** init 对项目 git 仓库的处理结果：skipped = 已托管 / 非 project 范围 / 本机无 git */
+export type GitInitState = {
+  status: 'initialized' | 'existing' | 'skipped' | 'failed';
+  mainBranch?: MainBranch;
+  error?: string;
+};
+
 export type InitResult = {
   projectPath: string;
   scope: InstallScope;
   language: Languages;
   platforms: string[];
   results: InitPlatformResult[];
+  /** worktree 容器路径（项目内 `.worktree`） */
+  worktreeDir: string;
+  /** 未选任何平台时提前返回，此时还没走到 git 处理，字段缺省 */
+  git?: GitInitState;
 };
 
 /**
@@ -204,6 +226,110 @@ function warnIfGitMissing(log: Logger, lang: Languages): void {
 }
 
 /**
+ * 项目未纳入 git 时初始化仓库；主干分支名交互二选一（main / master），`--yes` 下取 main。
+ *
+ * 只在 project 范围做：global 范围可能在任意目录（甚至主目录）执行，不在那里替用户建仓。
+ * 项目嵌在父仓库里时视为已托管，不建嵌套仓库。
+ */
+async function initGitIfMissing(
+  projectPath: string,
+  scope: InstallScope,
+  options: InitPromptOptions,
+  lang: Languages,
+  log: Logger,
+): Promise<GitInitState> {
+  if (scope !== 'project' || !resolveCliExecutable('git')) return { status: 'skipped' };
+  if (isGitRepository(projectPath)) return { status: 'existing' };
+
+  log(`\n  ${yellow('!')}  ${t(lang, 'gitRepoMissing')}`);
+  const mainBranch = await selectMainBranch(options, lang);
+  const init = initRepo(projectPath, mainBranch);
+  if (init.exitCode !== 0) {
+    log(`  ${red('✗')}  ${tf(lang, 'gitRepoInitFailed', { error: init.message ?? '' })}`);
+    return { status: 'failed', mainBranch, error: init.message };
+  }
+  log(`  ${green('✓')}  ${tf(lang, 'gitRepoInitialized', { branch: mainBranch })}`);
+  return { status: 'initialized', mainBranch };
+}
+
+/**
+ * 汇报 worktree 容器的创建情况。创建失败必须打出来 ——
+ * 否则 init 看起来成功，要到 worktree-create 才暴露。
+ */
+function logWorktreeContainer(
+  log: Logger,
+  lang: Languages,
+  worktree: WorktreeContainerResult,
+): void {
+  if (worktree.status === 'created') {
+    log(`  ${green('✓')}  ${tf(lang, 'worktreeContainerCreated', { path: worktree.path })}`);
+  } else if (worktree.status === 'exists') {
+    log(`  ${dim('○')}  ${dim(tf(lang, 'worktreeContainerExists', { path: worktree.path }))}`);
+  } else {
+    log(
+      `  ${red('✗')}  ${red(tf(lang, 'worktreeContainerFailed', { path: worktree.path, error: worktree.error ?? '' }))}`,
+    );
+  }
+}
+
+/**
+ * 提示用户为项目做 git-flow 初始化（只提示，不代跑）。
+ */
+function hintGitFlowInit(log: Logger, lang: Languages): void {
+  log(`\n  ${cyan('◆')}  ${t(lang, 'gitFlowHint')}`);
+}
+
+/**
+ * 按需生成项目级 AGENTS.md（仅 project 范围；global 无「项目」概念）。
+ *
+ * 生成与否由 `resolveAgentsMd` 决定（--agents / 交互询问）。空项目（未建立工程结构，
+ * 探测不到技术栈清单）跳过并提示——AGENTS.md 是「项目事实」的声明，无事实就不声明，
+ * 避免生成一份「技术栈未知 + 通用空话」的误导性文档。已存在时按
+ * `--overwrite`（覆盖）→ `--skip-existing` / `--yes`（跳过）→ 交互确认的优先级
+ * 决定是否覆盖，避免未经确认抹掉用户手改内容。
+ */
+async function writeAgentsMdIfRequested(
+  projectPath: string,
+  scope: InstallScope,
+  lang: Languages,
+  options: InitPromptOptions,
+  log: Logger,
+): Promise<void> {
+  if (!(await resolveAgentsMd(options, scope, lang))) return;
+
+  const profile = await detectProjectProfile(projectPath);
+
+  // 空项目：无技术栈清单（= 未建立工程结构）→ 跳过并引导，待结构就绪后重跑
+  if (profile.language === 'unknown') {
+    log(`  ${yellow('!')}  ${t(lang, 'agentsMdEmptyProject')}`);
+    return;
+  }
+
+  const agentsMdPath = path.join(projectPath, 'AGENTS.md');
+  const exists = await fileExists(agentsMdPath);
+
+  let shouldWrite = !exists;
+  if (exists) {
+    if (options.overwrite) {
+      shouldWrite = true;
+    } else if (options.skipExisting || options.yes) {
+      shouldWrite = false;
+    } else {
+      shouldWrite = await promptOverwriteAgentsMd(lang);
+    }
+  }
+
+  if (!shouldWrite) {
+    if (exists) log(`  ${dim('○')}  AGENTS.md ${dim(t(lang, 'skip'))}`);
+    return;
+  }
+
+  const content = generateAgentsMd(profile, lang);
+  await writeFile(agentsMdPath, content, 'utf-8');
+  log(`  ${green('✓')}  AGENTS.md ${dim('→')} ${agentsMdPath}`);
+}
+
+/**
  * 伴生 CLI 装在用户目录时提示把 bin 加进 PATH。
  * 不加也能用（polaris 内部按绝对路径调用），但用户手动跑 openspec / codegraph 会找不到。
  */
@@ -280,7 +406,9 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
 
   assertNotRunningAsRoot();
   const projectPath = path.resolve(rawPath || process.cwd());
-  const langHint = options.lang;
+  // 交互输出语言默认中文；--lang 显式传 en/zh 时跟随。不传时不能落到 t() 的 en 兜底，
+  // 否则 init 的 banner / 范围提问 / 语言提问全变英文（与「help 默认中文」的口径不一致）
+  const langHint = options.lang ?? 'zh';
 
   if (!options.json) {
     log(`\n${POLARIS_BANNER}`);
@@ -306,22 +434,35 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
   const platforms = await selectPlatforms(detectedPlatforms, options, lang);
 
   if (platforms.length === 0) {
+    const worktreeDir = getWorktreeRoot(projectPath);
     if (options.json) {
       console.log(
-        JSON.stringify({ projectPath, scope, language, platforms: [], results: [] }, null, 2),
+        JSON.stringify(
+          { projectPath, scope, language, platforms: [], results: [], worktreeDir },
+          null,
+          2,
+        ),
       );
-      return { projectPath, scope, language, platforms: [], results: [] };
+      return { projectPath, scope, language, platforms: [], results: [], worktreeDir };
     }
     log(`\n  ${t(lang, 'noPlatforms')}\n`);
-    return { projectPath, scope, language, platforms: [], results: [] };
+    return { projectPath, scope, language, platforms: [], results: [], worktreeDir };
   }
 
   warnIfGitMissing(log, lang);
+
+  // --- 0. git 仓库：未纳入版本管理则初始化，主干分支名由用户定 ---
+  const gitInit = await initGitIfMissing(projectPath, scope, options, lang, log);
+
+  // --- 0.1 生成项目级 AGENTS.md（可选，仅 project 范围）---
+  await writeAgentsMdIfRequested(projectPath, scope, lang, options, log);
 
   const baseDir = getBaseDir(scope, projectPath);
   const plans = await buildInstallPlans(baseDir, platforms, scope, options, lang);
   const installSources: InstallSourceEntry[] = [];
   const platformResults: InitPlatformResult[] = [];
+  /** platformId → 本次落盘的 agent 文件名；写进 install-state 供后续 `update --prune` 判定归属 */
+  const installedAgentFiles: Record<string, string[]> = {};
   /** 获取阶段的产出，按 depId 索引；构造各平台状态与全局配置时复用 */
   const acquireOutcomes: Record<string, DependencyOutcome> = {};
 
@@ -386,8 +527,9 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
   if (polarisNeeded) {
     log(`\n  ${blue('⏳')} ${bold('Polaris')} ${dim('(bundled)')}...`);
     try {
-      //----- 1. 创建Polaris公共工作目录结构与配置 -----
-      await initializePolarisCommonLayout(projectPath, scope);
+      //----- 1. 创建 Polaris 公共工作目录结构与配置（含项目内的 worktree 容器 `.worktree`）-----
+      const layout = await initializePolarisCommonLayout(projectPath);
+      logWorktreeContainer(log, lang, layout.worktree);
 
       //----- 2. 生成 Polaris 全局配置文件 -----
       await generatePolarisGlobalConfig(getGlobalPolarisConfigPath(), Boolean(options.overwrite));
@@ -420,6 +562,25 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
           rules: result.rules,
           hooks: result.hooks,
         });
+
+        installedAgentFiles[plan.platform.id] = result.installedFiles.agents.map((file) =>
+          path.basename(file),
+        );
+
+        // 根 .gitignore 托管块：只在「平台目录被忽略」时才有动作
+        const gitignore = result.gitignore;
+        if (gitignore?.status === 'applied' || gitignore?.status === 'updated') {
+          log(
+            `  ${green('✓')}  .gitignore ${dim('→')} ${tf(lang, 'gitignoreUnignoreApplied', { dir: plan.platform.contextDir })}`,
+          );
+        } else if (gitignore?.status === 'parent-ignored') {
+          log(
+            `  ${yellow('!')}  .gitignore ${dim('→')} ${tf(lang, 'gitignoreUnignoreParentIgnored', {
+              dir: plan.platform.contextDir,
+              source: gitignore.detail ?? '',
+            })}`,
+          );
+        }
 
         log(
           `  ${green('✓')}  Polaris ${dim('→')} ${plan.platform.name} ${dim(`(${result.skills.copied} ${t(lang, 'skillsCopiedSkipped')} ${result.skills.skipped} ${t(lang, 'hooksSkipped')})`)}`,
@@ -488,6 +649,8 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
       projectPath,
       platforms.map((p) => p.id),
       installSources,
+      undefined,
+      installedAgentFiles,
     );
   }
 
@@ -497,6 +660,8 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
     language,
     platforms: platforms.map((p) => p.id),
     results: platformResults,
+    worktreeDir: getWorktreeRoot(projectPath),
+    git: gitInit,
   };
 
   if (options.json) {
@@ -505,6 +670,10 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
     displaySummary(platformResults, scope, lang);
     warnIfCompanionCliInUserDir(log, lang);
     log(t(lang, 'workingDirs'));
+    // 项目已纳入 git 才提示 git-flow 初始化：global 范围与 git 初始化失败时不提示
+    if (gitInit.status === 'initialized' || gitInit.status === 'existing') {
+      hintGitFlowInit(log, lang);
+    }
   }
 
   return result;

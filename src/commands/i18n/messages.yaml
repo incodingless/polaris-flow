@@ -32,6 +32,15 @@ detected:
 noPlatforms:
   en: No platforms selected. Exiting.
   zh: 未选择任何平台，退出。
+agentsMdPrompt:
+  en: Generate AGENTS.md (project-level AI collaboration doc)?
+  zh: 是否生成 AGENTS.md（项目级 AI 协作文档）？
+agentsMdOverwrite:
+  en: AGENTS.md already exists. Overwrite it?
+  zh: AGENTS.md 已存在，是否覆盖？
+agentsMdEmptyProject:
+  en: 'No project structure detected (no manifest file) — skipped AGENTS.md. Re-run `polaris init --agents` after scaffolding.'
+  zh: '尚未建立工程结构（未检测到技术栈清单），已跳过 AGENTS.md 生成；建立结构后重跑 `polaris init --agents`'
 overwriteChoice:
   en: What to do?
   zh: 如何处理？
@@ -176,6 +185,15 @@ copyingSkillsFiles:
 skillsCopiedSkipped:
   en: copied,
   zh: 已复制，
+gitignoreUnignoreApplied:
+  en: '.gitignore updated, Polaris files under {dir}/ are no longer ignored'
+  zh: '已更新 .gitignore，{dir}/ 下的 Polaris 文件不再被忽略'
+gitignoreUnignoreParentIgnored:
+  en: '{dir}/ is ignored by {source}, which is outside this repository; add an exception there to track Polaris files'
+  zh: '{dir}/ 被 {source} 忽略，该文件在仓库之外；要跟踪 Polaris 文件需在那里加例外规则'
+uninstallSummaryGitignore:
+  en: '{count} polaris-flow block(s) removed from .gitignore'
+  zh: '已从 .gitignore 移除 {count} 个 polaris-flow 托管块'
 summary:
   en: 'Summary:'
   zh: 摘要：
@@ -262,6 +280,30 @@ rootNotAllowed:
 gitMissing:
   en: 'git not found — Superpowers / diagram skills cannot be fetched online; falling back to local copies under ~/.polaris/components'
   zh: 未找到 git —— Superpowers / 图表技能无法在线拉取，回落到 ~/.polaris/components 本地副本
+gitRepoMissing:
+  en: This directory is not under git yet. A repository will be created here.
+  zh: 当前目录尚未纳入 git 版本管理，将在此处初始化仓库
+mainBranchPrompt:
+  en: 'Main branch name:'
+  zh: 主干分支名称：
+gitRepoInitialized:
+  en: 'git repository initialized (main branch {branch})'
+  zh: git 仓库已初始化（主干分支 {branch}）
+gitRepoInitFailed:
+  en: 'git init failed: {error}'
+  zh: 'git 初始化失败：{error}'
+worktreeContainerCreated:
+  en: 'Worktree container created → {path}'
+  zh: worktree 容器已创建 → {path}
+worktreeContainerExists:
+  en: 'Worktree container already exists → {path}'
+  zh: worktree 容器已存在 → {path}
+worktreeContainerFailed:
+  en: 'Worktree container not created ({path}): {error}'
+  zh: 'worktree 容器创建失败（{path}）：{error}'
+gitFlowHint:
+  en: Initialize git flow for the project. Sourcetree is recommended for Git Flow initialization.
+  zh: 请为项目初始化git flow。推荐使用sourcetree来做Git Flow初始化。
 companionCliInUserDir:
   en: 'Companion CLIs installed to the user directory (global npm prefix is not writable). To run openspec / codegraph directly, add it to PATH:'
   zh: 伴生 CLI 已装到用户目录（全局 npm 前缀不可写）。要直接运行 openspec / codegraph，把它加进 PATH：
@@ -460,6 +502,9 @@ optOverwrite:
 optSkipExisting:
   en: skip existing components
   zh: 跳过已有组件
+optAgents:
+  en: generate project-level AGENTS.md
+  zh: 生成项目级 AGENTS.md
 optLangInit:
   en: 'skill language: zh or en'
   zh: '技能语言：zh 或 en'

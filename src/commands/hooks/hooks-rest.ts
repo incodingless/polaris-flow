@@ -10,8 +10,12 @@ import {
   type WorkflowTaskKind,
 } from '../../core/config/workflow-state.js';
 import { runTasksLint } from '../../core/hooks/tasks-lint.js';
-import { createHotfixBranch, mergeBranchToMain } from '../../core/hooks/git-branch.js';
-import { create, merge, rebase, commitAndRemove } from '../../core/hooks/worktree.js';
+import {
+  createFeatureBranch,
+  createHotfixBranch,
+  mergeBranchToMain,
+} from '../../core/hooks/git-branch.js';
+import { create, commitAndRemove } from '../../core/hooks/worktree.js';
 import { draftCreateCommand } from './draft-create.js';
 import { intentionValidateCommand } from './intention-validate.js';
 import { taskFinalizeCommand } from './task-finalize.js';
@@ -59,6 +63,22 @@ export async function worktreeCommitRemoveCommand(
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
 }
 
+/** feature-branch-create：为任务建 git-flow 功能分支（--checkout 时主目录切过去） */
+export async function featureBranchCreateCommand(
+  taskId: string,
+  repoRoot: string,
+  options: { checkout?: boolean } = {},
+): Promise<void> {
+  const result = createFeatureBranch(taskId, repoRoot, options.checkout === true);
+  if (result.payload) {
+    console.log(JSON.stringify(result.payload));
+  }
+  if (result.message) {
+    console.error(`[feature-branch-create] 阻断：${result.message}`);
+  }
+  if (result.exitCode !== 0) process.exitCode = result.exitCode;
+}
+
 /** hotfix-branch-create：基于主干建 hotfix/<issue_id> 并切换 */
 export async function hotfixBranchCreateCommand(issueId: string, repoRoot: string): Promise<void> {
   const result = await createHotfixBranch(issueId, repoRoot);
@@ -79,32 +99,6 @@ export async function gitBranchMergeCommand(sourceBranch: string, repoRoot: stri
   }
   if (result.message) {
     console.error(`[git-branch-merge] 阻断：${result.message}`);
-  }
-  if (result.exitCode !== 0) process.exitCode = result.exitCode;
-}
-
-/** worktree-merge-status */
-export async function worktreeMergeStatusCommand(
-  worktreePath: string,
-  originRepo: string,
-  branch: string,
-): Promise<void> {
-  const result = await merge(worktreePath, originRepo, branch);
-  if (result.message) {
-    console.error(`[worktree-merge-status] ${result.message}`);
-  }
-  if (result.exitCode !== 0) process.exitCode = result.exitCode;
-}
-
-/** worktree-rebase-ff */
-export async function worktreeRebaseFfCommand(
-  worktreePath: string,
-  originRepo: string,
-  branch: string,
-): Promise<void> {
-  const result = await rebase(worktreePath, originRepo, branch);
-  if (result.message) {
-    console.error(`[worktree-rebase-ff] 阻断：${result.message}`);
   }
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
 }

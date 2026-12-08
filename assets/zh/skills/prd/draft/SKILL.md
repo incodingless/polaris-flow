@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}prd{{SKN_SPR}}draft
 description: 触发场景：用户持有「需求基线 Baseline」与「需求澄清纪要」，需要人机协同逐章产出 PRD 初稿（如「写产品需求」「根据需求基线生成PRD初稿」「结合澄清纪要写需求文档」「PRD初稿」「需求规格初稿」「把基线展开成需求文档」）。本技能覆盖单个阶段：基于基线 + 澄清纪要，逐章生成 PRD 初稿并交叉校验。内置 B 端 PRD 人工编写最佳实践：复杂度分级裁剪、问题-方案-目标逻辑、架构图+流程图视觉语言、MoSCoW 优先级、风险前置、重点突出与无歧义语言、初稿边界检查。
-version: 0.6
+version: 0.7
 ---
 # 编写产品需求-编写PRD初稿
 
@@ -263,13 +263,11 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 
 > **禁止传 `--next-phase`**：显式值会覆盖按档派生，简单档会被强推进 `refine`。
 
-2. 输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**）。
-   先按「自动衔接下一阶段」一节运行 `state next`，**下一步的技能名与括注均取自其输出**
-   —— `SKILL` 直填；括注按 `NEXT` 取（`manual` → 「建议新开会话」；`auto` → 「可同会话继续」）。**两者都不得写死**：
+2. 运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**「只告知」一套输出阶段完成提示；
+   状态行与「恢复」行取下方值：
 
 ```text
 [polaris-flow 需求工程] 编写初稿 - 阶段完成，状态已落盘。
-下一步：/<SKILL>（建议新开会话 | 可同会话继续）。
 恢复：先读 .polaris/tasks/<task_id>/draft/prd-draft-v1.0.md、draft/sessions/chapter_state.md 与 req_baseline.md，再从下一步技能的 Step 0 开始。
 ```
 
@@ -281,13 +279,3 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 - 停在 **Step 3（逐章生成）** → 先读 `draft/sessions/chapter_state.md` 识别各章状态（**不靠回读章节文件推断**），从**未确认的第一章继续**，不需要从头全部重写
 - 停在 **Step 4（交叉验证）** → 直接重建覆盖矩阵（`baseline_index.json` 已落盘，无需重扫 Baseline）
 - 停在 **Step 5（质量自检 / 交付归档）** → 只补未完成的校验与初稿合并，**不重做** Step 3/4
-- 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
-```

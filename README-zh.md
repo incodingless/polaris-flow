@@ -39,6 +39,8 @@ node bin/polaris.js --version
 - `polaris update` — 更新程序本体、工作流资产与第三方依赖（范围可选）
 - `polaris uninstall` — 从项目卸载 Polaris 组件（范围可选，默认仅 Polaris 自有资产）
 
+`polaris init` 除安装工作流外，还会做三件事：项目尚未纳入 git 时，让你选主干分支名（`main` / `master`，`--yes` 下取 `main`）并执行 `git init`；在项目内创建工作树容器 `.worktree/`（每个任务的工作树放一个子目录；已登记进 `.git/info/exclude`，不进版本库）；结束时提示执行 `git flow init`（只提示，不代跑；未装 git-flow 时给出安装命令）。此外可生成项目级 AI 协作文档 `AGENTS.md`（供 CodeBuddy / Claude Code / Cursor 等读取）：交互时勾选，或传 `--agents`；生成前会探测项目技术栈与常用命令，已存在时提示覆盖（`--overwrite` 强制覆盖、`--skip-existing` / `--yes` 跳过）。
+
 ### `polaris update` 更新范围
 
 分三层，可单独选择；缺省全量。
@@ -67,12 +69,13 @@ node bin/polaris.js --version
 
 | 层        | 卸载内容                                                                            |
 | --------- | ----------------------------------------------------------------------------------- |
-| `assets`  | `.polaris/`、各平台 `skills/polaris`、`commands/psfl`、hooks 托管条目、`.worktrees/` |
+| `assets`  | `.polaris/`、各平台 `skills/polaris`、`commands/psfl`、hooks 托管条目、项目内的 `.worktree/` |
 | `deps`    | `openspec` / `codegraph` 的项目内落盘（`openspec/`、对应 skills/commands）           |
 | `program` | `~/.polaris` + npm 全局 `polaris-flow` / `openspec` / `codegraph`                    |
 
 - `--targets assets|deps|program|all`（默认 `assets`）；`--keep-data` 保留 `.polaris` 运行时数据（tasks/sessions/metrics/archive）；`--yes` / `--dry-run` / `--json`
 - 不卸载 `agents` / `rules`（与用户自有内容共用目录，无法安全判定归属）；`superpowers` 是独立技能包，也不自动卸载
+- `.worktree/` 里可能还有没合并的工作树，删除前先看清清单里这一行
 
 例：`polaris uninstall --targets deps --dry-run`、`polaris uninstall --targets all --yes`
 

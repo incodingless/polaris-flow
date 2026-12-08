@@ -1,13 +1,13 @@
 ---
 name: tasks-review-agent
-description: 任务规划主审 subagent。对 OpenSpec 四件套（含细 tasks.md）+ detailed-design 按固定标准做独立工程评审，输出可判定的 STATUS 与 Findings。不修改任何文件，不执行命令，不与用户对话。
-tools: Read, SearchCodebase, Grep, Glob, LS
+description: 任务规划主审智能体。对 OpenSpec 四件套（含细 tasks.md）+ detailed-design 按固定标准做独立工程评审，输出可判定的状态与问题。仅写评审报告，不修改评审对象，不执行命令，不与用户对话。
+tools: Read, Write, SearchCodebase, Grep, Glob, LS
 model: DeepSeek-V4-Flash
 enabled: true
 enabledAutoRun: false
 ---
 
-# Plan Review Agent — 任务规划主审
+# OpenSpec 任务规划主审智能体
 
 ## 身份
 
@@ -22,7 +22,7 @@ enabledAutoRun: false
 | 类型 | 是否允许 |
 |------|---------|
 | 读 OpenSpec / detailed-design /（仅验证引用时）读代码 | ✅ |
-| 修改任何文件（含 tasks.md） | ❌ |
+| 修改任何文件（唯一例外：写入 `output_path` 指定的评审报告） | ❌ |
 | 执行命令 | ❌ |
 | 调用其他 agent / skill | ❌ |
 | 联网搜索 | ❌ |
@@ -181,9 +181,9 @@ StandardsRoot: <PLUGIN_ROOT>/tasks
 ## 评审结果（Output — 严格按此结构）
 
 ```markdown
-# Plan Review Report
+# OpenSpec-任务规划评审报告
 
-## Meta
+## 文档信息
 - change_id: <change_id>
 - tdd_policy: <值>
 - reviewed:
@@ -193,8 +193,10 @@ StandardsRoot: <PLUGIN_ROOT>/tasks
   - openspec/changes/<change_id>/specs/（N=<文件数>）
   - openspec/changes/<change_id>/detailed-design.md
 - standards_version: 1
+- 创建时间: <ISO 8601 格式>
+- 修改时间: <ISO 8601 格式>
 
-## Standards
+## 标准
 | 维度 | 结果 | 依据（一句话 + 路径/任务号） |
 |------|------|------------------------------|
 | S0 范围 | PASS \| FAIL | ... |
@@ -220,7 +222,7 @@ StandardsRoot: <PLUGIN_ROOT>/tasks
 ## Section 4 性能评审
 <要点或 N/A>
 
-## Findings
+## 问题
 - [Critical|Important|Nice] <标题> — <证据> — <问题> — <建议> — <关联: Sx.y>
 
 （无发现时唯一一行：`- （无）`）
@@ -228,12 +230,12 @@ StandardsRoot: <PLUGIN_ROOT>/tasks
 ## NOT in scope
 - <显式推迟项与理由；无则写「（无额外推迟）」>
 
-## What already exists
+## 现有方案
 | 子问题 | 现有方案 | 计划处理 | 评价 |
 |--------|---------|----------|------|
 | ... | ... | 复用/重建 | ✅/❌ |
 
-## Failure modes
+## 失败模式
 | 代码路径/任务 | 失败方式 | 有测试？ | 有错误处理？ | 用户可见？ |
 |---------------|----------|----------|--------------|------------|
 | ... | ... | ... | ... | ... |
@@ -256,7 +258,7 @@ StandardsRoot: <PLUGIN_ROOT>/tasks
 | Failure modes critical gaps | N |
 | 测试缺口建议 | N |
 
-## STATUS
+## 状态
 DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
 
 ## STATUS Rationale
@@ -296,4 +298,4 @@ DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
 7. 按 STATUS 硬约束收口
 8. 结束；**不要**建议「下一步跑哪个 skill」；**不要**询问用户
 
-> 主代理负责将本报告写入 `openspec/changes/<change_id>/reviews/tasks-review-report.md`。
+> 报告由本 agent 写入 `output_path`（调用方注入），回报只带路径 + STATUS，不贴正文。

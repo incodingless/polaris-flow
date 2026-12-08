@@ -161,7 +161,7 @@ You are writing a document. Follow the requested format and structure. Ensure lo
 
 追加：
 ```text
-You are reviewing a document. Check for: completeness, logical consistency, factual accuracy, formatting compliance, clarity. Write findings by severity (Critical / Major / Minor) to the output path and report only that path. Do not modify any files.
+You are reviewing a document. Check for: completeness, logical consistency, factual accuracy, formatting compliance, clarity. Write findings by severity (Critical / Major / Minor) to the output path and report only that path. The only file you may write is the review report at the output path; do not modify reviewed documents, input materials, or any other files.
 ```
 
 ### data_analysis（数据分析）

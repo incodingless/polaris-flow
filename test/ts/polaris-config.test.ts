@@ -18,6 +18,7 @@ import {
   writeProjectPolarisConfigIfMissing,
 } from '../../src/core/config/polaris-project-config.js';
 import { PLATFORMS } from '../../src/core/domain/platforms.js';
+import { getWorktreeRoot } from '../../src/core/assets/polaris-paths.js';
 
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;
 
@@ -29,12 +30,13 @@ describe('polaris-project-config', () => {
       'project',
       '/tmp/proj',
       '.claude/skills/polaris',
-      '/tmp/proj/.worktrees',
+      getWorktreeRoot('/tmp/proj'),
       'solo',
     );
     expect(config.language).toBe('zh');
     expect(config.plugin_root).toBe('.claude/skills/polaris');
     expect(config.main_repo_root).toBe('/tmp/proj');
+    expect(config.worktree_dir).toBe('/tmp/proj/.worktree');
   });
 
   it('writeProjectPolarisConfigIfMissing 首次写入', async () => {
@@ -46,7 +48,7 @@ describe('polaris-project-config', () => {
       'project',
       tmpDir,
       '.claude/skills/polaris',
-      path.join(tmpDir, '.worktrees'),
+      getWorktreeRoot(tmpDir),
       'solo',
     );
     expect(written).toBe(true);
@@ -104,7 +106,7 @@ describe('polaris-project-config', () => {
       scope: 'project',
       main_repo_root: tmpDir,
       plugin_root: '.claude/skills/polaris',
-      worktree_dir: path.join(tmpDir, '.worktrees'),
+      worktree_dir: getWorktreeRoot(tmpDir),
       kind: 'solo',
       install_time: new Date(),
     });
