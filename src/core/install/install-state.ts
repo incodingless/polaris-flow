@@ -56,6 +56,14 @@ export interface InstallState {
   sources: InstallSourceEntry[];
   /** platformId → 各资产类别源指纹；update 据此判断是否需要重写 */
   assets?: Record<string, PlatformAssetFingerprints>;
+  /**
+   * platformId → 上次安装落盘的 agent 文件名（仅文件名，不含目录）。
+   *
+   * 只记 agents：该目录与用户自有 agent 共用，`--prune` 不能靠「不在本次清单里」
+   * 判定归属，只能靠这份历史记录做差集。skills / commands 有 Polaris 独占的命名
+   * 空间（`polaris` 插件根、`psfl` 前缀），不需要落这份账。
+   */
+  agents?: Record<string, string[]>;
 }
 
 /** 返回 install-state 落盘路径 */
@@ -90,12 +98,14 @@ export async function readInstallState(projectPath: string): Promise<InstallStat
 /**
  * 供 init 使用：按参数重建记录，不继承既有 assets 指纹。
  * `assets` 缺省不写 —— init 只记录安装事实，指纹由 update 负责。
+ * `agents` 写入本次落盘的 agent 文件名，供后续 `update --prune` 判定旧文件归属。
  */
 export async function writeInstallState(
   projectPath: string,
   platformIds: string[],
   sourceEntries: InstallSourceEntry[],
   assets?: Record<string, PlatformAssetFingerprints>,
+  agents?: Record<string, string[]>,
 ): Promise<void> {
   const state: InstallState = {
     version: 1,
@@ -104,6 +114,9 @@ export async function writeInstallState(
   };
   if (assets) {
     state.assets = assets;
+  }
+  if (agents && Object.keys(agents).length > 0) {
+    state.agents = agents;
   }
   await saveInstallState(projectPath, state);
 }

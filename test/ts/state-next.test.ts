@@ -172,12 +172,12 @@ describe('formatStateNextOutput', () => {
         exitCode: 0,
         next: 'manual',
         skill: 'polaris:coding:plan',
-        hint: '自动衔接已关闭，请手动运行 /polaris:coding:plan',
+        hint: '当前为手动衔接模式：请新开会话后加载 polaris:prd:draft',
       }),
     ).toEqual([
       'NEXT: manual',
       'SKILL: polaris:coding:plan',
-      'HINT: 自动衔接已关闭，请手动运行 /polaris:coding:plan',
+      'HINT: 当前为手动衔接模式：请新开会话后加载 polaris:prd:draft',
     ]);
   });
 });
@@ -216,7 +216,22 @@ describe('runStateNext', () => {
     expect(result.exitCode).toBe(0);
     expect(result.next).toBe('manual');
     expect(result.skill).toBe('polaris:coding:plan');
-    expect(result.hint).toContain('/polaris:coding:plan');
+    // coding 族有 intake：提示从入口技能进入、不直接加载下一技能，技能名不加斜杠
+    expect(result.hint).toContain('从入口技能进入');
+    expect(result.hint).toContain('polaris:coding:plan');
+    expect(result.hint).not.toContain('/polaris');
+  });
+
+  it('非 coding 族 manual → HINT 提示新开会话后直接加载（没有 intake）', async () => {
+    const repo = await tmpRepo();
+    await seedActive(repo, 'requirement', 'req-1', 'draft');
+
+    const result = await runStateNext({ changeName: 'req-1', repoRoot: repo });
+    expect(result.next).toBe('manual');
+    expect(result.skill).toBe('polaris:prd:draft');
+    expect(result.hint).toContain('新开会话后加载 polaris:prd:draft');
+    expect(result.hint).not.toContain('intake');
+    expect(result.hint).not.toContain('/polaris');
   });
 
   it('config auto_transition=off → manual + HINT', async () => {
@@ -231,7 +246,7 @@ describe('runStateNext', () => {
     const result = await runStateNext({ changeName: 'feat-1', repoRoot: repo });
     expect(result.next).toBe('manual');
     expect(result.skill).toBe('polaris:coding:plan');
-    expect(result.hint).toContain('/polaris:coding:plan');
+    expect(result.hint).toContain('polaris:coding:plan');
   });
 
   it('config auto_transition=auto → NEXT auto + SKILL（显式开启连续执行）', async () => {

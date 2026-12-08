@@ -153,7 +153,7 @@
         <tr><td class="cmd">design 深度设计*</td><td class="desc"><span class="path">openspec/changes/&lt;id&gt;/detailed-design.md</span>（仅 strict；plan 出口询问是否深化）</td></tr>
         <tr><td class="cmd">tasks 任务规划</td><td class="desc"><span class="path">openspec/changes/&lt;id&gt;/tasks.md</span>（复选框；set-checkbox 与 runtime.build 计数原子同步）</td></tr>
         <tr><td class="cmd">build 构建</td><td class="desc">代码与回归测试（缺陷修复必含 TDD 标记的回归用例）</td></tr>
-        <tr><td class="cmd">verify 验收</td><td class="desc"><span class="path">openspec/changes/&lt;id&gt;/reviews/verify-report.md</span></td></tr>
+        <tr><td class="cmd">verify 验收</td><td class="desc"><span class="path">openspec/changes/&lt;id&gt;/verify-report.md</span></td></tr>
         <tr class="hl"><td class="cmd">ship 交付</td><td class="desc">归档 <span class="path">.polaris/archive/&lt;id&gt;/</span></td></tr>
         <tr><td class="kind" rowspan="4">requirement<br><span style="font-weight:400;font-size:10px;color:#8a93a6;">需求 PRD</span></td><td class="cmd">discovery 澄清</td><td class="desc"><span class="path">req_baseline.md</span> + <span class="path">req_clarify_summary.md</span></td></tr>
         <tr><td class="cmd">draft 草稿</td><td class="desc"><span class="path">prd-draft.md</span> + <span class="path">_baseline_index.json</span> + <span class="path">_key_points.json</span></td></tr>
@@ -166,9 +166,9 @@
         <tr><td class="kind" rowspan="3">prototype<br><span style="font-weight:400;font-size:10px;color:#8a93a6;">原型</span></td><td class="cmd">blueprint 蓝图</td><td class="desc"><span class="path">blueprint.md</span> + <span class="path">task-card.md</span>（人工确认后才建造）</td></tr>
         <tr><td class="cmd">build 构建</td><td class="desc">高保真 HTML 原型（文件名由蓝图定，无固定名，故不登记）</td></tr>
         <tr class="hl"><td class="cmd">ship 交付</td><td class="desc">归档 <span class="path">docs/prototype/</span>；review 是服务型技能，游标不落</td></tr>
-        <tr><td class="kind" rowspan="3">debug<br><span style="font-weight:400;font-size:10px;color:#8a93a6;">缺陷修复</span></td><td class="cmd">diagnose 诊断与方案</td><td class="desc"><span class="path">diagnose-brief.md</span> + <span class="path">reviews/rca-report.md</span> + <span class="path">tasks.md</span>（通道 hotfix / bugfix 由场景分流步判定）</td></tr>
+        <tr><td class="kind" rowspan="3">debug<br><span style="font-weight:400;font-size:10px;color:#8a93a6;">缺陷修复</span></td><td class="cmd">diagnose 诊断与方案</td><td class="desc"><span class="path">diagnose-brief.md</span> + <span class="path">rca-report.md</span> + <span class="path">tasks.md</span>（通道 hotfix / bugfix 由场景分流步判定）</td></tr>
         <tr><td class="cmd">patch 实现与自验</td><td class="desc"><span class="path">verification.md</span>（hotfix 通道含五维独立验证）</td></tr>
-        <tr class="hl"><td class="cmd">closeout 关单</td><td class="desc"><span class="path">reviews/bugfix-report.md</span>；归档 <span class="path">docs/troubleshooting/&lt;id&gt;/</span>——<b>不用 .polaris/archive、不走 openspec、不交 ship</b></td></tr>
+        <tr class="hl"><td class="cmd">closeout 关单</td><td class="desc"><span class="path">bugfix-report.md</span>；归档 <span class="path">docs/troubleshooting/&lt;id&gt;/</span>——<b>不用 .polaris/archive、不走 openspec、不交 ship</b></td></tr>
       </table>
       <div class="note">* design 为可选阶段：UI 规则是「已越过渲染为已跳过，而非已完成」。任务目录根：<span class="cmd">.polaris/tasks/&lt;id&gt;/</span>（testcase 族在 <span class="cmd">.polaris/testcases/&lt;id&gt;/</span>）；requirement / prototype / debug 不建 draft 目录，直接正式 task_id。</div>
     </div>

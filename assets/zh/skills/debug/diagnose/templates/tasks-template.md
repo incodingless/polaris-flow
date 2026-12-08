@@ -13,7 +13,7 @@
 
 **Goal**：<一句话——修掉什么现象>
 
-**Root Cause**：<path:line> — <一句话逻辑错误描述>（引用 `reviews/rca-report.md`，不重述）
+**Root Cause**：<path:line> — <一句话逻辑错误描述>（引用 `rca-report.md`，不重述）
 
 **Regression Scope**：<必须复跑的既有用例 / 场景清单>
 
@@ -76,7 +76,7 @@
 
 - [ ] N.1 同步 `diagnose-brief.md`：回填根因证据链、复现原始输出、影响面、回归范围、历史同类
 - [ ] N.2 同步本 `tasks.md`：把已完成但仍为 `[ ]` 的条目标记为 `[x]`（只改状态，不改任务描述文字）
-- [ ] N.3 `mkdir -p` 建出 `.polaris/tasks/<issue_id>/reviews/` 后生成 `verification.md`（按 `debug:patch` 模板）
+- [ ] N.3 `mkdir -p` 建出 `.polaris/tasks/<issue_id>/` 后生成 `verification.md`（按 `debug:patch` 模板）
 - [ ] N.4 写 `.polaris/metrics/<UTC-YYYYMMDD-HHMMSS>-metrics.json` 骨架
 - [ ] N.5 Final review：逐项核对「出口门禁清单」
 - [ ] N.6 提示走 `polaris{{SKN_SPR}}debug{{SKN_SPR}}closeout` 收尾归档（`docs/troubleshooting/<issue_id>/` + `INDEX.md` 追加一行）

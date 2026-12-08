@@ -19,6 +19,7 @@ describe('SessionStart path injection mapping', () => {
     repoRoot: path.resolve('/tmp/proj'),
     platformId: 'trae',
     pluginRoot: path.join(path.resolve('/tmp/proj'), '.trae', 'skills', 'polaris'),
+    skillsRoot: path.join(path.resolve('/tmp/proj'), '.trae', 'skills'),
     contextDir: '.trae',
   };
 
@@ -27,10 +28,22 @@ describe('SessionStart path injection mapping', () => {
     expect(env.REPO_ROOT).toBe(corePaths.repoRoot);
     expect(env.PLATFORM_ID).toBe(corePaths.platformId);
     expect(env.PLUGIN_ROOT).toBe(corePaths.pluginRoot);
+    expect(env.SKILLS_ROOT).toBe(corePaths.skillsRoot);
+    expect(env.SKILLS_LAYOUT).toBe('flat');
     expect(env.CONTEXT_DIR).toBe(corePaths.contextDir);
     expect(env.SUPPORTS_SUBAGENT).toBe('true');
     expect(env.PLATFORM_DEGRADATION).toBe('');
     expect(env.SUBAGENT_PROBE_CACHE).toBe(getSubagentProbeCachePath(corePaths.repoRoot));
+  });
+
+  it('nested 平台（claude）注入 SKILLS_LAYOUT=nested', () => {
+    const env = toSessionRuntimeEnv({ ...corePaths, platformId: 'claude' });
+    expect(env.SKILLS_LAYOUT).toBe('nested');
+  });
+
+  it('未知平台 SKILLS_LAYOUT 回退 nested', () => {
+    const env = toSessionRuntimeEnv({ ...corePaths, platformId: 'nope' });
+    expect(env.SKILLS_LAYOUT).toBe('nested');
   });
 
   it('additionalContext 含 KEY=value、能力字段与缓存摘要', () => {
@@ -41,6 +54,8 @@ describe('SessionStart path injection mapping', () => {
     });
     expect(text).toContain('PLATFORM_ID=trae');
     expect(text).toContain('PLUGIN_ROOT=');
+    expect(text).toContain(`SKILLS_ROOT=${env.SKILLS_ROOT}`);
+    expect(text).toContain('SKILLS_LAYOUT=flat');
     expect(text).toContain('.trae');
     expect(text).toContain('skills/polaris');
     expect(text).toContain('SUPPORTS_SUBAGENT=true');
@@ -48,6 +63,10 @@ describe('SessionStart path injection mapping', () => {
     expect(text).toContain(`SUBAGENT_PROBE_CACHE=${env.SUBAGENT_PROBE_CACHE}`);
     expect(text).toContain('subagent_agents_summary=count=2; ids=a,b');
     expect(text).toMatch(/prefer that cache/i);
+    // 路径解析规则：SKILL.md 内 ./ 引用的解析锚点
+    expect(text).toContain('Path resolution rules:');
+    expect(text).toMatch(/resolves against that SKILL\.md's own directory/i);
+    expect(text).toContain('${SKILLS_ROOT}/<skill-name>');
   });
 
   it('qoder 注入 inline 能力', () => {
@@ -67,11 +86,7 @@ describe('writeSessionSubagentProbeCache', () => {
   it('落盘 JSON 含 probe 同构字段', async () => {
     const repo = await mkdtemp(path.join(os.tmpdir(), 'polaris-ss-'));
     await mkdir(path.join(repo, '.agents'), { recursive: true });
-    await writeFile(
-      path.join(repo, '.agents', 'x.md'),
-      '---\ndescription: X\n---\n',
-      'utf-8',
-    );
+    await writeFile(path.join(repo, '.agents', 'x.md'), '---\ndescription: X\n---\n', 'utf-8');
     const snap = await writeSessionSubagentProbeCache(repo, 'claude');
     expect(snap.agents).toHaveLength(1);
     const raw = JSON.parse(await readFile(getSubagentProbeCachePath(repo), 'utf-8'));

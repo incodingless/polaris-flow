@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}intake
 description: "coding 工作流的任务管理与调度中心：恢复在途任务 → 入口判档 → 任务初始化 → 转交阶段技能。由入口技能（tweak / normal / strict）加载，或在用户新建 / 续写 / 恢复 coding 任务时直接使用。不要用于：判断需求是否合格（specify 的职责）、判断档位升降（specify 出口的职责）、产出任何需求 / 设计 / 代码产物。"
-version: 0.1
+version: 0.6
 ---
 
 # Polaris 工作流 - 任务管理与调度（intake）
@@ -13,6 +13,8 @@ version: 0.1
 - **禁止**在本技能内判断**档位升降** —— 那是 `specify` **出口**的职责；本技能只做**入口粗判**，且只为"选哪个入口技能"
 - **禁止**跳过 Step 1 的在途任务检测直接新建
 - **禁止**在"需求内容为空"或"输入不是功能开发需求"时建任务（准入检查，见 Step 3）
+- **禁止**把「新建并行任务」当成绕过 Step 1 的后门 —— 它是**用户在 Step 1 明确选择**的结果，且准入检查（Step 3 前置）照做不误
+- **禁止**在存在 **draft 态**在途任务时并行新建（`task-entry` 返回 `draft-in-flight` 即为权威阻断，**不得**改用别的路径硬建）
 - **禁止**内联任何「档位 → 阶段序列」表（唯一源 = 代码表，见下）
 - **禁止**在本技能内产出任何需求、设计、代码或测试产物
 - ❌ 用户未明确选择时不得自行推进
@@ -67,18 +69,15 @@ RTID_EXIT=$?
 |---|---|
 | 🔴 **上游已指定 `task_id`**（阶段出口的自动衔接交接） | **直接采用它** → 跳到 Step 4。**跳过下面的枚举与询问** |
 | **零个**在途任务 | 进入 Step 2（新建） |
-| **多个**在途任务 | 按 `./policies/decision-point.md` 列出候选请用户选 **1 个**，记下 `task_id`，然后进入 Step 4 |
-| **1 个**在途任务 | 按 `./policies/decision-point.md` 暂停：**A 继续该任务** / **B 新建** / **C 取消**；选 A → Step 4，选 B → Step 2 |
+| **多个**在途任务 | 按 `./policies/decision-point.md` 暂停：**A 继续其中 1 个**（列出候选选 1 个，记下 `task_id` → Step 4）/ **B 新建并行任务**（→ Step 2）/ **C 取消** |
+| **1 个**在途任务 | 按 `./policies/decision-point.md` 暂停：**A 继续该任务**（→ Step 4）/ **B 新建并行任务**（→ Step 2）/ **C 取消** |
 
-> 🔴 **为什么"上游已指定"必须免提问**：该情形只出现在**阶段出口的自动衔接**上（每次阶段切换一次）。
-> 在那里制造确认 = 每个阶段收尾都弹一次问题；且依 `./policies/decision-point.md`
-> 「**只有一个安全下一步时不得制造确认**」——上游刚把那个任务交过来，它就是唯一安全解。
-> 而用户从入口技能进入时上游不带 `task_id`，才走下面的枚举与询问。
+> 🔴 **「新建并行任务」不是无条件可用**：存在**draft 态**在途任务（`task_id` 以 `draft-` 开头 = 需求仍在澄清、尚未 finalize）时**禁止新建** —— 权威判定在 Step 3.2 的 `task-entry --create`（返回 `draft-in-flight`）。Step 1 只需把 draft 态的行**标注出来**，不自行阻断，也不因此**隐藏** B 选项（用户有权表达意图，由 3.2 给出权威理由）。
 
-候选呈现格式：逐行给 `中文(英文)`，中文取不到时只显英文：
+候选呈现格式：逐行给 `中文(英文)`，中文取不到时只显英文；**draft 态行追加「（draft 态，未 finalize）」**：
 
 ```
-- <task_id> (工作流：严格(strict)，阶段：提案(plan)，技能：提案(plan))
+- <task_id> (工作流：严格(strict)，阶段：提案(plan)，技能：polaris-coding-plan)
 ```
 
 - ⚠️ 该行 `state_readable=false` 或 `phase` 为空 → **阻断**：把 `state_path` 交给用户人工确认，不得猜。
@@ -88,20 +87,18 @@ RTID_EXIT=$?
   - **表外未登记阶段** → 仍是阻断，交用户人工确认。
 - ⚠️ 「读不到」**只在你选中那一行时**才是阻塞；与本次操作无关的其它任务读不到，照常列出并标注。
 
-### Step 2：入口判档 / 复核（**仅「零个」时**）
+### Step 2：入口判档 / 复核（**新建路径**：零个在途，或用户选了「新建并行任务」）
 
 按 `./policies/entry-tiering.md` 对**需求侧**做一次**粗判**（只判幅度轴 + 风险一票，深度不可判）：
 
-- 幅度 = 点 / 线，且需求原文明确「表层」→ `trivial`
+- 幅度 = 点 / 线，且未命中风险一票 → `trivial`（深度不明也落此档，由 `tweak` 档轻量调研读码后复核）
 - 幅度 = 面 / 体，或命中风险一票 → `critical`
-- 其余（深度不明 / 幅度不明）→ `standard`（**宁严**）
-
-（判据细则见 `./policies/entry-tiering.md`，本技能不内联副本。）
+- 其余（幅度不明）→ `standard`
 
 | 上游是否已声明档位 | 动作 |
 |---|---|
 | **未声明**（上游直接加载本技能，没带档位） | 以**粗判结果**为档 → 交给 Step 3 |
-| **已声明**（由 `tweak` / `normal` / `strict` 交接而来） | **复核**：一致 → 采用上游给的档；粗判**更高** → 按 `./policies/decision-point.md` 提示用户「信号表显示更像 `<更高档>`，是否升级？」，**由用户定**；粗判更低 → **不降**（不擅自推翻用户的选择） |
+| **已声明**（由 `tweak` / `normal` / `strict` 交接而来） | **复核**：一致 → 采用上游给的档；粗判**更高** → 输出**非阻塞预警**「信号表显示更像 `<更高档>`，specify 出口将权威复核」，**不制造确认**（本步只选入口技能、不改任何已建任务状态；权威判档在 specify 出口）；粗判更低 → **不降**（不擅自推翻用户的选择） |
 
 **输出**（必须同条消息展示，含依据）：
 
@@ -112,16 +109,14 @@ RTID_EXIT=$?
 - 依据：<从需求原文或材料摘录>
 ```
 
-> ⚠️ 这只是**"选哪个入口技能"的粗判**。**权威判定在 `specify` 出口** ——
-> 那里有 `intention.md` 可细判，且只有那时改档才零返工。本技能**不修改**任何已建任务的档位。
-
-### Step 3：任务初始化（**仅「零个」时**）
+### Step 3：任务初始化（**新建路径**：零个在途，或用户选了「新建并行任务」）
 
 **前置（准入检查）**：分两级，任一不通过即**不建任务**：
 
 1. **非空校验**（H14）：`需求内容` 为空 → 阻断，要求用户先说明要做什么。
-2. **性质判定**：`read_file ./policies/requirement-admission.md`，按其对 `需求内容` 原文 + `附加上下文` 判三态——
-   - **功能开发** → 放行，继续建任务
+2. **性质判定**：`read_file ./policies/requirement-admission.md`，按其对 `需求内容` 原文 + `附加上下文` 判四态——
+   - **功能开发** → 放行，继续建任务（`requirement_type` 保持缺省 `business`）
+   - **技术建设** → 放行，继续建任务，并在 3.2 建任务后落 `requirement_type=technical`（见 3.2.1）
    - **缺陷修复** / **非开发输入** → 按 policy §二 **拒绝**（不建任务，给出路由 / 补全提示），停下等用户改选或补全
    - **ambiguous** → 按 `./policies/decision-point.md` 问用户，不自行猜
 
@@ -148,19 +143,33 @@ fi
 #### 3.2 建任务（**一次调用**完成三件事）
 
 ```bash
-CREATE=$(node "$PLUGIN_ROOT/scripts/task-entry.mjs" --kind coding --as intake --mode <档> --repo-root "$REPO_ROOT")
+CREATE=$(node "$PLUGIN_ROOT/scripts/task-entry.mjs" --kind coding --as intake --mode <档> --create --repo-root "$REPO_ROOT")
 CREATE_EXIT=$?
 ```
 
+- 🔴 **`--create` 必带**：它声明「本次调用就是要新建」，跳过按在途数量的恢复分发。
+  - 零个在途时带不带**等价**（都会走 `create`）；
+  - **有正式任务在途时**（用户选了「新建并行任务」）—— 不带就只会拿到 `handover` / `select`，**永远建不出任务**。
+  - ⚠️ 它**不放宽 draft 态**：`createTask` 内部先拦 `draft-*` 在途，见下表 `draft-in-flight`。
+  - ⚠️ 与 `--task-id` **互斥**（本步不带 `--task-id`，无需担心）。
 - `CREATE_EXIT != 0` → **阻断**（按 H12）；stderr 写明原因（缺 `--mode` / 非法档 / 环境问题）。
   - stderr 提示「项目未纳入 git 版本管理」时 → **提示用户先执行 `git init`** 完成初始化，再重试本步；**不得**继续建任务。
+  - stderr 提示「项目未做 git flow 初始化」时 → **提示用户先人工执行 `git flow init`**（交互式配置分支模型，不代跑），再重试本步；**不得**继续建任务。Polaris 的分支管理建立在 git-flow 之上（每个任务一个功能分支、起点 develop），未初始化时 specify 出口无分支可建。
 - 按返回的 `action` 分派：
 
 | `action` | 含义 | 动作 |
 | -------- | ---- | ---- |
 | `create` | **已一步建好**：目录 + `workflow.mode` + 游标（幂等） | 取 `task_id`（= `draft_name`）→ 3.3 |
+| `draft-in-flight` | 游标里有**已注册的 draft 态**任务（`drafts` 列表）——**禁止并行新建** | 按 `./policies/task-entry.md` **§5.3** 裁决（见下） |
 | `resolve-drafts` | 磁盘上有**未注册的** `draft-*` 残留 | 按 `./policies/task-entry.md` **§5.1** 裁决（见下） |
-| `select` / `handover` / `resume` / `block` | ⚠️ **本步不应出现**（本步只在「零个在途任务」时执行）⇒ 说明**状态在 Step 1 之后变了** | 按 `./policies/task-entry.md` §2 处理；**不要**当场硬用 —— 先回 **Step 1** 重判 |
+| `select` / `handover` / `resume` / `block` | ⚠️ **本步不应出现**（带 `--create` 时不会返回它们）⇒ 说明状态变了或开关没生效 | 按 `./policies/task-entry.md` §2 处理；**不要**当场硬用 —— 先回 **Step 1** 重判 |
+
+`draft-in-flight` 的裁决（**不得**自行裁决，按 `./policies/decision-point.md` 暂停询问）：
+
+- 理由 = `reason` 字段原文（存在 draft 态任务，需求仍在澄清中，不允许并行新建）。
+- **A. 先去 finalize 那个 draft** → 结束本技能，把 `drafts` 列给用户，提示其用 `/psfl{{CMD_SPR}}coding{{CMD_SPR}}resume` 继续该任务走完 `specify` 的 finalize，之后再新建。
+- **B. 取消** → 结束本技能。
+- 🔴 **本步不得**「丢弃 draft 之后新建」—— draft 目录里是用户在澄清中的真实需求，删它属破坏性操作，本技能不做（用户明确要求时按 policy §5.2 手工执行）。
 
 `resolve-drafts` 的裁决（**不得**自行裁决，按 `./policies/decision-point.md` 暂停询问）：
 
@@ -172,9 +181,23 @@ CREATE_EXIT=$?
 
 > `task_id` 取的是 `draft_name`：被转交的 `specify` 在 finalize 时会把目录改名成正式 `task_id`，并同步游标条目。
 
+#### 3.2.1 技术建设落盘（仅「技术建设」态）
+
+Step 3 准入判定为**技术建设**时，建任务后补写需求性质：
+
+```bash
+node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
+  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
+  --set requirement_type=technical
+```
+
+- `task_id` 取 3.2 返回的 `draft_name`。
+- 缺省值 `business` 已由 `task-entry.mjs` 在初始化时写入，本步只覆盖为 `technical`；`business` 态不执行本步。
+- 非 0 退出 → 按 H12 阻断。
+
 #### 3.3 状态行（H8）
 
-输出：`[polaris-flow 开发]任务管理 - 已建任务：<draft_name>；工作流=<档>；游标已注册`
+输出：`[polaris-flow 开发]任务管理 - 已建任务：<draft_name>；工作流=<档>；需求性质=<business|technical>；游标已注册`
 
 ### Step 4：转交
 
@@ -197,7 +220,7 @@ CREATE_EXIT=$?
 
 本技能到此结束。
 
-## 与其他层的边界（三句话）
+## 与其他层的边界
 
 1. **需求够不够详细** → 不归本技能，归 `specify` 的澄清。
 2. **档位准不准** → 不归本技能，归 `specify` 的**出口**。

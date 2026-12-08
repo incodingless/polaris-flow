@@ -1,6 +1,6 @@
 # design-template.md 模板（plan 阶段 · 高层设计）
 
-> **使用约定**：由 `polaris{{SKN_SPR}}coding{{SKN_SPR}}plan` Step 4.2 组装输入时读取，Step 4.4 按 `./policies/artifact-batch-generation.md` 的 `design` 批次生成，落盘到 `openspec/changes/<change_id>/design.md`；Step 5.1 机械终检按本模板的节名与节序校验。
+> **使用约定**：由 `openspec-artifact-generate-agent` 在生成 `design` 批**之前**读取（`per_batch` 下每批一个独立子代理，模板由派发的 `materials` 提供；`after_all` 下由主代理读取），按 `./policies/artifact-batch-generation.md` 的 `design` 批次落盘到 `openspec/changes/<change_id>/design.md`；Step 5.1 机械终检按本模板的节名与节序校验。
 >
 > **本阶段深度边界**：只写高层方案（架构决策、模块 / 领域划分、模块间接口契约、数据流）。**禁止**写到 `detailed-design.md` 或 `<slug>-design.md` 专项设计的粒度——实现级细节归 `design` 阶段；确需实现级设计时走 Step 6.1 深化设计决策点。
 >

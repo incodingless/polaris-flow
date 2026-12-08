@@ -20,6 +20,7 @@ import {
   getTaskKindStatePath,
   getTaskStateLockPath,
   getTaskStatePath,
+  getWorktreeRoot,
 } from '../assets/polaris-paths.js';
 import {
   getTaskKindLayout,
@@ -267,7 +268,7 @@ export async function init(
     intentionRel: '',
     planRel: '',
     mainRepoRoot: config?.main_repo_root || root,
-    worktreeDir: config?.worktree_dir || `${root}/.worktrees`,
+    worktreeDir: config?.worktree_dir || getWorktreeRoot(root),
     installTime: localIso(new Date(config?.install_time ?? Date.now())),
   };
 

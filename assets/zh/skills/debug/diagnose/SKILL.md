@@ -84,8 +84,8 @@ done
 | 判断依据（任务目录下已落盘产物） | 进入步骤 |
 |---|---|
 | `diagnose-brief.md` 缺失 | **Step 2**（问题单接入 / 运行态初始化尚未完成；目录已建，不重复建目录） |
-| `diagnose-brief.md` 已落盘、`reviews/rca-report.md` 缺失 | **Step 5**（根因分析；先确认 Step 3 工作区已就绪） |
-| `reviews/rca-report.md` 已落盘、`tasks.md` 缺失 | **Step 6**（设计修复方案 + `tasks-lint`） |
+| `diagnose-brief.md` 已落盘、`rca-report.md` 缺失 | **Step 5**（根因分析；先确认 Step 3 工作区已就绪） |
+| `rca-report.md` 已落盘、`tasks.md` 缺失 | **Step 6**（设计修复方案 + `tasks-lint`） |
 | `tasks.md` 已落盘且过 `tasks-lint` | **推进与回流**（本阶段已完成，执行阶段推进） |
 | 无法判定 | 按 `./policies/decision-point.md` 询问用户从哪一步继续 |
 
@@ -288,7 +288,7 @@ HF_EXIT=$?
 #### 5.5 产出
 
 1. 回填 `.polaris/tasks/<issue_id>/diagnose-brief.md`「根因」「修复方向（影响面 / 回归范围）」段
-2. 必读 `./templates/rca-report-template.md`，`mkdir -p ".polaris/tasks/<issue_id>/reviews"` 后生成 `.polaris/tasks/<issue_id>/reviews/rca-report.md`（九节）
+2. 必读 `./templates/rca-report-template.md`，`mkdir -p ".polaris/tasks/<issue_id>/reviews"` 后生成 `.polaris/tasks/<issue_id>/rca-report.md`（九节）
 
 #### 5.6 出口门禁
 
@@ -342,13 +342,11 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
   --phase diagnose --next-phase patch
 ```
 
-输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**）。
-先按「自动衔接下一阶段」一节运行 `state next`，**下一步的技能名与括注均取自其输出**
-—— `SKILL` 直填；括注按 `NEXT` 取（`manual` → 「建议新开会话」；`auto` → 「可同会话继续」）。**两者都不得写死**：
+运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**「只告知」一套输出阶段完成提示；
+状态行与「恢复」行取下方值：
 
 ```text
 [polaris-flow 调试]缺陷修复 - 阶段完成，状态已落盘。
-下一步：/<SKILL>（建议新开会话 | 可同会话继续）。
 恢复：先读 .polaris/tasks/<issue_id>/ 的 diagnose-brief.md 与 rca-report.md（有 tasks.md 一并读），再从下一步技能的 Step 0 开始。
 ```
 
@@ -365,13 +363,3 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 - 停在 **Step 3（工作区准备）** → 先确认 worktree / 分支是否已建，再续
 - 停在 **Step 4–5（档案落盘 / 根因分析）** → 读已落盘的 `diagnose-brief.md`，从未补齐的节续做
 - 停在 **Step 6（设计修复方案）** → 只补 `tasks.md` 与 `tasks-lint`，**不重做**根因分析
-- 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
-```

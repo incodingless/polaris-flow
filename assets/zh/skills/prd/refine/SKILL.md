@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}prd{{SKN_SPR}}refine
 description: 基于已确认的PRD初稿与需求基线（Baseline），严格遵循prd-template.md标准模板生成正式产品需求终稿。支持L2级代码验证（数据模型/接口契约与真实代码对齐）、基线-终稿双向追溯、7维度完整评审与可测性检查、人工评审支撑包输出。适用于企业级B端系统的正式需求文档交付场景。触发场景：(1) 用户提供PRD初稿并要求生成终稿；(2) 用户提到"PRD终稿"、"需求文档定稿"、"基于初稿补全终稿"；(3) 需要将初稿扩展为含数据模型、状态流转、非功能需求的完整交付文档。
-version: 0.6
+version: 0.7
 ---
 # 编写产品需求-编写PRD终稿
 
@@ -547,13 +547,11 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase --repo-root "$RE
 
 > **禁止传 `--next-phase`**：显式值会覆盖按档派生。
 
-2. 输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**）。
-   先按「自动衔接下一阶段」一节运行 `state next`，**下一步的技能名与括注均取自其输出**
-   —— `SKILL` 直填；括注按 `NEXT` 取（`manual` → 「建议新开会话」；`auto` → 「可同会话继续」）。**两者都不得写死**：
+2. 运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**「只告知」一套输出阶段完成提示；
+   状态行与「恢复」行取下方值：
 
 ```text
 [polaris-flow 需求工程] 完善终稿 - 阶段完成，状态已落盘。
-下一步：/<SKILL>（建议新开会话 | 可同会话继续）。
 恢复：先读 .polaris/tasks/<task_id>/final/prd-final-v1.0.md 与 final/sessions/chapter_state.md，再从下一步技能的 Step 0 开始。
 ```
 
@@ -576,16 +574,3 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase --repo-root "$RE
 - 阻塞问题修复记录完整保留，从中断处继续迭代
 - 评审-修复阶段的续跑位置以 `prd_final_draft.md` 的「当前版本」与「修订记录」为进度依据（合并后全文是唯一真源）
 - 模板章节清单与追溯矩阵已落盘，无需重新构建
-- 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」；
-  **不要**用 `state.yaml.phase` 判断进度（它是非权威镜像）
-
----
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
-```

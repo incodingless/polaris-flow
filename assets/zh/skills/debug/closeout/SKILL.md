@@ -22,7 +22,7 @@ description: "缺陷修复通道的「关闭Bug」阶段：交付打包 + 收尾
 
 1. 复用 `$REPO_ROOT` / `$PLUGIN_ROOT`（缺失则停止并报告阻塞原因：SessionStart 未注入环境变量）。
 2. 找任务：`get-active-changes --kind debug`；多条则**暂停等用户选**。
-3. 读上游：`reviews/rca-report.md` + `tasks.md` + `verification.md` + `diagnose-brief.md`。
+3. 读上游：`rca-report.md` + `tasks.md` + `verification.md` + `diagnose-brief.md`。
 4. `task-state-entry enter-phase --kind debug --task-id <id> --phase closeout`。
 
 ## 流程
@@ -79,7 +79,7 @@ LANG_EXIT=$?
 mkdir -p "$REPO_ROOT/.polaris/tasks/<issue_id>/reviews"
 ```
 
-必读 `read_file` `./templates/bugfix-report-template.md`，生成 `.polaris/tasks/<issue_id>/reviews/bugfix-report.md`（根因与证据链**引用** `rca-report.md`，不重述）
+必读 `read_file` `./templates/bugfix-report-template.md`，生成 `.polaris/tasks/<issue_id>/bugfix-report.md`（根因与证据链**引用** `rca-report.md`，不重述）
 - 提交信息：`fix(<模块>): <一句话现象> (<issue_id>)` + 正文含根因与改动点；**只产出文本**，不代提交。团队强制 `#ID` 语法时按用户指定格式，两种格式不得混用
 - 评审要点：按「根因 / 改动范围 / 风险点 / 测试覆盖 / 未覆盖项」五段输出
 
@@ -96,9 +96,9 @@ ARCHIVE="$REPO_ROOT/docs/troubleshooting/$issue_id"
 TASK="$REPO_ROOT/.polaris/tasks/$issue_id"
 mkdir -p "$ARCHIVE"
 cp "$TASK/diagnose-brief.md" "$ARCHIVE/"
-cp "$TASK/reviews/rca-report.md" "$ARCHIVE/"
+cp "$TASK/rca-report.md" "$ARCHIVE/"
 cp "$TASK/tasks.md" "$ARCHIVE/"
-cp "$TASK/reviews/bugfix-report.md" "$ARCHIVE/"
+cp "$TASK/bugfix-report.md" "$ARCHIVE/"
 ```
 
 - 在 `$REPO_ROOT/docs/troubleshooting/INDEX.md` **追加一行**（`issue_id | 日期 | 模块 | 异常类型 | 根因一句话 | 修复一句话`），只追加不改写历史行
@@ -165,7 +165,7 @@ node "$PLUGIN_ROOT/scripts/workflow-entry.mjs" delete-active --kind debug --skil
 
 ## 上下文压缩恢复
 
-重载：`task_id`、`.polaris/tasks/<issue_id>/reviews/bugfix-report.md` 是否落盘、归档目录与回读校验结果、
+重载：`task_id`、`.polaris/tasks/<issue_id>/bugfix-report.md` 是否落盘、归档目录与回读校验结果、
 `state.yaml` 的 `runtime.patch` / `runtime.closeout`、git 收尾（提交 / 合并 / worktree 清理）是否完成、是否已 `delete-active`。
 
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）

@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}maintance{{SKN_SPR}}codereview
 description: "对用户指定的代码（单个文件 / 目录 / Git 仓库 / 粘贴片段）做系统化审查，输出带优先级分级和具体修复建议的评审报告；覆盖正确性 / 安全 / 性能 / 可维护性 / 架构五维度，识别到 Java/Spring 栈时额外对照五个专项清单（接口设计 / 代码质量 / 并发 / 数据库事务 / 性能），安全维度对照安全检查清单（§二 OWASP 语言无关 / §三 Java 专有）；可由用户选择是否调用 SonarQube 扫描，并按质量门禁等规则判定评审是否通过。用户要求代码审查、代码评审、review 一下、架构分析、技术方案评估，或粘贴代码问「有没有问题」时触发。服务技能，不推进 phase；区别于工作流内对本次 diff 的独立 subagent 评审。"
-version: 0.10.0
+version: 0.11.0
 ---
 
 # Polaris 工作流 - 服务技能：代码审查（codereview）

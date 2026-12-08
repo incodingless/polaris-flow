@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}testing{{SKN_SPR}}refine
 description: 触发场景：用户已有功能用例集 test-cases.md，需要在功能用例之外做三类增量拓展——非功能（性能 / 安全）、接口与自动化转化，并在出口派发独立评审（如「完善测试用例」「补非功能用例」「补接口用例」「转自动化用例」「测试用例定稿」）。本技能覆盖单个阶段：三类增量拓展 + 必走的独立评审派发。硬性约束：性能用例必须带指标阈值；安全清单只引用不重写；未清零 Critical（阻塞级）不得推进 ship。
-version: 0.1
+version: 0.2
 ---
 
 # 测试用例-完善与独立评审
@@ -195,11 +195,10 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
   --phase refine --next-phase ship
 ```
 
-2. 输出阶段完成提示（按 `./policies/auto-transition.md` 的**层级 C 模板**）。先按「自动衔接下一阶段」运行 `state next`，**技能名与括注均取自其输出**，**不得写死**：
+2. 运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**「只告知」一套输出阶段完成提示；状态行与「恢复」行取下方值：
 
 ```text
 [polaris-flow 测试用例] 完善与独立评审 - 阶段完成，状态已落盘。
-下一步：/<SKILL>（建议新开会话 | 可同会话继续）。
 恢复：先读 .polaris/testcases/<task_id>/testcase-review-report.md 与三份增量用例，再从下一步技能的 Step 0 开始。
 ```
 
@@ -221,13 +220,3 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 - 停在 **Step 2–4** → 按落盘的增量文件判断已完成项，从未落盘的那类继续
 - 停在 **Step 6**（评审）→ 报告已落盘则直接进 6.3 判定；未落盘则重新执行 6.0–6.2
 - 停在 **Step 7** → 只补阶段推进与提示语，**不重做**前面的拓展与评审
-- 「压缩上下文」与「恢复清单」的用词、提示语模板见 `./policies/auto-transition.md` 的「压缩时机与恢复清单」
-
-## 自动衔接下一阶段
-
-按 `./policies/auto-transition.md` 执行 —— manual / auto 两种模式的行为、提示语模板与执行序，
-**以该文件为唯一来源，本技能不内联副本**。关键命令：
-
-```bash
-polaris-flow state next <change-name>
-```

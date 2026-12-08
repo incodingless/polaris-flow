@@ -266,7 +266,7 @@ ENTRY=$(bash "$PLUGIN_ROOT/scripts/task-entry.sh" \
 |------|------|-------------|
 | 意图 | `openspec/changes/<id>/intention.md` | **9 节全写、内容极简**（Q4）；`intention-validate` 照跑 |
 | **实施计划** | `openspec/changes/<id>/tasks.md` | **必须**（Q1）：明确"改什么范围、做哪些动作"；节结构沿用 tasks 模板，内容极简 |
-| 验证报告 | `openspec/changes/<id>/reviews/verify-report.md` | 复用 |
+| 验证报告 | `openspec/changes/<id>/verify-report.md` | 复用 |
 | metrics | `.polaris/metrics/<ts>-metrics.json` | 复用（retro 趋势不断档） |
 | 四件套 | `proposal.md` / `design.md` / `specs/` | ⛔ 不在序列内 → 由 `ship` 的 artifact-backfill 补齐 |
 | 详细设计 | `detailed-design.md` | ⛔ 不产出 |

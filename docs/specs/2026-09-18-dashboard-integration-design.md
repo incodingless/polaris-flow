@@ -414,7 +414,7 @@ M3 已实现（`src/dashboard/api/projects.ts`）。**不做数据迁移**：只
 ## 九、验收标准（合起来看）
 
 1. `npm i -g` 后，在任意已 `polaris init` 的项目里执行 `polaris dashboard` → 单进程、单端口、浏览器自动打开工作台。
-2. 工作台正确显示 5 类 kind 的任务、`state.yaml` 的 phase、各 kind 的产物与 `reviews/`。
+2. 工作台正确显示 5 类 kind 的任务、`state.yaml` 的 phase、各 kind 的产物与 ``。
 3. 除 `--api-only` 外，运行期不产生任何 npm install / tsc / Vite 进程。
 4. `polaris-cli` 与 `polaris-web` 两仓都不再是运行依赖，且已可归档。
 5. 面板上不存在绕过 `.locks/` 的写路径。

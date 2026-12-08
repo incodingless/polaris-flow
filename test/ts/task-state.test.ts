@@ -44,6 +44,7 @@ describe('task-state', () => {
     expect(state.runtime?.plan?.review_log_file).toBe('');
     expect(state.artifact_review_mode).toBe('per_batch');
     expect(state.artifact_max_round).toBe(5);
+    expect(state.requirement_type).toBe('business');
     const wf = state.workflow;
     expect(wf?.mode).toBe('sdd');
     expect(wf?.status).toBe('');
@@ -204,5 +205,26 @@ describe('task-state', () => {
     expect(loaded?.runtime).not.toHaveProperty('tweak');
     expect(loaded?.runtime?.build?.status).toBe('in_progress');
     expect(loaded).not.toHaveProperty('workflow_state');
+  });
+
+  it('requirement_type 默认 business，可覆盖为 technical 并回读', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'polaris-task-reqtype-'));
+    const taskId = 'reqtype-1';
+    const state = createDefaultTaskState({ change_id: taskId, phase: 'specify' });
+    expect(state.requirement_type).toBe('business');
+    await saveTaskState(root, taskId, state);
+
+    // 覆盖为 technical 后回读
+    const patched = await patchTaskState(root, taskId, { requirement_type: 'technical' });
+    expect(patched.requirement_type).toBe('technical');
+    const loaded = await loadTaskState(root, taskId);
+    expect(loaded?.requirement_type).toBe('technical');
+
+    // 存量无该字段的文件加载后为 undefined（不补齐默认值），不崩
+    const statePath = getTaskStatePath(root, 'legacy-nofield');
+    await mkdir(path.dirname(statePath), { recursive: true });
+    await writeFile(statePath, 'change_id: "legacy-nofield"\nphase: build\n', 'utf-8');
+    const legacy = await loadTaskState(root, 'legacy-nofield');
+    expect(legacy?.requirement_type).toBeUndefined();
   });
 });

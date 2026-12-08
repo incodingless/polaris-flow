@@ -27,7 +27,13 @@ import {
   getInstallHints,
   type PluginPresenceOptions,
 } from '../integrations/detect.js';
-import { PLATFORMS, Platform, normalizeHostForm, type HostForm } from '../domain/platforms.js';
+import {
+  PLATFORMS,
+  Platform,
+  getPlatformSkillsDir,
+  normalizeHostForm,
+  type HostForm,
+} from '../domain/platforms.js';
 import { getPolarisPluginRootPath } from '../assets/layout.js';
 
 export { resolveReviewAgentModel } from '../config/polaris-project-config.js';
@@ -44,11 +50,19 @@ const GITIGNORE_ENTRIES = [
   'overrides.log',
 ] as const;
 
+/**
+ * 需要按 `config` 的挑战者 / 评审模型注入 model 的**评审类** agent 清单。
+ * 只放评审与挑战角色：撰写（`openspec-artifact-generate-agent`）与机械终检
+ * （`openspec-artifact-mechanical-check-agent`）用各自 frontmatter 的撰写模型，
+ * 注入挑战者模型会改错模型。
+ * 名单必须与 `assets/zh/agents/` 下的实际文件名一一对应——多一个（已改名/删除）
+ * 则每次会话报一条 warn，少一个则该 agent 永远吃硬编码 model。
+ */
 const REVIEW_AGENTS = [
-  'plan-reviewer',
-  'design-review-agent',
+  'openspec-artifact-review-agent',
+  'detailed-design-review-agent',
   'tasks-review-agent',
-  'openspec-review-agent',
+  'openspec-ov-review-agent',
 ] as const;
 
 /** SessionStart 解析出的仓库 / 平台路径（供 commands 注入 Agent，不自行拼接） */
@@ -57,6 +71,11 @@ export type SessionStartPaths = {
   platformId: string;
   contextDir: string;
   pluginRoot: string;
+  /**
+   * 技能安装根绝对路径（`<contextDir>/skills`）。
+   * SKILL.md 内 `./` 相对引用的解析锚点：flat 布局下技能目录 = `${skillsRoot}/<frontmatter name>`。
+   */
+  skillsRoot: string;
   /**
    * 宿主形态（`ide` | `cli`）。来源于 `.polaris/config.yaml` 的 `host_form`；
    * 未声明或无法解析 → `null`（消费方降级为双形式压缩提示）。
@@ -334,6 +353,7 @@ export async function runSessionStart(
     platformId,
     contextDir: platform.contextDir,
     pluginRoot,
+    skillsRoot: getPlatformSkillsDir(platform, 'project', projectPath),
     hostForm: null,
   };
 

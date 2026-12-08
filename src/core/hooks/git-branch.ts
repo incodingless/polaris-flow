@@ -1,6 +1,9 @@
 /**
- * Git 分支操作：基于主干创建 hotfix 分支、将指定分支合并回主干。
- * 由 `polaris hotfix-branch-create` / `git-branch-merge` 及对应 scripts 薄包装调用。
+ * Git 分支操作：git-flow 的检测与功能分支创建、基于主干创建 hotfix 分支、
+ * 将指定分支合并回主干、初始化仓库与主干分支名。
+ * 由 `polaris feature-branch-create` / `hotfix-branch-create` / `git-branch-merge`
+ * 及对应 scripts 薄包装调用；git-flow 检测由 `task-entry` 在新建任务时调用；
+ * 仓库初始化由 `init` 命令直接调用。
  */
 import { execFileSync, type StdioOptions } from 'child_process';
 import path from 'path';
@@ -18,6 +21,43 @@ export type MergeBranchToMainResult = {
   payload?: { main_branch: string; source_branch: string };
   message?: string;
 };
+
+/** init 时可选的主干分支名 */
+export const MAIN_BRANCH_CHOICES = ['main', 'master'] as const;
+
+export type MainBranch = (typeof MAIN_BRANCH_CHOICES)[number];
+
+export type RepoInitResult = {
+  exitCode: number;
+  payload?: { main_branch: string };
+  message?: string;
+};
+
+/** `git flow init` 写进仓库配置的分支模型；Polaris 只读这些值，不调用 git-flow 命令 */
+export type GitFlowConfig = {
+  /** 生产分支（`gitflow.branch.master`） */
+  master: string;
+  /** 集成分支（`gitflow.branch.develop`），功能分支的起点 */
+  develop: string;
+  /** 功能分支前缀（`gitflow.prefix.feature`） */
+  featurePrefix: string;
+};
+
+export type FeatureBranchCreateResult = {
+  exitCode: number;
+  payload?: {
+    feature_branch: string;
+    /** 实际用作起点的引用：本地 `<develop>`，本地没有时为 `origin/<develop>` */
+    base_branch: string;
+    develop: string;
+    /** true = 主目录已切到该分支（工作目录模式）；false = 只建分支（worktree 模式） */
+    checked_out: boolean;
+  };
+  message?: string;
+};
+
+/** 任务 id 的合法形态：小写字母开头，其后仅小写字母 / 数字 / 连字符（会拼进分支名与路径） */
+const TASK_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 
 type GitOpts = {
   encoding?: BufferEncoding;
@@ -45,6 +85,158 @@ export function sanitizeIssueId(raw: string): string {
     .replace(/\s+/g, '-')
     .replace(/[^A-Za-z0-9._-]+/g, '-')
     .replace(/^[-.]+|[-.]+$/g, '');
+}
+
+/**
+ * 读仓库里的单个 git 配置值；未设置或目录不是仓库时返回 null。
+ */
+function gitConfig(cwd: string, key: string): string | null {
+  try {
+    return git(cwd, ['config', '--get', key]).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 引用是否存在（本地分支 `refs/heads/x` 或远端 `refs/remotes/origin/x`）。
+ */
+function refExists(cwd: string, ref: string): boolean {
+  try {
+    git(cwd, ['show-ref', '--verify', '--quiet', ref], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 读 git-flow 初始化写入的分支模型。缺 master / develop 任一即视为未初始化，返回 null。
+ * 这些键是各 git-flow 实现通用的，Polaris 只依赖它们，不依赖 git-flow 命令是否安装。
+ */
+export function readGitFlowConfig(cwd: string): GitFlowConfig | null {
+  const master = gitConfig(cwd, 'gitflow.branch.master');
+  const develop = gitConfig(cwd, 'gitflow.branch.develop');
+  if (!master || !develop) return null;
+  return {
+    master,
+    develop,
+    featurePrefix: gitConfig(cwd, 'gitflow.prefix.feature') ?? 'feature/',
+  };
+}
+
+/**
+ * 项目是否已执行 `git flow init`。
+ */
+export function isGitFlowInitialized(cwd: string): boolean {
+  return readGitFlowConfig(cwd) !== null;
+}
+
+/**
+ * 为任务建 git-flow 功能分支 `<feature 前缀><task_id>`，起点 develop。
+ *
+ * 分支已存在、未 git-flow 初始化、找不到 develop 时都失败并带原因，不替用户改用其它起点。
+ * @param taskId 任务 id（`specify` finalize 敲定的正式目录名）
+ * @param repoRoot 仓库根
+ * @param checkout true = 在主目录切到该分支（工作目录模式）；false = 只建分支不切换（worktree 模式）
+ */
+export function createFeatureBranch(
+  taskId: string,
+  repoRoot: string,
+  checkout: boolean,
+): FeatureBranchCreateResult {
+  if (!taskId || !repoRoot) {
+    return {
+      exitCode: 1,
+      message: '用法: feature-branch-create <task_id> <repo_root> [--checkout]',
+    };
+  }
+  if (!TASK_ID_PATTERN.test(taskId)) {
+    return {
+      exitCode: 1,
+      message: `task_id 格式不合规：${taskId} (期望 ^[a-z][a-z0-9-]*$)`,
+    };
+  }
+
+  const root = path.resolve(repoRoot);
+  const flow = readGitFlowConfig(root);
+  if (!flow) {
+    return {
+      exitCode: 1,
+      message:
+        '项目未做 git flow 初始化（缺 gitflow.branch.master / gitflow.branch.develop），请先执行 git flow init',
+    };
+  }
+
+  const featureBranch = `${flow.featurePrefix}${taskId}`;
+  if (refExists(root, `refs/heads/${featureBranch}`)) {
+    return { exitCode: 1, message: `分支 ${featureBranch} 已存在` };
+  }
+
+  // 起点只认 develop：本地有就用本地，否则用远端跟踪分支
+  const baseBranch = refExists(root, `refs/heads/${flow.develop}`)
+    ? flow.develop
+    : refExists(root, `refs/remotes/origin/${flow.develop}`)
+      ? `origin/${flow.develop}`
+      : null;
+  if (!baseBranch) {
+    return {
+      exitCode: 1,
+      message: `找不到 ${flow.develop} 分支（本地与 origin 均无），无法确定功能分支的起点`,
+    };
+  }
+
+  try {
+    git(
+      root,
+      checkout
+        ? ['switch', '-c', featureBranch, baseBranch]
+        : ['branch', featureBranch, baseBranch],
+      { stdio: 'pipe' },
+    );
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    return { exitCode: 1, message: `创建功能分支 ${featureBranch} 失败: ${detail}` };
+  }
+
+  return {
+    exitCode: 0,
+    payload: {
+      feature_branch: featureBranch,
+      base_branch: baseBranch,
+      develop: flow.develop,
+      checked_out: checkout,
+    },
+  };
+}
+
+/**
+ * 目录是否已纳入 git 版本管理：自身或任一祖先目录是仓库根即算。
+ * 项目嵌在父仓库里时也算「已托管」——不替用户在子目录再建一个嵌套仓库。
+ */
+export function isGitRepository(cwd: string): boolean {
+  try {
+    git(cwd, ['rev-parse', '--show-toplevel'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 在目录内执行 `git init -b <mainBranch>`：建仓库与定主干分支名一步完成。
+ * 只对尚未托管的目录调用；不做首个提交。
+ * @param cwd 项目目录
+ * @param mainBranch 主干分支名（main / master）
+ */
+export function initRepo(cwd: string, mainBranch: MainBranch): RepoInitResult {
+  try {
+    git(cwd, ['init', '-b', mainBranch, path.resolve(cwd)], { stdio: 'pipe' });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    return { exitCode: 1, message: `git init 失败: ${detail}` };
+  }
+  return { exitCode: 0, payload: { main_branch: mainBranch } };
 }
 
 /**

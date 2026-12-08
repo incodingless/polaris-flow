@@ -13,7 +13,7 @@
  * 2. 仅 `--skip-existing`：四者均 skip（按组件分别判断）
  * 3. 两者都传：OpenSpec / Superpowers / Codegraph → skip；Polaris → overwrite
  */
-import { checkbox, select } from '@inquirer/prompts';
+import { checkbox, confirm, select } from '@inquirer/prompts';
 
 import { t } from './i18n/index.js';
 import type { InstallScope, Languages } from '../core/config/polaris-project-config.js';
@@ -21,6 +21,10 @@ import type { ChannelComponentId } from '../core/install/channels.js';
 import { hasSkills } from '../core/integrations/detect.js';
 import { DEPENDENCIES } from '../core/deps/registry.js';
 import { PLATFORMS, getPlatformSkillsDir, type Platform } from '../core/domain/platforms.js';
+import { MAIN_BRANCH_CHOICES, type MainBranch } from '../core/hooks/git-branch.js';
+
+/** `--yes` 非交互下的主干分支名缺省值（交互时由用户在 main / master 中选） */
+export const DEFAULT_MAIN_BRANCH: MainBranch = 'main';
 
 export type ComponentAction = 'install' | 'overwrite' | 'skip';
 export type BulkOverwriteChoice = 'overwrite-all' | 'skip-all' | 'choose';
@@ -33,6 +37,8 @@ export type InitPromptOptions = {
   scope?: InstallScope;
   lang?: Languages;
   platforms?: string[];
+  /** 是否生成项目级 AGENTS.md（--agents 显式开；缺省交互询问 / --yes 下不生成） */
+  agents?: boolean;
   json?: boolean | string;
   /** 三通道安装配置覆盖（--github-mirror / --npm-registry / --local-path，见 core/install/channels.ts） */
   githubMirror?: string;
@@ -142,6 +148,54 @@ export async function promptOverwriteChoice(
       { name: t(lang, 'skip'), value: 'skip' as const },
     ],
   });
+}
+
+/** 交互询问是否生成 AGENTS.md（默认是） */
+export async function promptGenerateAgentsMd(lang?: string): Promise<boolean> {
+  return confirm({ message: t(lang, 'agentsMdPrompt'), default: true });
+}
+
+/** 交互询问已存在的 AGENTS.md 是否覆盖（默认否，防误删用户手改内容） */
+export async function promptOverwriteAgentsMd(lang?: string): Promise<boolean> {
+  return confirm({ message: t(lang, 'agentsMdOverwrite'), default: false });
+}
+
+/**
+ * 解析是否生成 AGENTS.md：
+ * - 仅 project 范围生成（global 无「项目」概念）
+ * - `--agents` 显式开
+ * - `--yes` 非交互缺省不生成（避免未经确认覆盖既有文件）
+ * - 其余交互询问
+ */
+export async function resolveAgentsMd(
+  options: InitPromptOptions,
+  scope: InstallScope,
+  lang?: string,
+): Promise<boolean> {
+  if (scope !== 'project') return false;
+  if (options.agents === true) return true;
+  if (options.agents === false) return false;
+  if (options.yes) return false;
+  return promptGenerateAgentsMd(lang);
+}
+
+/** 交互询问尚未纳入 git 的项目用什么主干分支名（main / master 二选一） */
+export async function promptMainBranch(lang?: string): Promise<MainBranch> {
+  return select({
+    message: t(lang, 'mainBranchPrompt'),
+    choices: MAIN_BRANCH_CHOICES.map((name) => ({ name, value: name })),
+  });
+}
+
+/**
+ * 解析主干分支名：`--yes` 非交互取缺省 main，否则交互二选一。
+ */
+export async function selectMainBranch(
+  options: InitPromptOptions,
+  lang?: string,
+): Promise<MainBranch> {
+  if (options.yes) return DEFAULT_MAIN_BRANCH;
+  return promptMainBranch(lang);
 }
 
 /** 解析安装范围：CLI scope / --yes → project，否则交互询问 */

@@ -68,6 +68,6 @@
 
 ## 4. 完成后
 
-- 本 policy **不**单独派发审查 subagent；专项与 `detailed-design.md` 一并进入 skill **Step 5**（`design-review-agent` / Outside Voice）
+- 本 policy **不**单独派发审查 subagent；专项与 `detailed-design.md` 一并进入 skill **Step 5**（`detailed-design-review-agent` / Outside Voice）
 - 若用户在预检中界定了「范围外」，落盘文首用短表列出范围内外，避免评审按全模板苛责
 - 需要修订时：先读现有 `domain-model-design.md` + 最新 `detailed-design.md`，再局部更新

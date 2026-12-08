@@ -107,8 +107,8 @@ describe('install-layout', () => {
     expect(resolveAgentInstallDest('tasks-review-agent.md', claude)).toBe(
       '.claude/agents/tasks-review-agent.md',
     );
-    expect(resolveAgentInstallDest('openspec-review-agent', trae)).toBe(
-      '.trae/agents/openspec-review-agent.md',
+    expect(resolveAgentInstallDest('openspec-ov-review-agent', trae)).toBe(
+      '.trae/agents/openspec-ov-review-agent.md',
     );
   });
 });
