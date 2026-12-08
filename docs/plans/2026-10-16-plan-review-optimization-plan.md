@@ -1,6 +1,6 @@
 # Plan 技能审查机制优化方案
 
-> 状态：已落盘（2026-10-16），测试通过。落点两文件：`assets/zh/skills/coding/plan/SKILL.md`、`assets/zh/agents/review/plan-review-agent.md`。仅中文版（英文版暂不处理，未同步前不写 Changelog）。
+> 状态：已落盘（2026-10-16），测试通过。落点两文件：`assets/zh/skills/coding/plan/SKILL.md`、`assets/zh/agents/review/openspec-artifact-review-agent.md`。仅中文版（英文版暂不处理，未同步前不写 Changelog）。
 
 ## 1. 背景与问题
 
@@ -121,7 +121,7 @@
 - B. 原样重试一次
 - C. 用户接受 SKIPPED（按现有协议）
 
-### 4.5 agent 定义瘦身（plan-review-agent.md）
+### 4.5 agent 定义瘦身（openspec-artifact-review-agent.md）
 
 - 存量 `openspec/specs/*/spec.md` 从「全量读」改为「按变更涉及 capability **定向读**」（Grep 定位，≤3 次）
 - 支持分段模式：注入 `Segment: 1|2|3` + 上游决策摘要
@@ -135,7 +135,7 @@
 |------|------|------|
 | ① 低风险 | 3.1 / 3.2 / 3.3 | SKILL.md |
 | ② | 4.1 / 4.2 / 4.3 / 4.4（5.2 分段派发 + 失败降级） | SKILL.md |
-| ③ | 4.5（分段模式 + checklist + 定向读） | plan-review-agent.md |
+| ③ | 4.5（分段模式 + checklist + 定向读） | openspec-artifact-review-agent.md |
 
 落盘后跑 26/26 技能测试通过方可提交。
 

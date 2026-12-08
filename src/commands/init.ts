@@ -461,6 +461,8 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
   const plans = await buildInstallPlans(baseDir, platforms, scope, options, lang);
   const installSources: InstallSourceEntry[] = [];
   const platformResults: InitPlatformResult[] = [];
+  /** platformId → 本次落盘的 agent 文件名；写进 install-state 供后续 `update --prune` 判定归属 */
+  const installedAgentFiles: Record<string, string[]> = {};
   /** 获取阶段的产出，按 depId 索引；构造各平台状态与全局配置时复用 */
   const acquireOutcomes: Record<string, DependencyOutcome> = {};
 
@@ -561,6 +563,10 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
           hooks: result.hooks,
         });
 
+        installedAgentFiles[plan.platform.id] = result.installedFiles.agents.map((file) =>
+          path.basename(file),
+        );
+
         // 根 .gitignore 托管块：只在「平台目录被忽略」时才有动作
         const gitignore = result.gitignore;
         if (gitignore?.status === 'applied' || gitignore?.status === 'updated') {
@@ -643,6 +649,8 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
       projectPath,
       platforms.map((p) => p.id),
       installSources,
+      undefined,
+      installedAgentFiles,
     );
   }
 

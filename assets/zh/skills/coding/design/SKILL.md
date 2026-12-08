@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}design
 description: "把 plan 阶段的高层 design.md 深化为可实施的详细技术设计（detailed-design.md）并完成评审。当用户要求深化设计、细化技术方案、产出详细设计文档时使用。不要用于：生成高层方案（走 plan）、拆实施任务（走 tasks）、写代码（走 build）。"
-version: 0.4
+version: 0.5
 ---
 
 # Polaris 工作流 - 阶段：深度设计（design）
@@ -17,10 +17,10 @@ version: 0.4
 - **禁止**未按 `./policies/decision-point.md` 获得用户对设计方案的明确确认，就落盘 `detailed-design.md`
 - **禁止**重写 OpenSpec `proposal.md` / 高层 `design.md` / `tasks.md` 的结构或范围（深化 ≠ 替代）
 - **禁止**在 Design Doc 中再造第二份需求 spec；缺口只能以 **Spec Patch** 回写 `openspec/changes/<task_id>/specs/*/spec.md`（仅限补充验收场景、修正歧义、添加边界条件）
-- **禁止**跳过 Step 5 主审：必须派发 `design-review-agent`（评审逻辑在 agent 内，禁止在本 skill 内联重写或主代理自审冒充）
+- **禁止**跳过 Step 5 主审：必须派发 `detailed-design-review-agent`（评审逻辑在 agent 内，禁止在本 skill 内联重写或主代理自审冒充）
 - **禁止**跳过 Step 5 Outside Voice **询问**（按 `./policies/outside-voice.md`；用户可选跳过 OV，但不得由 AI 代决）
 - **禁止**在本阶段创建实施计划 / 调用 `writing-plans` / 进入 `/opsx:apply`（实施计划是 `tasks` 阶段；写代码是 `build` 阶段）
-- **禁止**把本 skill 当成 tasks 主审：不派 `tasks-review-agent`、不写 `tasks-review-report.md`
+- **禁止**把本 skill 当成 tasks 主审：不派 `tasks-review-agent`、不写 `reviews/tasks-review-report.md`
 - **禁止**将专项设计写成 `design.md` 或放入任何子目录；专项必须为变更根目录下的 `<slug>-design.md`
 - **禁止**把设计/评审产物写回 `.polaris/tasks/`（运行态 `state.yaml` 除外）
 </HARD-GATE>
@@ -35,8 +35,8 @@ version: 0.4
 - 深度设计产物：`openspec/changes/<task_id>/detailed-design.md`（节名与节序见 `./templates/detail-design-template.md`）
 - 专项设计（可选，扁平）：`openspec/changes/<task_id>/<slug>-design.md`
 - 专项预检结论：`openspec/changes/<task_id>/specialty-precheck.md`（Step 4.2 落盘）
-- 设计主审报告：`openspec/changes/<task_id>/design-review-report.md`（由 Step 5 落盘）
-- Outside Voice 报告（若运行）：`openspec/changes/<task_id>/openspec-review-report.md`
+- 设计主审报告：`openspec/changes/<task_id>/reviews/design-review-report.md`（由 Step 5 落盘）
+- Outside Voice 报告（若运行）：`openspec/changes/<task_id>/reviews/openspec-review-report.md`
 - 澄清检查点：`openspec/changes/<task_id>/brainstorm-summary.md`
 - OpenSpec 四件套：`openspec/changes/<task_id>/`
 - workflow 游标：`.polaris/workflow.yaml`（写入走 `scripts/workflow-entry.mjs`）
@@ -66,7 +66,7 @@ version: 0.4
 | 检查 | 条件 |
 | ---- | ---- |
 | 四件套存在 | `openspec/changes/<task_id>/` 下 `proposal.md`、`design.md`、`tasks.md` 非空，且 `specs/` 含至少一个非空文件 |
-| 提案评审 | 若存在 `plan-review-report.md` 且 Verdict=`BLOCK` / 未消化 Critical → 阻断，回 plan |
+| 提案评审 | 若存在 `reviews/plan-review-report.md` 且 Verdict=`BLOCK` / 未消化 Critical → 阻断，回 plan |
 | 尚未锁定 | 若 `runtime.design.status=completed` 且 `detailed-design.md` 已存在 → 询问 A 续写修订 / B 退出（禁止静默覆盖） |
 
 通过后更新 `state.yaml`：`phase: design`，`runtime.design.status: in_progress`。
@@ -166,22 +166,22 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
 
 本步派发主审 subagent，再按 Outside Voice 协议询问是否交叉评审；禁止在本 skill 内联重写评审标准。
 
-#### 5.1 主审 — `design-review-agent`
+#### 5.1 主审 — `detailed-design-review-agent`
 
 1. **能力**：读 SessionStart 注入（`SUPPORTS_SUBAGENT` / `PLATFORM_DEGRADATION`；清单见 `$SUBAGENT_PROBE_CACHE`）。
    - `PLATFORM_DEGRADATION=inline|unsupported` → 标注跳过并 decision-point：A 接受跳过进 Step 6 / B 阻断。不得 inline 假评审。**不派发 → 不涉及 probe**。
-   - `SUPPORTS_SUBAGENT=true` → **仍须 probe（H10）**：调用 `polaris{{SKN_SPR}}subagent-probe`（传 `platform`），随后派发固定 `design-review-agent`。
+   - `SUPPORTS_SUBAGENT=true` → **仍须 probe（H10）**：调用 `polaris{{SKN_SPR}}subagent-probe`（传 `platform`），随后派发固定 `detailed-design-review-agent`。
    - **缺注入** → 调用 `polaris{{SKN_SPR}}subagent-probe`（传入 `platform`；优先读 `$SUBAGENT_PROBE_CACHE`）。`inline` / `unsupported` → 同上 decision-point。
-2. **派发**：注册名 / `subagent_type` = `design-review-agent`（init 已装到 `.<platform>/agents/`）。文件缺失 → 阻断，提示先 `polaris-flow init/update`。派发前准备报告目录；失败则不得派发：
+2. **派发**：注册名 / `subagent_type` = `detailed-design-review-agent`（init 已装到 `.<platform>/agents/`）。文件缺失 → 阻断，提示先 `polaris-flow init/update`。派发前准备报告目录；失败则不得派发：
 
    ```bash
    mkdir -p "$REPO_ROOT/openspec/changes/$task_id/reviews"
    ```
 
-   调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 工具判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=design-review-agent` 的项）、`task_spec`：
+   调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 工具判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=detailed-design-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
-   - `task_description`: 对 detailed-design 与各专项设计做独立评审，并按 `specialty-precheck.md` 比对「预检结论 vs 实际落盘」；评审标准在 `design-review-agent` 定义内（frontmatter 已载入）。
+   - `task_description`: 对 detailed-design 与各专项设计做独立评审，并按 `specialty-precheck.md` 比对「预检结论 vs 实际落盘」；评审标准在 `detailed-design-review-agent` 定义内（frontmatter 已载入）。
    - `materials`（按以下顺序构造）：
      1. `openspec/changes/<task_id>/detailed-design.md`（必审）
      2. `openspec/changes/<task_id>/*-design.md`（有则必审的专项；排除四件套 `design.md`）
@@ -192,7 +192,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
      7. `openspec/changes/<task_id>/tasks.md`（对照只读）
      8. 若有：`openspec/changes/<task_id>/intention.md`
    - `constraints`:
-     - `output_path: openspec/changes/<task_id>/design-review-report.md`（由 `design-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+     - `output_path: openspec/changes/<task_id>/reviews/design-review-report.md`（由 `detailed-design-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
      - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件
    - `language`: 跟随主会话语言
 
@@ -204,12 +204,12 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
 
 1. `read_file` `./policies/outside-voice.md` 并按其执行。
 2. 按复杂度给出建议，decision-point：**A 启动** / **B 跳过**（AI 不得代决）。
-3. 用户选 A → 填充 `./templates/outside-voice-prompt.tmpl.md`，派发 `openspec-review-agent`。
+3. 用户选 A → 填充 `./templates/outside-voice-prompt.tmpl.md`，派发 `openspec-ov-review-agent`。
 
-   调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-review-agent` 的项）、`task_spec`：
+   调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
-   - `task_description`: 填充后的 `./templates/outside-voice-prompt.tmpl.md`（`Change` / `Stage` / `PrimaryReport` + 主审 findings 摘录；摘录从刚落盘的 `design-review-report.md` 提取，**不含**用户对 findings 的采纳决策）
+   - `task_description`: 填充后的 `./templates/outside-voice-prompt.tmpl.md`（`Change` / `Stage` / `PrimaryReport` + 主审 findings 摘录；摘录从刚落盘的 `reviews/design-review-report.md` 提取，**不含**用户对 findings 的采纳决策）
    - `materials`:
      1. `openspec/changes/<task_id>/detailed-design.md`
      2. `openspec/changes/<task_id>/*-design.md`（有则列，排除四件套 `design.md`）
@@ -219,8 +219,8 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
      6. `openspec/changes/<task_id>/specs/**/*.md`（每个非空文件）
      7. `openspec/changes/<task_id>/tasks.md`
    - `constraints`:
-     - `output_path: openspec/changes/<task_id>/openspec-review-report.md`（由 `openspec-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
-     - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件；挑战标准在 `openspec-review-agent` 定义内（frontmatter 已载入）
+     - `output_path: openspec/changes/<task_id>/reviews/openspec-review-report.md`（由 `openspec-ov-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+     - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件；挑战标准在 `openspec-ov-review-agent` 定义内（frontmatter 已载入）
    - `language`: 跟随主会话语言
 
 4. 按共享 Outside Voice 协议的 OV-4 回读实际报告并执行可信度门禁；通过后才消费，失败则标注 OV 作废并告知用户。主代理不得代写、补写或覆盖 OV 报告。
@@ -242,9 +242,9 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
   --set runtime.design.path=openspec/changes/<task_id>/detailed-design.md \
-  --set runtime.design.review_report=openspec/changes/<task_id>/design-review-report.md \
+  --set runtime.design.review_report=openspec/changes/<task_id>/reviews/design-review-report.md \
   --set "runtime.design.outside_voice=<ran|skipped:<reason>|not_run:<reason>>" \
-  --set runtime.design.outside_voice_report=openspec/changes/<task_id>/openspec-review-report.md
+  --set runtime.design.outside_voice_report=openspec/changes/<task_id>/reviews/openspec-review-report.md
 ```
 
 输出：`[polaris-flow 开发]深度设计 - 阶段完成：openspec/changes/<task_id>/detailed-design.md 已锁定。`
@@ -254,7 +254,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ```text
 [polaris-flow 开发]深度设计 - 阶段完成，状态已落盘。
-恢复：先读 openspec/changes/<task_id>/detailed-design.md、design-review-report.md 与 openspec-review-report.md（若有），再从下一步技能的 Step 0 开始。
+恢复：先读 openspec/changes/<task_id>/detailed-design.md、reviews/design-review-report.md 与 reviews/openspec-review-report.md（若有），再从下一步技能的 Step 0 开始。
 ```
 
 ## 退出条件
@@ -269,7 +269,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 ## 上下文压缩恢复
 
 重载：`task_id`、`brainstorm-summary.md` / `detailed-design.md` / `specialty-precheck.md` / `*-design.md`（若有）的落盘状态、
-`design-review-report.md`、`openspec-review-report.md`（若有）、本 skill 停在哪一步。
+`reviews/design-review-report.md`、`reviews/openspec-review-report.md`（若有）、本 skill 停在哪一步。
 
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 **Step 3.3** → 从决策点续；**不得**因为「`brainstorm-summary.md` 已写」自行判定为已确认

@@ -68,7 +68,7 @@ afterEach(async () => {
 
 describe('buildPolarisUnignoreBlock', () => {
   it('trae：技能放行 polaris* 目录，命令放行 psfl/ 目录，agent 逐个列出，无规则文件时不生成 rules 行', () => {
-    const block = buildPolarisUnignoreBlock(trae, ['plan-review-agent.md'], []);
+    const block = buildPolarisUnignoreBlock(trae, ['openspec-artifact-review-agent.md'], []);
 
     expect(block.startsWith(`${START_PREFIX}.trae >>>\n`)).toBe(true);
     expect(block.trimEnd().endsWith('# <<< polaris-flow managed block: .trae <<<')).toBe(true);
@@ -76,7 +76,7 @@ describe('buildPolarisUnignoreBlock', () => {
     // 三行式：必须先放行子目录，后面的放行才生效
     expect(block).toContain('!.trae/skills/\n.trae/skills/*\n!.trae/skills/polaris*\n');
     expect(block).toContain('!.trae/commands/\n.trae/commands/*\n!.trae/commands/psfl/\n');
-    expect(block).toContain('!.trae/agents/\n.trae/agents/*\n!.trae/agents/plan-review-agent.md\n');
+    expect(block).toContain('!.trae/agents/\n.trae/agents/*\n!.trae/agents/openspec-artifact-review-agent.md\n');
     expect(block).not.toContain('.trae/rules/');
   });
 
@@ -110,7 +110,7 @@ describe('syncRootGitignoreUnignore（经 installPolarisForPlatform）', () => {
       await expect(readFile(path.join(dir, '.gitignore'), 'utf-8')).resolves.toContain(
         `${START_PREFIX}.trae >>>`,
       );
-      expect(files).toContain('.trae/agents/plan-review-agent.md');
+      expect(files).toContain('.trae/agents/openspec-artifact-review-agent.md');
       expect(files).toContain('.trae/commands/psfl/coding-normal.md');
       expect(
         files.some((f) => f.startsWith('.trae/skills/polaris-coding-plan/')),
@@ -138,7 +138,7 @@ describe('syncRootGitignoreUnignore（经 installPolarisForPlatform）', () => {
       const after = await readFile(path.join(dir, '.gitignore'), 'utf-8');
       expect(after).not.toContain(START_PREFIX);
       // 平台目录不再被忽略，Polaris 文件自然可跟踪，不需要托管块
-      expect(untracked(dir)).toContain('.trae/agents/plan-review-agent.md');
+      expect(untracked(dir)).toContain('.trae/agents/openspec-artifact-review-agent.md');
     },
     INSTALL_TIMEOUT,
   );
@@ -150,7 +150,7 @@ describe('syncRootGitignoreUnignore（经 installPolarisForPlatform）', () => {
       const { result } = await install(dir);
 
       expect(result.gitignore?.status).toBe('applied');
-      expect(untracked(dir)).toContain('.trae/agents/plan-review-agent.md');
+      expect(untracked(dir)).toContain('.trae/agents/openspec-artifact-review-agent.md');
     },
     INSTALL_TIMEOUT,
   );
@@ -170,7 +170,7 @@ describe('syncRootGitignoreUnignore（经 installPolarisForPlatform）', () => {
       try {
         const { result } = await install(dir);
         expect(result.gitignore?.status).toBe('applied');
-        expect(untracked(dir)).toContain('.trae/agents/plan-review-agent.md');
+        expect(untracked(dir)).toContain('.trae/agents/openspec-artifact-review-agent.md');
       } finally {
         process.env = saved;
       }

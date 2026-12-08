@@ -29,7 +29,7 @@ version: 0.7
 |----|-----------|
 | `task_id` | 与 specify / plan / design / tasks 同值 |
 | 实施计划（唯一） | `openspec/changes/<task_id>/tasks.md` |
-| 评审报告（`tasks-review-agent` 写入） | `openspec/changes/<task_id>/tasks-review-report.md` |
+| 评审报告（`tasks-review-agent` 写入） | `openspec/changes/<task_id>/reviews/tasks-review-report.md` |
 | 深度设计（只读，`runtime.design.status=skipped` 时不存在） | `openspec/changes/<task_id>/detailed-design.md` |
 | 业务档案 | `.polaris/tasks/<task_id>/state.yaml` |
 | workflow 游标 | `.polaris/workflow.yaml`（写入走 `scripts/workflow-entry.mjs`） |

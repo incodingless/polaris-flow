@@ -1,7 +1,7 @@
 # Main Review Summary（引导读取）
 
 > 父 skill（tasks）填充后作为 `subagent-dispatch` 的 `task_description`。
-> 挑战标准在 `openspec-review-agent` 系统 prompt 内；本模板只承载「引导读取」。
+> 挑战标准在 `openspec-ov-review-agent` 系统 prompt 内；本模板只承载「引导读取」。
 > 材料路径由 `task_spec.materials` 数组承载。**不包含**用户对 findings 的采纳决策。
 > 占位符 `{{PLACEHOLDER}}` 由调用方替换。
 

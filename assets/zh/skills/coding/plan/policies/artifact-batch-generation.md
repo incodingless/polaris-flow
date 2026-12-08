@@ -10,7 +10,7 @@
 - **Mode A（`per_batch`）**：每批由**独立 subagent**（`openspec-artifact-generate-agent`）在全新上下文生成 → §4 反思循环（intention / explore 基线 + `review-log.md`）→ 冻结 → 下一批；全部批次完成后返回 skill
 - **Mode B（`after_all`）**：主代理 inline 连续生成四批（§3.2）后返回 skill；**禁止**在本 policy 内跑 §4 / `Batch: all`。制品主审出口是 skill **Step 5.2**
 - **`per_batch` 下禁止主代理撰写或改写四件套正文**（含 §4.4 的修复动作）：一律派发 `openspec-artifact-generate-agent`，主代理只派发、机械校验、落游标
-- 批内审查派发 `plan-review-agent`；主代理**禁止**自审冒充通过
+- 批内审查派发 `openspec-artifact-review-agent`；主代理**禁止**自审冒充通过
 - **机械终检**不在本 policy：由 skill **Step 5.1** 执行
 
 ---
@@ -152,7 +152,7 @@ openspec/changes/<change_id>/
 
 **仅当** `artifact_review_mode == per_batch` 时执行。Mode B **禁止**进入本节。
 
-对本批制品跑完整反思循环。审查智能体为 `plan-review-agent`（下文称 **批内审查者**）。
+对本批制品跑完整反思循环。审查智能体为 `openspec-artifact-review-agent`（下文称 **批内审查者**）。
 
 ### 4.0 审查基线（每次派发必附）
 
@@ -170,12 +170,12 @@ openspec/changes/<change_id>/
 | 结果 | 动作 |
 |------|------|
 | `PLATFORM_DEGRADATION=inline\|unsupported` | 标注原因；decision-point：A 接受跳过本批反思循环（记入摘要，**不计**为审查轮次）/ B 阻断。**禁止**主代理 inline 假评审。**不派发 → 不涉及 probe** |
-| `SUPPORTS_SUBAGENT=true` | **仍须 probe（H10）**：调用 `polaris{{SKN_SPR}}subagent-probe`（传 `platform`），随后继续 4.2 派发固定 `plan-review-agent` |
+| `SUPPORTS_SUBAGENT=true` | **仍须 probe（H10）**：调用 `polaris{{SKN_SPR}}subagent-probe`（传 `platform`），随后继续 4.2 派发固定 `openspec-artifact-review-agent` |
 | 缺注入 | 调用 `polaris{{SKN_SPR}}subagent-probe`（传入 `platform`；优先读 `$SUBAGENT_PROBE_CACHE`）。`inline` / `unsupported` → 同上 decision-point；可用 → 继续 4.2 |
 
 ### 4.2 派发并回读批内审查者
 
-- Agent：`plan-review-agent`（须已安装；缺失 → 阻断，提示 `polaris-flow init/update`）
+- Agent：`openspec-artifact-review-agent`（须已安装；缺失 → 阻断，提示 `polaris-flow init/update`）
 - 派发前准备报告目录；失败则不得派发：
 
   ```bash
@@ -198,7 +198,7 @@ ReviewMode: per_batch
 
 - `task_type`: `doc_review`
 - `constraints`:
-  - `output_path: openspec/changes/<change_id>/openspec-<batch>-review-report.md`（由 `plan-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+  - `output_path: openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md`（由 `openspec-artifact-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
   - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改制品、输入材料、`review-log.md` 或其他任何文件
 - `language`: 跟随主会话语言
 
@@ -218,12 +218,12 @@ ReviewMode: per_batch
 
    ```bash
    sed -n '/<!-- review-glance:start -->/,/<!-- review-glance:end -->/p' \
-     "$REPO_ROOT/openspec/changes/$change_id/openspec-$batch-review-report.md"
+     "$REPO_ROOT/openspec/changes/$change_id/reviews/openspec-$batch-review-report.md"
    ```
 
    核对四项：`change_id`、`reviewed` 与本批实际文件一致、`counts` 与 🔴 条目、`consistency`。批内报告只输出本批 findings，不要求总体 Verdict。
-   速览块缺失或超 20 行 → 本轮无效：这是 `plan-review-agent` 的报告格式违约，不得拿正文硬读凑合。
-3. 报告只能由 `plan-review-agent` 写入；后续轮次需要覆盖同批最新报告时也只能由该 SubAgent 执行。主代理禁止代写、补写、格式化或覆盖报告。
+   速览块缺失或超 20 行 → 本轮无效：这是 `openspec-artifact-review-agent` 的报告格式违约，不得拿正文硬读凑合。
+3. 报告只能由 `openspec-artifact-review-agent` 写入；后续轮次需要覆盖同批最新报告时也只能由该 SubAgent 执行。主代理禁止代写、补写、格式化或覆盖报告。
 
 任一派发失败 / 超时或回读校验失败 → 本轮无效，**不得追加 `review-log.md`、不得增加 `round`、不得冻结本批次**；按 `./policies/decision-point.md` 暂停：
 
@@ -244,7 +244,7 @@ ReviewMode: per_batch
 1. 文件已存在 → 只取尾部做锚点，**不读全文**：
 
    ```bash
-   tail -n 20 "openspec/changes/$change_id/review-log.md"
+   tail -n 20 "openspec/changes/$change_id/reviews/review-log.md"
    ```
 
    随后用 `Edit` 以上述尾部为 `old_string`、尾部 + 新条目为 `new_string` 追加。

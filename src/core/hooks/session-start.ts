@@ -50,11 +50,19 @@ const GITIGNORE_ENTRIES = [
   'overrides.log',
 ] as const;
 
+/**
+ * 需要按 `config` 的挑战者 / 评审模型注入 model 的**评审类** agent 清单。
+ * 只放评审与挑战角色：撰写（`openspec-artifact-generate-agent`）与机械终检
+ * （`openspec-artifact-mechanical-check-agent`）用各自 frontmatter 的撰写模型，
+ * 注入挑战者模型会改错模型。
+ * 名单必须与 `assets/zh/agents/` 下的实际文件名一一对应——多一个（已改名/删除）
+ * 则每次会话报一条 warn，少一个则该 agent 永远吃硬编码 model。
+ */
 const REVIEW_AGENTS = [
-  'plan-reviewer',
-  'design-review-agent',
+  'openspec-artifact-review-agent',
+  'detailed-design-review-agent',
   'tasks-review-agent',
-  'openspec-review-agent',
+  'openspec-ov-review-agent',
 ] as const;
 
 /** SessionStart 解析出的仓库 / 平台路径（供 commands 注入 Agent，不自行拼接） */

@@ -35,7 +35,7 @@ export interface UnignoreSyncResult {
 /**
  * 生成某个平台目录的托管块内容（含首尾标记行，每行以 `\n` 结尾）。
  * @param platform 平台
- * @param agentFileNames Polaris agent 文件名（如 `plan-review-agent.md`），只放行这些文件
+ * @param agentFileNames Polaris agent 文件名（如 `openspec-artifact-review-agent.md`），只放行这些文件
  * @param ruleFileNames Polaris 规则文件名；为空则不生成 rules 相关行
  */
 export function buildPolarisUnignoreBlock(

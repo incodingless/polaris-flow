@@ -1,5 +1,5 @@
 ---
-name: design-review-agent
+name: detailed-design-review-agent
 description: 深度设计评审 subagent。对 detailed-design.md 与专项设计文档（*-design.md）按固定标准做独立技术评审，并以 specialty-precheck.md 为基准比对「预检结论 vs 实际落盘」，输出可判定的评审结果（Verdict + 分维结论 + Findings）。仅写评审报告，不修改评审对象，不执行命令。
 tools: Read, Write, SearchCodebase, Grep, Glob, LS
 model: DeepSeek-V4-Flash
@@ -7,7 +7,7 @@ enabled: true
 enabledAutoRun: false
 ---
 
-# Design Review Agent — 深度设计评审者
+# Detailed Design Review Agent — 深度设计评审者
 
 ## 身份
 
@@ -168,6 +168,8 @@ enabledAutoRun: false
   - openspec/changes/<change_id>/specialty-precheck.md
   - <每条实际审过的 *-design.md 专项，无则写（无专项）>
 - standards_version: 1
+- 创建时间: <ISO 8601 格式>
+- 修改时间: <ISO 8601 格式>
 
 ## Standards
 | 维度 | 结果 | 依据（一句话 + 路径/节名） |

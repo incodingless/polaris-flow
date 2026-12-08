@@ -53,7 +53,7 @@
 
 ### 测试评审产物（单一产物原则）
 
-测试评审产物**直接写入** `openspec/changes/<change_id>/tasks-review-report.md` 的「测试评审」章节，**不另产出 test-plan.md**。
+测试评审产物**直接写入** `openspec/changes/<change_id>/reviews/tasks-review-report.md` 的「测试评审」章节，**不另产出 test-plan.md**。
 
 ## Section 4：性能评审
 

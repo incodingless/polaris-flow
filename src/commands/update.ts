@@ -182,9 +182,9 @@ async function findInstalledPlatforms(
   return installed;
 }
 
-/** 仅 skills / commands 具备独占命名空间，可安全清理 */
+/** skills / commands 有独占命名空间、agents 有 install-state 历史记录，三者都可安全清理 */
 function isPrunableKind(kind: PolarisAssetKind): kind is PrunableKind {
-  return kind === 'skills' || kind === 'commands';
+  return kind === 'skills' || kind === 'commands' || kind === 'agents';
 }
 
 /** 依赖更新编排共享的状态，避免每条依赖各自重复传递同一组参数 */
@@ -354,6 +354,8 @@ export async function runUpdate(
   const previousState = await readInstallState(projectPath);
   const assetResults: UpdatePlatformResult[] = [];
   const fingerprints: Record<string, PlatformAssetFingerprints> = {};
+  /** 本次落盘的 agent 文件名（按平台）；写回 state 供下次 `--prune` 判定归属 */
+  const agentFileNames: Record<string, string[]> = {};
 
   // ---- 2. Polaris 资产 ----
   if (wantsAssets && nothingInstalled) {
@@ -405,6 +407,13 @@ export async function runUpdate(
           result.skipped[kind] = installed[kind].skipped;
         }
 
+        // 本次重写了 agents 才刷新记录；未重写时沿用上次记录（不覆盖成空）
+        if (updated.includes('agents')) {
+          agentFileNames[platform.id] = installed.installedFiles.agents.map((file) =>
+            path.basename(file),
+          );
+        }
+
         if (options.prune) {
           for (const kind of updated.filter(isPrunableKind)) {
             const pruned = await pruneOwnedFiles({
@@ -413,6 +422,7 @@ export async function runUpdate(
               projectPath,
               kind,
               expectedFiles: installed.installedFiles[kind],
+              previousAgentFiles: previousState?.agents?.[platform.id],
             });
             result.pruned.push(...pruned.deleted);
           }
@@ -475,6 +485,15 @@ export async function runUpdate(
     };
     if (Object.keys(nextAssets).length > 0) {
       state.assets = nextAssets;
+    }
+
+    // 未重写 agents 的平台沿用上次记录；重写过的用本次清单（可能是空数组，如资产里已无 agent）
+    const nextAgents: Record<string, string[]> = { ...(previousState?.agents ?? {}) };
+    for (const [platformId, names] of Object.entries(agentFileNames)) {
+      nextAgents[platformId] = names;
+    }
+    if (Object.keys(nextAgents).length > 0) {
+      state.agents = nextAgents;
     }
 
     await saveInstallState(projectPath, state);

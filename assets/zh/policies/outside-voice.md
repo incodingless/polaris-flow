@@ -1,6 +1,6 @@
 # 同行交叉评审（Outside Voice）协议
 
-由 **plan** / **design** / **tasks** 在主审 subagent 报告落盘后执行。挑战主审结论的 subagent 固定为 `openspec-review-agent`。
+由 **plan** / **design** / **tasks** 在主审 subagent 报告落盘后执行。挑战主审结论的 subagent 固定为 `openspec-ov-review-agent`。
 
 ## 核心定位
 
@@ -15,9 +15,9 @@
 
 | 阶段 | 主审 agent | 主审报告 |
 |------|------------|----------|
-| plan | `plan-review-agent` | `openspec/changes/<change_id>/plan-review-report.md` |
-| design  | `design-review-agent`  | `openspec/changes/<change_id>/design-review-report.md` |
-| tasks   | `tasks-review-agent`    | `openspec/changes/<change_id>/tasks-review-report.md` |
+| plan | `openspec-artifact-review-agent` | `openspec/changes/<change_id>/reviews/plan-review-report.md` |
+| design  | `detailed-design-review-agent`  | `openspec/changes/<change_id>/reviews/design-review-report.md` |
+| tasks   | `tasks-review-agent`    | `openspec/changes/<change_id>/reviews/tasks-review-report.md` |
 
 然后：`read_file` 本文件（或已安装的 `./policies/outside-voice.md`），按下列步骤。
 
@@ -36,7 +36,7 @@
 按 `./policies/decision-point.md` 暂停：
 
 ```text
-主审已完成。是否启动 独立同行交叉评审（openspec-review-agent）？
+主审已完成。是否启动 独立同行交叉评审（openspec-ov-review-agent）？
 
 建议: <上表文案>
 
@@ -59,15 +59,15 @@ B. 跳过
 1. 按启动模板填充 `task_description`：
    - **tasks 阶段**：`skills/tasks/prompts/main-review-summary.tmpl.md`（五类结构化 findings 摘录）
    - **plan / design 阶段**：`templates/outside-voice-prompt.tmpl.md`（通用 findings 摘录）
-2. 调用 `polaris{{SKN_SPR}}subagent-dispatch` 派发 `openspec-review-agent`（init 已装到 `.<platform>/agents/`），`agent` 取 probe 结果中 `id=openspec-review-agent` 的项；填充后的模板作为 `task_spec.task_description`。
+2. 调用 `polaris{{SKN_SPR}}subagent-dispatch` 派发 `openspec-ov-review-agent`（init 已装到 `.<platform>/agents/`），`agent` 取 probe 结果中 `id=openspec-ov-review-agent` 的项；填充后的模板作为 `task_spec.task_description`。
 3. `task_description` **必须**含：`Change`、`Stage`、`PrimaryReport`（主审报告路径）+ 主审 findings 摘录；`Materials` 由 `task_spec.materials` 数组承载（不含主审报告，因其已在 `PrimaryReport` 字段）。
 4. **禁止**把用户对主审发现 findings 的采纳/拒绝决策喂给 challenger（保独立性）。
 
 ## Step OV-4：回读与可信度门禁
 
-报告只能由 `openspec-review-agent` 自写 `output_path`：
+报告只能由 `openspec-ov-review-agent` 自写 `output_path`：
 
-`openspec/changes/<change_id>/openspec-review-report.md`
+`openspec/changes/<change_id>/reviews/openspec-review-report.md`
 
 主代理确认 `result.artifact_path` 指向本次 `output_path` 后 `read_file` 实际报告。路径不符、文件缺失或为空、SubAgent 以全文回报替代落盘，均视为无效 OV；**禁止**主代理代写、补写、格式化或覆盖报告。
 

@@ -51,7 +51,7 @@ layout:
 # 模型配置
 model:
   # 提案模型
-  propose: GLM5.2
+  propose: GLM5.3
   # 编码模型
   code: Doubao-Seed-2.1-Pro
   # 审查模型

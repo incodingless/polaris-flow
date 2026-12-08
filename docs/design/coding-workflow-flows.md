@@ -102,9 +102,9 @@ flowchart TD
 ```mermaid
 flowchart TD
     SP["specify · 澄清<br/>产物：intention.md"]
-    PL["plan · 提案<br/>产物：proposal.md · design.md · specs/ · tasks.md 粗骨架<br/>评审：plan-review-report.md"]
-    DS["design · 深度设计（可选）<br/>产物：detailed-design.md + 专项设计<br/>评审：design-review-report.md"]
-    TK["tasks · 任务规划<br/>产物：tasks.md 细计划（覆写粗骨架）<br/>评审：tasks-review-report.md"]
+    PL["plan · 提案<br/>产物：proposal.md · design.md · specs/ · tasks.md 粗骨架<br/>评审：reviews/plan-review-report.md"]
+    DS["design · 深度设计（可选）<br/>产物：detailed-design.md + 专项设计<br/>评审：reviews/design-review-report.md"]
+    TK["tasks · 任务规划<br/>产物：tasks.md 细计划（覆写粗骨架）<br/>评审：reviews/tasks-review-report.md"]
     BD["build · 构建<br/>产物：业务代码 + state.yaml 状态"]
     VF["verify · 验收<br/>产物：verify-report.md + .polaris/metrics/*.json"]
     SH["ship · 交付<br/>产物：.polaris/archive/task_id/ + openspec 归档"]
@@ -134,9 +134,9 @@ flowchart TD
 | 游标 phase | 技能 | 中文名 | 主产物 | 评审报告 |
 |-----------|------|--------|--------|----------|
 | `specify` | `specify` | 澄清 | `openspec/changes/<id>/intention.md` | — |
-| `plan` | `plan` | 提案 | `proposal.md`、`design.md`、`specs/`、`tasks.md`（粗骨架） | `plan-review-report.md`（+ 可选 `openspec-review-report.md`） |
-| `design`（可选） | `design` | 深度设计 | `detailed-design.md` 及专项设计（`data-model-design.md` / `restful-api-design.md` 等） | `design-review-report.md` |
-| `tasks` | `tasks` | 任务规划 | `tasks.md`（细计划） | `tasks-review-report.md` |
+| `plan` | `plan` | 提案 | `proposal.md`、`design.md`、`specs/`、`tasks.md`（粗骨架） | `reviews/plan-review-report.md`（+ 可选 `reviews/openspec-review-report.md`） |
+| `design`（可选） | `design` | 深度设计 | `detailed-design.md` 及专项设计（`data-model-design.md` / `restful-api-design.md` 等） | `reviews/design-review-report.md` |
+| `tasks` | `tasks` | 任务规划 | `tasks.md`（细计划） | `reviews/tasks-review-report.md` |
 | `build` | `build` | 构建 | 业务代码 + `.polaris/tasks/<id>/state.yaml` | `code-review-report.md`（按 `review_mode`） |
 | `verify` | `verify` | 验收 | `verify-report.md` + `.polaris/metrics/<ts>-metrics.json` | 同上 |
 | `ship` | `ship` | 交付 | `.polaris/archive/<id>/`、`openspec/changes/archive/` | — |
@@ -291,7 +291,7 @@ flowchart TD
     P34B --> P35
     P35 --> PC41{"Step 4.1 机械终检<br/>四件套非空 + tasks-lint"}
     PC41 -->|"不通过 · 回 3.4 补齐"| P34A
-    PC41 -->|"通过"| P42["Step 4.2 主审 plan-review-agent<br/>→ plan-review-report.md"]
+    PC41 -->|"通过"| P42["Step 4.2 主审 openspec-artifact-review-agent<br/>→ reviews/plan-review-report.md"]
     P42 --> P43["Step 4.3 Outside Voice（询问后可选）"]
     P43 --> PC44{"Step 4.4 消化<br/>BLOCK / 未消化 Critical？"}
     PC44 -->|"需修订 · 最多 3 轮"| P42
@@ -327,7 +327,7 @@ flowchart TD
     DC32 -->|"清单非空"| D32B["写变更根目录的 slug-design.md<br/>领域 / 仓储 / 数据模型 / Rest API / 其他"]
     DC32 -->|"不补充"| D33
     D32B --> D33["Step 3.3 主动式上下文压缩（条件触发，不阻塞）"]
-    D33 --> D41["Step 4.1 派发 design-review-agent<br/>→ design-review-report.md"]
+    D33 --> D41["Step 4.1 派发 detailed-design-review-agent<br/>→ reviews/design-review-report.md"]
     D41 --> D42["Step 4.2 Outside Voice（询问后可选）"]
     D42 --> DC43{"Step 4.3 消化<br/>BLOCK / 未消化 Critical？"}
     DC43 -->|"修订 · 最多 3 轮"| D41

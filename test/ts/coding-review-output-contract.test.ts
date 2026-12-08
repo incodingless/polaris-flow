@@ -40,7 +40,7 @@ function section(content: string, start: string, end: string): string {
 
 describe('coding 评审报告直接落盘契约', () => {
   it('plan / design / tasks 技能版本按 minor 升级', async () => {
-    const expectedVersions = { plan: '0.8', design: '0.4', tasks: '0.6' };
+    const expectedVersions = { plan: '0.9', design: '0.5', tasks: '0.7' };
 
     for (const [skill, relativePath] of Object.entries(skillPaths)) {
       const content = await readAsset(relativePath);
@@ -56,7 +56,7 @@ describe('coding 评审报告直接落盘契约', () => {
         skill: 'plan',
         start: '#### 5.2 主审',
         end: '#### 5.3 同行评审',
-        agent: 'plan-review-agent',
+        agent: 'openspec-artifact-review-agent',
         report: 'plan-review-report.md',
         resultField: 'Verdict',
       },
@@ -64,7 +64,7 @@ describe('coding 评审报告直接落盘契约', () => {
         skill: 'design',
         start: '#### 5.1 主审',
         end: '#### 5.2 Outside Voice',
-        agent: 'design-review-agent',
+        agent: 'detailed-design-review-agent',
         report: 'design-review-report.md',
         resultField: 'Verdict',
       },
@@ -111,7 +111,7 @@ describe('coding 评审报告直接落盘契约', () => {
       const content = await readAsset(skillPaths[testCase.skill]);
       const outsideVoice = section(content, testCase.start, testCase.end);
 
-      expect(outsideVoice).toContain('由 `openspec-review-agent` 直接写入完整报告');
+      expect(outsideVoice).toContain('由 `openspec-ov-review-agent` 直接写入完整报告');
       expect(outsideVoice).toContain('除写入 `output_path` 指定的评审报告外');
       expect(outsideVoice).toContain('OV-4 回读实际报告并执行可信度门禁');
       expect(outsideVoice).toContain('主代理不得代写、补写或覆盖 OV 报告');
@@ -126,9 +126,9 @@ describe('coding 评审报告直接落盘契约', () => {
     const segmented = section(review, '5. **派发（分段', '6. **失败降级**');
     const readback = section(review, '7. **回读校验与落盘边界**', '> 整体主审消化上限');
 
-    expect(once).toContain('由 `plan-review-agent` 直接写入完整报告');
+    expect(once).toContain('由 `openspec-artifact-review-agent` 直接写入完整报告');
     expect(readback).toContain('**一次性**');
-    expect(readback).toContain('报告只能由 `plan-review-agent` 写入');
+    expect(readback).toContain('报告只能由 `openspec-artifact-review-agent` 写入');
     expect(segmented).toContain('主代理从三份报告提取 findings、合成最终 Verdict');
     expect(segmented).toContain('plan-review-report.md');
     expect(segmented).toContain('此最终汇总是主代理保留的落盘例外');
@@ -145,9 +145,9 @@ describe('coding 评审报告直接落盘契约', () => {
     expect(dispatch.indexOf('mkdir -p')).toBeLessThan(dispatch.indexOf('use_skill'));
     expect(dispatch).toContain('`task_type`: `doc_review`');
     expect(dispatch).toContain(
-      'output_path: openspec/changes/<change_id>/openspec-<batch>-review-report.md',
+      'output_path: openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md',
     );
-    expect(dispatch).toContain('由 `plan-review-agent` 直接写入完整报告');
+    expect(dispatch).toContain('由 `openspec-artifact-review-agent` 直接写入完整报告');
     expect(dispatch).toContain('除写入 `output_path` 指定的评审报告外');
     expect(dispatch).toContain('dispatch.status=dispatched');
     expect(dispatch).toContain('result.status=FAILED');
@@ -171,7 +171,7 @@ describe('coding 评审报告直接落盘契约', () => {
   });
 
   it('plan 主审 agent 强制首部速览块，供调用方只读摘要回读', async () => {
-    const agent = await readAsset('assets/zh/agents/review/plan-review-agent.md');
+    const agent = await readAsset('assets/zh/agents/openspec-artifact-review-agent.md');
 
     expect(agent).toContain('<!-- review-glance:start -->');
     expect(agent).toContain('<!-- review-glance:end -->');
@@ -188,7 +188,7 @@ describe('coding 评审报告直接落盘契约', () => {
 
     expect(decision).toContain('不得**为记录跳过而修改主审报告');
     expect(decision).not.toContain('主审报告 Completion');
-    expect(readback).toContain('报告只能由 `openspec-review-agent` 自写 `output_path`');
+    expect(readback).toContain('报告只能由 `openspec-ov-review-agent` 自写 `output_path`');
     expect(readback).toContain('result.artifact_path');
     expect(readback).toContain('Meta.change_id');
     expect(readback).toContain('禁止**主代理代写、补写、格式化或覆盖报告');
@@ -219,13 +219,13 @@ describe('coding 评审报告直接落盘契约', () => {
     expect(input).toContain('不新建**，停下报告');
   });
 
-  it('plan 5.1 终检派发 plan-mechanical-check-agent，主代理只读速览块', async () => {
+  it('plan 5.1 终检派发 openspec-artifact-mechanical-check-agent，主代理只读速览块', async () => {
     const skill = await readAsset(skillPaths.plan);
     const step = section(skill, '#### 5.1 机械终检', '#### 5.2 主审');
-    const agent = await readAsset('assets/zh/agents/review/plan-mechanical-check-agent.md');
+    const agent = await readAsset('assets/zh/agents/openspec-artifact-mechanical-check-agent.md');
 
     // 主代理侧：不读产物正文、不读报告全文
-    expect(step).toContain('plan-mechanical-check-agent');
+    expect(step).toContain('openspec-artifact-mechanical-check-agent');
     expect(step).toContain('`doc_review`');
     expect(step).toContain('<!-- final-check-glance:start -->');
     expect(step).toContain('禁止 `read_file` 报告全文');
@@ -251,7 +251,7 @@ describe('coding 评审报告直接落盘契约', () => {
   });
 
   // 整段脚本会启动 node 跑 tasks-lint，四次执行合计超过默认 5s
-  it('plan-mechanical-check-agent 的命令段在合规四件套上逐项 OK', async () => {
+  it('openspec-artifact-mechanical-check-agent 的命令段在合规四件套上逐项 OK', async () => {
     let bash: string | undefined;
     try {
       bash = execSync('command -v bash', { encoding: 'utf-8' }).trim();
@@ -260,7 +260,7 @@ describe('coding 评审报告直接落盘契约', () => {
     }
     if (!bash) return;
 
-    const agent = await readAsset('assets/zh/agents/review/plan-mechanical-check-agent.md');
+    const agent = await readAsset('assets/zh/agents/openspec-artifact-mechanical-check-agent.md');
     const block = agent.match(/## 第一步[^]*?```bash\n([^]*?)```/);
     expect(block).not.toBeNull();
     const script = block?.[1] ?? '';
