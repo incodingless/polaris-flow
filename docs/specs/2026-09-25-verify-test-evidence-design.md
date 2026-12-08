@@ -348,7 +348,7 @@ L4 增强验证（**变异测试 / 属性测试 / 性能压测 / 多模型交叉
 **实现细节**：
 
 - 粒度取**用例级**（文件级太粗：一个文件里 3 个用例红，把整个文件列进名单等于连带放行另外那些没人看过的失败）
-- 采集时机：**verify 首次执行时采集一次、落盘缓存**（`openspec/changes/<task_id>/reviews/baseline-tests.*`），后续复用，不每次重跑 base
+- 采集时机：**verify 首次执行时采集一次、落盘缓存**（`openspec/changes/<task_id>/baseline-tests.*`），后续复用，不每次重跑 base
 - ⚠️ **polaris 未记录 base commit**：`assets/shared/templates/state.example.yaml` 的 `worktree` 段只有 `created_by_polaris_flow / path / branch / origin_repo / status / created_at`，**无 `base_commit`**；`src/core/hooks/worktree.ts` 里唯一的 `merge-base` 用法是 `--is-ancestor`（判分支是否为 HEAD 祖先），**不取起点**。⇒ 第 3 序「跑 base commit」在现架构下需用 git 推导（`merge-base(<worktree.branch>, 主仓库当前分支)` 或 `@{upstream}`），**推导可行但脆弱** —— 这正是把人工确认（第 2 序）排到它前面的理由
 
 ### 4.4 人工验证（业务语义确认）
@@ -392,7 +392,7 @@ L4 增强验证（**变异测试 / 属性测试 / 性能压测 / 多模型交叉
 - **触发**：`light` / `full` **都必现** —— 业务语义误读与改动规模无关，改 3 行一样可能把「逾期」理解错
 - **不得默认跳过**（与 `codereview` 的降级三选项同构：**可降级、必须标**）。允许跳过是因为人是稀缺资源、可能不在场；要求留原因是因为这一步一旦静默消失，报告会看起来「全绿」而这层根本没做
 - **与 `4.3` 不可互相替代**：`4.3` 是机器（独立 subagent）审「**代码写得对不对**」，`4.4` 是人审「**写的业务含义对不对**」。4.3 做不出业务语义判断（它没有业务上下文），4.4 不做逐行代码审查（那是 4.3 的活）
-- **落盘**：`openspec/changes/<task_id>/reviews/verify-report.md` 的「业务语义确认」段 + `runtime.verify.semantics_review`
+- **落盘**：`openspec/changes/<task_id>/verify-report.md` 的「业务语义确认」段 + `runtime.verify.semantics_review`
 
 ---
 

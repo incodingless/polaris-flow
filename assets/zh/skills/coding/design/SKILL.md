@@ -35,8 +35,8 @@ version: 0.4
 - 深度设计产物：`openspec/changes/<task_id>/detailed-design.md`（节名与节序见 `./templates/detail-design-template.md`）
 - 专项设计（可选，扁平）：`openspec/changes/<task_id>/<slug>-design.md`
 - 专项预检结论：`openspec/changes/<task_id>/specialty-precheck.md`（Step 4.2 落盘）
-- 设计主审报告：`openspec/changes/<task_id>/reviews/design-review-report.md`（由 Step 5 落盘）
-- Outside Voice 报告（若运行）：`openspec/changes/<task_id>/reviews/openspec-review-report.md`
+- 设计主审报告：`openspec/changes/<task_id>/design-review-report.md`（由 Step 5 落盘）
+- Outside Voice 报告（若运行）：`openspec/changes/<task_id>/openspec-review-report.md`
 - 澄清检查点：`openspec/changes/<task_id>/brainstorm-summary.md`
 - OpenSpec 四件套：`openspec/changes/<task_id>/`
 - workflow 游标：`.polaris/workflow.yaml`（写入走 `scripts/workflow-entry.mjs`）
@@ -66,7 +66,7 @@ version: 0.4
 | 检查 | 条件 |
 | ---- | ---- |
 | 四件套存在 | `openspec/changes/<task_id>/` 下 `proposal.md`、`design.md`、`tasks.md` 非空，且 `specs/` 含至少一个非空文件 |
-| 提案评审 | 若存在 `reviews/plan-review-report.md` 且 Verdict=`BLOCK` / 未消化 Critical → 阻断，回 plan |
+| 提案评审 | 若存在 `plan-review-report.md` 且 Verdict=`BLOCK` / 未消化 Critical → 阻断，回 plan |
 | 尚未锁定 | 若 `runtime.design.status=completed` 且 `detailed-design.md` 已存在 → 询问 A 续写修订 / B 退出（禁止静默覆盖） |
 
 通过后更新 `state.yaml`：`phase: design`，`runtime.design.status: in_progress`。
@@ -192,7 +192,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
      7. `openspec/changes/<task_id>/tasks.md`（对照只读）
      8. 若有：`openspec/changes/<task_id>/intention.md`
    - `constraints`:
-     - `output_path: openspec/changes/<task_id>/reviews/design-review-report.md`（由 `design-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+     - `output_path: openspec/changes/<task_id>/design-review-report.md`（由 `design-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
      - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件
    - `language`: 跟随主会话语言
 
@@ -219,7 +219,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
      6. `openspec/changes/<task_id>/specs/**/*.md`（每个非空文件）
      7. `openspec/changes/<task_id>/tasks.md`
    - `constraints`:
-     - `output_path: openspec/changes/<task_id>/reviews/openspec-review-report.md`（由 `openspec-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+     - `output_path: openspec/changes/<task_id>/openspec-review-report.md`（由 `openspec-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
      - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件；挑战标准在 `openspec-review-agent` 定义内（frontmatter 已载入）
    - `language`: 跟随主会话语言
 
@@ -242,9 +242,9 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
   --set runtime.design.path=openspec/changes/<task_id>/detailed-design.md \
-  --set runtime.design.review_report=openspec/changes/<task_id>/reviews/design-review-report.md \
+  --set runtime.design.review_report=openspec/changes/<task_id>/design-review-report.md \
   --set "runtime.design.outside_voice=<ran|skipped:<reason>|not_run:<reason>>" \
-  --set runtime.design.outside_voice_report=openspec/changes/<task_id>/reviews/openspec-review-report.md
+  --set runtime.design.outside_voice_report=openspec/changes/<task_id>/openspec-review-report.md
 ```
 
 输出：`[polaris-flow 开发]深度设计 - 阶段完成：openspec/changes/<task_id>/detailed-design.md 已锁定。`
@@ -254,7 +254,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ```text
 [polaris-flow 开发]深度设计 - 阶段完成，状态已落盘。
-恢复：先读 openspec/changes/<task_id>/detailed-design.md、reviews/design-review-report.md 与 reviews/openspec-review-report.md（若有），再从下一步技能的 Step 0 开始。
+恢复：先读 openspec/changes/<task_id>/detailed-design.md、design-review-report.md 与 openspec-review-report.md（若有），再从下一步技能的 Step 0 开始。
 ```
 
 ## 退出条件
@@ -269,7 +269,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 ## 上下文压缩恢复
 
 重载：`task_id`、`brainstorm-summary.md` / `detailed-design.md` / `specialty-precheck.md` / `*-design.md`（若有）的落盘状态、
-`reviews/design-review-report.md`、`reviews/openspec-review-report.md`（若有）、本 skill 停在哪一步。
+`design-review-report.md`、`openspec-review-report.md`（若有）、本 skill 停在哪一步。
 
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 **Step 3.3** → 从决策点续；**不得**因为「`brainstorm-summary.md` 已写」自行判定为已确认

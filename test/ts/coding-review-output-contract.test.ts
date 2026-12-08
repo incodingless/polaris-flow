@@ -5,7 +5,9 @@
  * plan 分段主审的最终跨段报告仍是主 Agent 汇总产物的唯一例外。
  */
 import path from 'path';
-import { readFile } from 'fs/promises';
+import { execSync } from 'child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
+import { tmpdir } from 'os';
 import { fileURLToPath } from 'url';
 import { describe, expect, it } from 'vitest';
 
@@ -38,7 +40,7 @@ function section(content: string, start: string, end: string): string {
 
 describe('coding 评审报告直接落盘契约', () => {
   it('plan / design / tasks 技能版本按 minor 升级', async () => {
-    const expectedVersions = { plan: '0.7', design: '0.4', tasks: '0.6' };
+    const expectedVersions = { plan: '0.8', design: '0.4', tasks: '0.6' };
 
     for (const [skill, relativePath] of Object.entries(skillPaths)) {
       const content = await readAsset(relativePath);
@@ -128,7 +130,7 @@ describe('coding 评审报告直接落盘契约', () => {
     expect(readback).toContain('**一次性**');
     expect(readback).toContain('报告只能由 `plan-review-agent` 写入');
     expect(segmented).toContain('主代理从三份报告提取 findings、合成最终 Verdict');
-    expect(segmented).toContain('reviews/plan-review-report.md');
+    expect(segmented).toContain('plan-review-report.md');
     expect(segmented).toContain('此最终汇总是主代理保留的落盘例外');
     expect(readback).toContain('**分段**');
     expect(readback).toContain('不要求跨段 Verdict');
@@ -137,13 +139,13 @@ describe('coding 评审报告直接落盘契约', () => {
   it('plan 批内审查由子代理落盘，有效回读后才写日志和计轮次', async () => {
     const content = await readAsset(batchReviewPolicyPath);
     const dispatch = section(content, '### 4.2 派发并回读批内审查者', '### 4.3 追加');
-    const reviewLog = section(content, '### 4.3 追加', '### 4.4 主代理修复');
+    const reviewLog = section(content, '### 4.3 追加', '### 4.4 修复');
 
     expect(dispatch.indexOf('mkdir -p')).toBeGreaterThanOrEqual(0);
     expect(dispatch.indexOf('mkdir -p')).toBeLessThan(dispatch.indexOf('use_skill'));
     expect(dispatch).toContain('`task_type`: `doc_review`');
     expect(dispatch).toContain(
-      'output_path: openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md',
+      'output_path: openspec/changes/<change_id>/openspec-<batch>-review-report.md',
     );
     expect(dispatch).toContain('由 `plan-review-agent` 直接写入完整报告');
     expect(dispatch).toContain('除写入 `output_path` 指定的评审报告外');
@@ -151,6 +153,8 @@ describe('coding 评审报告直接落盘契约', () => {
     expect(dispatch).toContain('result.status=FAILED');
     expect(dispatch).toContain('artifact_path');
     expect(dispatch).toContain('read_file');
+    expect(dispatch).toContain('review-glance:start');
+    expect(dispatch).toContain('禁止** `read_file` 报告全文');
     expect(dispatch).toContain('不要求总体 Verdict');
     expect(dispatch).toContain('主代理禁止代写、补写、格式化或覆盖报告');
     expect(dispatch).toContain('不得追加 `review-log.md`、不得增加 `round`、不得冻结本批次');
@@ -158,10 +162,23 @@ describe('coding 评审报告直接落盘契约', () => {
 
     expect(reviewLog).toContain('§4.2 回读校验通过后');
     expect(reviewLog).toContain('主代理必须将实际报告中的发现摘要');
-    expect(reviewLog).toContain('reviews/openspec-<batch>-review-report.md');
+    expect(reviewLog).toContain('openspec-<batch>-review-report.md');
     expect(reviewLog).toContain('回读校验通过 **且** 已向 `review-log.md` 追加');
+    expect(reviewLog).toContain('tail -n 20');
+    expect(reviewLog).toContain('禁止** `read_file` 整份日志后 `Write` 覆写');
     expect(reviewLog).not.toContain('同时将完整报告写入');
     expect(reviewLog).not.toContain('或本轮报告路径');
+  });
+
+  it('plan 主审 agent 强制首部速览块，供调用方只读摘要回读', async () => {
+    const agent = await readAsset('assets/zh/agents/review/plan-review-agent.md');
+
+    expect(agent).toContain('<!-- review-glance:start -->');
+    expect(agent).toContain('<!-- review-glance:end -->');
+    expect(agent).toContain('不得超过 20 行');
+    expect(agent).toContain('verdict: <通过|有条件通过|不通过|n/a>');
+    expect(agent).toContain('reviewed');
+    expect(agent).toContain('counts');
   });
 
   it('共享 Outside Voice 删除代写和修改主审报告的通道', async () => {
@@ -181,6 +198,152 @@ describe('coding 评审报告直接落盘契约', () => {
     expect(readback).toContain('每条 finding 有溯源标签');
     expect(readback).toContain('兜底搜索次数 ≤3');
   });
+
+  it('plan 4.2 只组装派发输入，映射表单源在 writer prompt', async () => {
+    const skill = await readAsset(skillPaths.plan);
+    const input = section(skill, '#### 4.2 组装派发输入', '#### 4.3 审查模式选择');
+
+    expect(input).not.toContain('`read_file` `.polaris/tasks/<task_id>/intention.md`');
+    expect(input).toContain('generator-prompt.md');
+    expect(input).toContain('SourcePrompt');
+    expect(input).toContain('RequirementType');
+
+    const prompt = await readAsset('assets/zh/skills/coding/plan/assets/generator-prompt.md');
+    expect(prompt).toContain('## Reframe 历程');
+    expect(prompt).toContain('## 备选方案');
+    expect(prompt).toContain('RequirementType');
+
+    // skip_specs 只能写进已存在的变更元数据，不得新建
+    expect(input).toContain('openspec/changes/<task_id>/.openspec.yaml');
+    expect(input).toContain('禁止新建一个只含 `skip_specs` 的文件');
+    expect(input).toContain('不新建**，停下报告');
+  });
+
+  it('plan 5.1 终检派发 plan-mechanical-check-agent，主代理只读速览块', async () => {
+    const skill = await readAsset(skillPaths.plan);
+    const step = section(skill, '#### 5.1 机械终检', '#### 5.2 主审');
+    const agent = await readAsset('assets/zh/agents/review/plan-mechanical-check-agent.md');
+
+    // 主代理侧：不读产物正文、不读报告全文
+    expect(step).toContain('plan-mechanical-check-agent');
+    expect(step).toContain('`doc_review`');
+    expect(step).toContain('<!-- final-check-glance:start -->');
+    expect(step).toContain('禁止 `read_file` 报告全文');
+    expect(step).toContain('不得凭子代理的返回文本代判');
+    expect(step).not.toContain('`read_file ./templates/design-template.md`');
+
+    // agent 侧：命令项以命令输出为依据，速览块受行数约束
+    expect(agent).toContain('<!-- final-check-glance:start -->');
+    expect(agent).toContain('<!-- final-check-glance:end -->');
+    expect(agent).toContain('不得超过 20 行');
+    expect(agent).toContain('- result: <PASS | FAIL>');
+    for (const cmd of [
+      'find "$CH/specs" -name \'*.md\' -size +0c',
+      "'### 0.1 核心架构决策清单'",
+      "sed -n '/^### 5\\.1 /,/^### 5\\.2 /p'",
+      "sed -n '/^### 4\\.11 /,/^### 4\\.12 /p'",
+      "sed -n '/^### 4\\.12 /,/^## 5\\. /p'",
+      "sed -n '/^## 模板正文/,/^## 强制规则/p'",
+      'node "$TasksLint" "$CH/tasks.md"',
+    ]) {
+      expect(agent).toContain(cmd);
+    }
+  });
+
+  // 整段脚本会启动 node 跑 tasks-lint，四次执行合计超过默认 5s
+  it('plan-mechanical-check-agent 的命令段在合规四件套上逐项 OK', async () => {
+    let bash: string | undefined;
+    try {
+      bash = execSync('command -v bash', { encoding: 'utf-8' }).trim();
+    } catch {
+      bash = undefined;
+    }
+    if (!bash) return;
+
+    const agent = await readAsset('assets/zh/agents/review/plan-mechanical-check-agent.md');
+    const block = agent.match(/## 第一步[^]*?```bash\n([^]*?)```/);
+    expect(block).not.toBeNull();
+    const script = block?.[1] ?? '';
+
+    const tmp = await mkdtemp(path.join(tmpdir(), 'final-check-'));
+    const changeDir = path.join(tmp, 'openspec', 'changes', 't1');
+    await mkdir(path.join(changeDir, 'specs', 'auth'), { recursive: true });
+    await mkdir(path.join(tmp, 'tpl'), { recursive: true });
+    const template = await readAsset('assets/zh/skills/coding/plan/templates/design-template.md');
+    await writeFile(path.join(tmp, 'tpl', 'design-template.md'), template, 'utf-8');
+
+    // 用模板正文造一份合规 design.md：占位符替换为表格行 / 关键词
+    const body = template
+      .split('## 模板正文\n')[1]
+      .split('## 强制规则')[0]
+      .split('```markdown\n')[1];
+    const design = body
+      .slice(0, body.lastIndexOf('```'))
+      .replace(/\{\{(\w+)\}\}/g, (_m, key: string) => {
+        if (key === 'CANDIDATE_COMPARISON_MATRIX') {
+          return [
+            '| 方案 | 性能 | 成本 | 复杂度 | 交付周期 | 运维门槛 |',
+            '| --- | --- | --- | --- | --- | --- |',
+            '| A | 1 | 1 | 1 | 1 | 1 |',
+            '| B | 2 | 2 | 2 | 2 | 2 |',
+            '推荐 A',
+          ].join('\n');
+        }
+        if (key === 'RISKS_AND_FALLBACK')
+          return '过度设计风险：无；首版遗漏风险：无；最可能重构的部分：无';
+        if (key === 'BUSINESS_TECH_MAPPING') return '| 组件 | 场景 | 价值 |';
+        if (key === 'CORE_DECISIONS' || key === 'CORE_RISKS') return '| a | b | c | d |';
+        return 'x';
+      });
+    await writeFile(path.join(changeDir, 'design.md'), design, 'utf-8');
+    await writeFile(
+      path.join(changeDir, 'proposal.md'),
+      '## Why\n背景\n## Goals\n目标，范围，非目标\n',
+      'utf-8',
+    );
+    await writeFile(path.join(changeDir, 'tasks.md'), '## 1. a\n- [ ] t\n', 'utf-8');
+    await writeFile(path.join(changeDir, 'specs', 'auth', 'spec.md'), 'x\n', 'utf-8');
+
+    const env = {
+      ...process.env,
+      WorkingDir: tmp,
+      Change: 't1',
+      TemplateDir: path.join(tmp, 'tpl'),
+      TasksLint: path.join(projectRoot, 'scripts/tasks-lint.mjs'),
+    };
+    const scriptPath = path.join(tmp, 'final-check.sh');
+    await writeFile(scriptPath, script, 'utf-8');
+    const output = execSync(`${bash} ${scriptPath}`, { env, encoding: 'utf-8' });
+
+    expect(output).toContain('1 存在性: OK');
+    expect(output).toContain('2 proposal: OK');
+    expect(output).toContain('3 design 必含节: OK');
+    expect(output).toContain('4.3 对比矩阵: OK');
+    expect(output).toContain('4.4 风险关键词: OK');
+    expect(output).toContain('4.5 业务映射表: OK');
+    expect(output).toContain('6 design 节序: OK');
+    expect(output).not.toMatch(/: FAIL/);
+
+    // skip_specs：变更目录 .openspec.yaml 声明后，specs/ 不存在不再判 FAIL
+    const metadataPath = path.join(changeDir, '.openspec.yaml');
+    const run = () =>
+      execSync(`${bash} ${scriptPath}`, { env, encoding: 'utf-8' })
+        .split('\n')
+        .find((line) => line.startsWith('1 存在性'));
+    await writeFile(metadataPath, 'schema: spec-driven\nskip_specs: true\n', 'utf-8');
+    await rm(path.join(changeDir, 'specs'), { recursive: true, force: true });
+    expect(run()).toBe('1 存在性: OK (specs: skipped)');
+
+    // 已声明 skip_specs 却仍有 spec 文件：与 OpenSpec 的冲突校验同口径
+    await mkdir(path.join(changeDir, 'specs', 'auth'), { recursive: true });
+    await writeFile(path.join(changeDir, 'specs', 'auth', 'spec.md'), 'x\n', 'utf-8');
+    expect(run()).toContain('FAIL specs/(已声明 skip_specs 却存在文件)');
+
+    // 未声明 skip_specs 且 specs/ 缺失：仍然 FAIL
+    await rm(path.join(changeDir, 'specs'), { recursive: true, force: true });
+    await rm(metadataPath, { force: true });
+    expect(run()).toBe('1 存在性: FAIL specs/');
+  }, 30_000);
 
   it('仅 doc_review 放开报告写权限，code_explore 仍保持只读', async () => {
     const content = await readAsset(dispatchExecutePath);

@@ -84,8 +84,8 @@ done
 | 判断依据（任务目录下已落盘产物） | 进入步骤 |
 |---|---|
 | `diagnose-brief.md` 缺失 | **Step 2**（问题单接入 / 运行态初始化尚未完成；目录已建，不重复建目录） |
-| `diagnose-brief.md` 已落盘、`reviews/rca-report.md` 缺失 | **Step 5**（根因分析；先确认 Step 3 工作区已就绪） |
-| `reviews/rca-report.md` 已落盘、`tasks.md` 缺失 | **Step 6**（设计修复方案 + `tasks-lint`） |
+| `diagnose-brief.md` 已落盘、`rca-report.md` 缺失 | **Step 5**（根因分析；先确认 Step 3 工作区已就绪） |
+| `rca-report.md` 已落盘、`tasks.md` 缺失 | **Step 6**（设计修复方案 + `tasks-lint`） |
 | `tasks.md` 已落盘且过 `tasks-lint` | **推进与回流**（本阶段已完成，执行阶段推进） |
 | 无法判定 | 按 `./policies/decision-point.md` 询问用户从哪一步继续 |
 
@@ -288,7 +288,7 @@ HF_EXIT=$?
 #### 5.5 产出
 
 1. 回填 `.polaris/tasks/<issue_id>/diagnose-brief.md`「根因」「修复方向（影响面 / 回归范围）」段
-2. 必读 `./templates/rca-report-template.md`，`mkdir -p ".polaris/tasks/<issue_id>/reviews"` 后生成 `.polaris/tasks/<issue_id>/reviews/rca-report.md`（九节）
+2. 必读 `./templates/rca-report-template.md`，`mkdir -p ".polaris/tasks/<issue_id>/reviews"` 后生成 `.polaris/tasks/<issue_id>/rca-report.md`（九节）
 
 #### 5.6 出口门禁
 

@@ -6,9 +6,10 @@
 
 - 四件套**必须按批次顺序生成**，默认顺序：`proposal` → `specs` → `design` → `tasks`（以 `openspec status --change "<change_id>"` 给出的可创建顺序为准；冲突时以 status 为准）
 - **禁止**未读 `openspec instructions` 返回的 `template` / `instruction` 就硬编码文档结构
-- `artifact_review_mode` 只改变**批内审查是否发生**，不改变批次顺序，不绕过 OpenSpec instructions
-- **Mode A（`per_batch`）**：每批生成后必须走 §4 反思循环（intention / explore 基线 + `review-log.md`）→ 冻结 → 下一批；全部批次完成后返回 skill
-- **Mode B（`after_all`）**：只跑 §3 生成后返回 skill；**禁止**在本 policy 内跑 §4 / `Batch: all`。制品主审出口是 skill **Step 5.2**
+- `artifact_review_mode` 决定**本批由谁写**，也决定批内审查是否发生，但不改变批次顺序，不绕过 OpenSpec instructions
+- **Mode A（`per_batch`）**：每批由**独立 subagent**（`openspec-artifact-generate-agent`）在全新上下文生成 → §4 反思循环（intention / explore 基线 + `review-log.md`）→ 冻结 → 下一批；全部批次完成后返回 skill
+- **Mode B（`after_all`）**：主代理 inline 连续生成四批（§3.2）后返回 skill；**禁止**在本 policy 内跑 §4 / `Batch: all`。制品主审出口是 skill **Step 5.2**
+- **`per_batch` 下禁止主代理撰写或改写四件套正文**（含 §4.4 的修复动作）：一律派发 `openspec-artifact-generate-agent`，主代理只派发、机械校验、落游标
 - 批内审查派发 `plan-review-agent`；主代理**禁止**自审冒充通过
 - **机械终检**不在本 policy：由 skill **Step 5.1** 执行
 
@@ -24,7 +25,7 @@
 artifact_review_mode: per_batch   # 或 after_all
 ```
 
-> 本字段只决定「批内 §4 是否发生」：批次顺序与行为见上方**核心原则**（`per_batch` → §3+§4；`after_all` → 仅 §3，跳过 §4）；机械终检统一在 skill Step 5.1。
+> 本字段只决定「本批由谁写 + 批内 §4 是否发生」：批次顺序与行为见上方**核心原则**（`per_batch` → §3.1 派发 + §4；`after_all` → 仅 §3.2 inline，跳过 §4）；机械终检统一在 skill Step 5.1。
 
 若字段缺失、空或非上述枚举 → **停止**，回 skill Step 4.3 补选；**禁止** AI 代选或默认为某一模式。
 
@@ -35,7 +36,7 @@ artifact_review_mode: per_batch   # 或 after_all
 | 批次名 | 主要产物路径 | 说明 |
 |--------|--------------|------|
 | `proposal` | `openspec/changes/<change_id>/proposal.md` | Why + What |
-| `specs` | `openspec/changes/<change_id>/specs/**` | 至少一处非空 `spec.md` |
+| `specs` | `openspec/changes/<change_id>/specs/**` | 至少一处非空 `spec.md`；`skip_specs` 成立时整批不派发、目录不存在 |
 | `design` | `openspec/changes/<change_id>/design.md` | 高层 How（须先读 `./templates/design-template.md`） |
 | `tasks` | `openspec/changes/<change_id>/tasks.md` | 粗任务清单（须先读 `./templates/tasks-template.md`） |
 
@@ -45,19 +46,66 @@ artifact_review_mode: per_batch   # 或 after_all
 openspec/changes/<change_id>/
 ├── .openspec.yaml
 ├── proposal.md
-├── specs/            # 目录，至少一个非空 spec 文件
+├── specs/            # 目录，至少一个非空 spec 文件（skip_specs 成立时无此目录）
 ├── design.md
 └── tasks.md
 ```
 
 ---
 
-## 3. 标准生成循环（两种模式共用）
+## 3. 生成执行（按审查模式分流）
 
-主代理在自己会话内可调用 `/opsx:propose <change_id>` 作为上下文，把 skill Step 4.2 的输入一并带入。
-按 OpenSpec **四件套**循环生成（对每个 artifact：以 `openspec status` 给出的可创建顺序为准；通常为 `proposal` → `specs` → `design` → `tasks`）：
+`artifact_review_mode` 决定本批产物**由谁写**：
 
-对**当前批次**严格执行：
+| 模式 | 本批由谁写 | 主代理职责 |
+|------|-----------|------------|
+| `per_batch`（Mode A） | 派发 **独立 subagent** `openspec-artifact-generate-agent`，每批一个全新上下文（§3.1） | 派发 → 机械校验 → 落游标；**不撰写、不改写正文** |
+| `after_all`（Mode B） | 主代理 inline 连续生成四批（§3.2） | 同旧行为；不跑 §4 |
+
+> 为什么要分流：`per_batch` 会跑「生成 × 4 + 审查 × 多轮」，若产物正文与 `instructions` 载荷全留在主会话，四批叠加必然溢出。派发后每批在独立上下文里取 instructions、读依赖、写文件，主代理只拿路径与状态。
+
+### 3.1 派发式生成循环（`per_batch`）
+
+批次顺序以 `openspec status` 给出的可创建顺序为准（通常 `proposal` → `specs` → `design` → `tasks`）。对**当前批次**严格执行：
+
+1. **刷新状态**  
+   `openspec status --change "<change_id>" --json`
+   若本批为 `specs` 且 skill Step 4.2 已判定 `skip_specs`（`RequirementType=technical` + 纯内部重构）→ **本批不派发**：写游标前进、摘要记 `specs: skipped(skip_specs)`，直接取下一批。续跑时按 4.2 的两节判据重判（读两节，成本可忽略）
+2. **能力探针（H10）**  
+   读 SessionStart 注入（`SUPPORTS_SUBAGENT` / `PLATFORM_DEGRADATION`）：
+   - `PLATFORM_DEGRADATION=inline|unsupported`，或 probe 后 `agents` 为空 / 无 `openspec-artifact-generate-agent` → **本批改走 §3.2 inline 生成**，标注原因；agent 缺失时另提示 `polaris-flow init/update`。此时把 `runtime.plan.generate_mode` 落为 `inline`（退化必须同步 state，否则续跑读错模式）
+   - 可用 → 继续（`SUPPORTS_SUBAGENT=true` 仍须 probe）
+3. **派发**（调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")`；`agent` 取 probe 结果中 `id=openspec-artifact-generate-agent` 的项）
+
+   - `task_type`: `doc_writing`
+   - `task_description`：填充 `./assets/generator-prompt.md`（`Change` / `Batch` / `Frozen` / `WorkingDir` / `RequirementType` / `Language` / `SourcePrompt`）—— 撰写规则与「intention 节 → 四件套」映射单源在该文件，**主代理不复制、不预读**
+   - `materials`（**只给路径**，主代理不先读）：
+     1. `openspec/changes/<change_id>/intention.md`（未迁入时用 `.polaris/tasks/<change_id>/intention.md`；**fallback 无 intention 时省略本项**，改由 `SourcePrompt` 承载）
+     2. `Frozen` 中列出的已冻结前序产物路径（`specs` 批传 `specs/` 目录）
+     3. 仅 `design` / `tasks` 批：`./templates/design-template.md` / `./templates/tasks-template.md`
+   - `constraints`：
+     - `output_path`：以该批 `openspec instructions` 返回的 `resolvedOutputPath` 为准（`specs` 为目录，至少一处非空 `spec.md`）
+     - **必须**先跑 `openspec instructions <batch> --change "<change_id>" --json`，按其 `template` / `instruction` / `context` / `rules` / `dependencies` 生成；**禁止**硬编码结构
+     - 只写本批产物；**禁止**修改已冻结批次、`intention.md`、`review-log.md` 或其它任何文件
+   - `language`: `$LANG`
+4. **机械校验**（主代理；**不回读产物全文**）：
+   - `openspec status --change "<change_id>" --json` 确认本批已完成
+   - §2 表对应路径存在且非空（`specs` 为目录且含至少一非空文件）
+   - 不通过 → 本批无效，按 §3.3 处理
+5. **落游标**：本批冻结后写下一批名（末批写 `done`），供中断续跑与压缩恢复定位：
+
+   ```bash
+   node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
+     --repo-root "$REPO_ROOT" --task-id "$change_id" --kind coding \
+     --set runtime.plan.next_batch=<specs|design|tasks|done>
+   ```
+6. **本批审查**：进 §4（回读校验通过后按 §4.5 冻结），再回本循环取下一批
+
+> 可用 `/opsx:propose <change_id>` 作会话入口，但**不得**用它替代逐步 `instructions` 循环；真实落盘仍以本节为准。
+
+### 3.2 inline 生成循环（`after_all`，或 §3.1 退化）
+
+对**当前批次**严格执行（主代理在本会话内，建议开头调用 `/opsx:propose <change_id>` 带入上下文）：
 
 1. **刷新状态**  
    `openspec status --change "<change_id>" --json`
@@ -74,20 +122,29 @@ openspec/changes/<change_id>/
 4. **再刷状态**  
    `openspec status --change "<change_id>" --json`，确认本批已完成
 
-### 3.1 失败处理（立即阻断）
+本模式**禁止**进入 §4；`Batch: all` 也不得在本 policy 内出现。
 
-出现任一情况 → **停止**后续批次，报告 OpenSpec 错误，不得硬编码兜底结构：
+### 3.3 失败处理（立即阻断）
+
+出现任一情况 → **停止**后续批次，报告原因，不得硬编码兜底结构：
 
 - `openspec instructions` 失败或返回非 JSON
 - `dependencies` 未满足
 - 无可用 `resolvedOutputPath`
-- 写入后文件缺失或为空
+- 写入后文件缺失或为空（§3.1 的机械校验不通过同此）
+- 派发失败 / 超时 / 回读无效（`dispatch.status` 非 `dispatched`、`artifact_path` 未指向本批产物）
 
-### 3.2 模式分支
+> agent 未安装（老项目未跑过 `polaris update`）**不算失败**：按 §3.1 第 2 步退化 inline 生成，并在摘要提示 `polaris-flow init/update` 补齐 —— 阻断会让存量项目完全无法走 plan。
 
-- 批次执行范围严格遵循**核心原则**：`per_batch` 每批 §3 后走 §4 反思循环再冻结；`after_all` 连续四批 §3 后直接返回 skill，不进入 §4。
+前四项属 OpenSpec / 产物问题：回 skill 报错，不静默重试。派发类失败按 `./policies/decision-point.md` 暂停：
 
-可用 `/opsx:propose <change_id>` 作为会话入口/上下文，但**不得**用其替代逐步 `instructions` 循环；真实落盘仍以本 §3 为准。
+```text
+批次 <batch> 派发失败：<原因>
+请选择：
+  A. 重试本批派发（沿用当前上下文与游标）
+  B. 本批改由主代理 inline 生成（标注 inline；state 记 runtime.plan.generate_mode=inline）
+  C. 阻断并保留现场，交人工处理
+```
 
 ---
 
@@ -141,7 +198,7 @@ ReviewMode: per_batch
 
 - `task_type`: `doc_review`
 - `constraints`:
-  - `output_path: openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md`（由 `plan-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+  - `output_path: openspec/changes/<change_id>/openspec-<batch>-review-report.md`（由 `plan-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
   - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改制品、输入材料、`review-log.md` 或其他任何文件
 - `language`: 跟随主会话语言
 
@@ -157,7 +214,15 @@ ReviewMode: per_batch
 **回读校验（进入 4.3 前）：**
 
 1. 固定专用 agent 调用只接受 `dispatch.status=dispatched`；`result.status=FAILED`、`artifact_path` 未指向本次 `output_path`、文件缺失或为空，均为本轮产出无效。其余 `result.status` 不替代报告校验。
-2. `read_file` 实际报告，只核对 `change_id`、实际 reviewed 文件、findings 与 Consistency；批内报告只输出本批 findings，不要求总体 Verdict。
+2. **只读报告首部的速览块**核对（**禁止** `read_file` 报告全文 —— 正文只在 findings 有歧义或 5.2 汇总需要时才按段打开）：
+
+   ```bash
+   sed -n '/<!-- review-glance:start -->/,/<!-- review-glance:end -->/p' \
+     "$REPO_ROOT/openspec/changes/$change_id/openspec-$batch-review-report.md"
+   ```
+
+   核对四项：`change_id`、`reviewed` 与本批实际文件一致、`counts` 与 🔴 条目、`consistency`。批内报告只输出本批 findings，不要求总体 Verdict。
+   速览块缺失或超 20 行 → 本轮无效：这是 `plan-review-agent` 的报告格式违约，不得拿正文硬读凑合。
 3. 报告只能由 `plan-review-agent` 写入；后续轮次需要覆盖同批最新报告时也只能由该 SubAgent 执行。主代理禁止代写、补写、格式化或覆盖报告。
 
 任一派发失败 / 超时或回读校验失败 → 本轮无效，**不得追加 `review-log.md`、不得增加 `round`、不得冻结本批次**；按 `./policies/decision-point.md` 暂停：
@@ -172,6 +237,21 @@ ReviewMode: per_batch
 
 每轮仅在 **§4.2 回读校验通过后**，主代理必须将实际报告中的发现摘要**追加**到该文件。`<batch>` 取值为 `proposal` / `specs` / `design` / `tasks` 之一。主代理只写审查日志，不得代写或改写批内审查报告。
 
+**摘要来源 = §4.2 已读的速览块，不重读报告正文。**
+
+**追加方式（必须按此，禁止整份重写）**：
+
+1. 文件已存在 → 只取尾部做锚点，**不读全文**：
+
+   ```bash
+   tail -n 20 "openspec/changes/$change_id/review-log.md"
+   ```
+
+   随后用 `Edit` 以上述尾部为 `old_string`、尾部 + 新条目为 `new_string` 追加。
+2. 文件不存在 → 直接 `Write` 创建，内容只含本轮条目。
+
+> **禁止** `read_file` 整份日志后 `Write` 覆写：该文件逐轮单调增长，重写成本随轮次线性叠加 —— 4 批 × 5 轮下等于把日志写进去 20 遍，是 §4 里第二大的上下文开销。
+
 推荐追加结构：
 
 ```markdown
@@ -180,7 +260,7 @@ ReviewMode: per_batch
 - **时间**：<ISO8601>
 - **NewlyCreated**：<文件列表>
 - **Frozen**：<列表或 none>
-- **报告路径**：reviews/openspec-<batch>-review-report.md
+- **报告路径**：openspec-<batch>-review-report.md
 
 ### 发现摘要
 - 🔴 …（阻断/严重；可多条）
@@ -200,9 +280,16 @@ ReviewMode: per_batch
 
 **轮次计数**：仅当「已调用批内审查者、回读校验通过 **且** 已向 `review-log.md` 追加了本轮条目」计为 **1 轮**。纯修复、未再派发审查的操作**不计数**。
 
-### 4.4 主代理修复（不计轮次）
+### 4.4 修复（不计轮次）
 
-根据本轮审查反馈：
+根据本轮审查反馈修复本批。**`per_batch` 下修复同样走派发** —— 主代理自己重写整份产物，会把 §3.1 省下的上下文原样加回来：
+
+| `runtime.plan.generate_mode` | 修复方式 |
+|------|----------|
+| `subagent` | 派发一个 fresh `openspec-artifact-generate-agent`：`task_type=doc_writing`，`materials` = 本批产物路径 + `openspec-<batch>-review-report.md` + `Frozen` 路径；`task_description` 注明「只按报告 findings 修本批；禁止改冻结批决策性内容、禁止改报告与 `review-log.md`」；主代理只做 §3.1 第 4 步的机械校验 |
+| `inline` | 主代理自己改（§3.2 退化路径），改完仍做机械校验 |
+
+修复边界（两种方式相同）：
 
 1. **只修改当前批次**（及按 §5 已解冻的批次）制品文件
 2. **不碰**已冻结文件的决策性内容；声明性追加规则见 §5.1
@@ -250,7 +337,7 @@ ReviewMode: per_batch
 | 用户选择 | 后续 |
 |----------|------|
 | A | 标注强制冻结与遗留列表；进入下一批 |
-| B | 解冻本批（及后序若有）；回到 §3 重做本批生成，round 清零 |
+| B | 解冻本批（及后序若有）；回到 §3.1 / §3.2 重做本批生成，round 清零 |
 | C | 再执行一轮 4.2–4.3；若仍失败可再次触发 4c |
 
 ### 4.6 流程串（Mode A 单批）
@@ -303,7 +390,7 @@ tasks:    生成（对照全部已冻结前序）→ §4 → 通过/冻结
 
 ## 6. 完成条件（返回 skill 前）
 
-- 四件套路径已按 §2 / §3 落盘（存在性的机械终检由 skill Step 5.1 负责，本 policy 不重复）
-- **Mode A**：各批 §4 已按 4a 完成（或 4c 人工决策已落地），或经 decision-point 明确接受「本批审查 SKIPPED」；无「应冻结未冻结」的中间批；`review-log.md` 已记录各批有效审查轮次（若未整段跳过审查）
+- 四件套路径已按 §2 / §3.1（或 §3.2）落盘（存在性的机械终检由 skill Step 5.1 负责，本 policy 不重复）
+- **Mode A**：各批 §4 已按 4a 完成（或 4c 人工决策已落地），或经 decision-point 明确接受「本批审查 SKIPPED」；无「应冻结未冻结」的中间批；`review-log.md` 已记录各批有效审查轮次（若未整段跳过审查）；`runtime.plan.generate_mode` 与实际执行一致（`subagent` 或退化后的 `inline`），`runtime.plan.next_batch=done`
 - **Mode B**：不要求 `review-log.md`；**不得**在本 policy 内声称已完成制品主审或机械终检
 - 满足上述后，方可返回 skill（intention 迁入 → Step 5.1 机械终检 → Step 5.2 整体主审）

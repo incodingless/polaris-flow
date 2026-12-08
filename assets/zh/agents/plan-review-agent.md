@@ -261,8 +261,24 @@ PriorFindings: <…>       # 仅 R2 增量核验出现：R1 findings 清单（�
 
 ## 审查报告模板
 
+**首部速览块为强制项**：`<!-- review-glance:start -->` 与 `<!-- review-glance:end -->` 之间**不得超过 20 行**，必须放在全文最前面（紧跟标题）。调用方只读这一块做回读校验，正文不保证被读。
+
+块内只写**可判定的事实与一句话结论**，不写解释、不复述文件内容。🔴 每条一行；超过 5 条写「…另 <n> 条见正文」。分批 / 分段报告写 `verdict: n/a`（总体结论由主代理汇总）。
+
 ```markdown
 # OpenSpec制品审查报告
+
+<!-- review-glance:start -->
+## 速览
+- change_id: <change_id>
+- batch: <proposal|specs|design|tasks|all|seg1|seg2|seg3>
+- reviewed: <逗号分隔；specs 写 specs/(N=<n>)>
+- counts: 🔴 <n> · 🟡 <n> · 💡 <n>
+- consistency: <ok | conflict: <一句话>>
+- verdict: <通过|有条件通过|不通过|n/a>
+- 🔴 <一句话：问题标题 + 所在文件>
+- 🟡 <一句话：问题标题 + 所在文件>
+<!-- review-glance:end -->
 
 <!-- 注明本次审查模式：全量（Batch: all）/ 分批（批次名）/ 分段（Segment: n） -->
 <!-- 分批时注明冻结状态：例如 本次审查 design.md，proposal.md 已冻结 -->

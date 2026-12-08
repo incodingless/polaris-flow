@@ -170,7 +170,7 @@
 
 ## 6. 结论落盘（阻塞点出口）
 
-§5 用户确认后，把最终结论写入 `openspec/changes/<change_id>/specialty-precheck.md`。位置为**变更根目录**，与 `brainstorm-summary.md` 同族——两者都是阻塞决策点的结论；不进 `reviews/`，不进任何子目录。
+§5 用户确认后，把最终结论写入 `openspec/changes/<change_id>/specialty-precheck.md`。位置为**变更根目录**，与 `brainstorm-summary.md` 同族——两者都是阻塞决策点的结论；不进 ``，不进任何子目录。
 
 ```markdown
 # <change_id> — 专项设计补充预检结论

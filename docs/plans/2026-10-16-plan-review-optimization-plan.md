@@ -103,8 +103,8 @@
 | 2 | proposal+specs → design | design 每个决策是否对应 proposal capability；是否暗改边界/非目标；Premises / Alternatives / Constitution Alignment 存在 | 段 1 已锁摘要 |
 | 3 | 全上游 → tasks | tasks 覆盖 specs 全部需求（无闲置需求/孤立任务）；不越 proposal 非目标；迁移/兼容/异常兜底项 | 全部上游摘要 |
 
-- 每段 agent 拿「上游决策摘要 + 本段全量」，产出 `reviews/plan-review-<segment>.md`
-- 主代理汇总三段 findings 合成最终 Verdict，写入 `reviews/plan-review-report.md`
+- 每段 agent 拿「上游决策摘要 + 本段全量」，产出 `plan-review-<segment>.md`
+- 主代理汇总三段 findings 合成最终 Verdict，写入 `plan-review-report.md`
 
 **跨段脱节 checklist（写进 agent 定义，每段必查）**：
 

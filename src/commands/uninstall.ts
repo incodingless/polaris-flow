@@ -31,6 +31,7 @@ import {
 } from '../core/domain/platforms.js';
 import { getPolarisDir, getPolarisHomeDir, getWorktreeRoot } from '../core/assets/polaris-paths.js';
 import { removePolarisHooksForPlatform } from '../core/install/hooks.js';
+import { removePolarisUnignoreBlocks } from '../core/install/root-gitignore.js';
 import { POLARIS_PLUGIN_NAME, POLARIS_COMMAND_PREFIX } from '../core/config/polaris-constants.js';
 import { PACKAGE_NAME } from '../core/deps/version.js';
 import { detectPackageManager, type PackageManager } from '../core/deps/self-update.js';
@@ -79,6 +80,8 @@ export type UninstallResult = {
   removed: string[];
   keptData: string[];
   removedHooks: number;
+  /** 从项目根 `.gitignore` 移除的「取消忽略 Polaris 资产」托管块数量（仅走到实际删除的路径才有值） */
+  removedGitignoreBlocks?: number;
   npmUninstalled: string[];
   nothingToRemove: boolean;
 };
@@ -510,6 +513,16 @@ export async function runUninstall(
     removedHooks += result.removed;
   }
 
+  // 项目根 .gitignore 里的「取消忽略 Polaris 资产」托管块：Polaris 文件已删，规则一并撤掉
+  let removedGitignoreBlocks = 0;
+  if (!dryRun) {
+    try {
+      removedGitignoreBlocks = await removePolarisUnignoreBlocks(projectPath);
+    } catch (err) {
+      console.error(`    ${red('✗')} .gitignore: ${red((err as Error).message)}`);
+    }
+  }
+
   // program 层：npm 全局卸载（失败不阻断，逐个报告）
   const npmUninstalled: string[] = [];
   for (const { command, args } of plan.npmUninstalls) {
@@ -540,6 +553,7 @@ export async function runUninstall(
     removed,
     keptData,
     removedHooks,
+    removedGitignoreBlocks,
     npmUninstalled,
     nothingToRemove: false,
   };
@@ -554,6 +568,10 @@ export async function runUninstall(
     `    ${dim(tf(lang, 'uninstallSummaryDeleted', { count: removed.length }))}${
       removedHooks > 0
         ? ` · ${dim(tf(lang, 'uninstallSummaryHooks', { count: removedHooks }))}`
+        : ''
+    }${
+      removedGitignoreBlocks > 0
+        ? ` · ${dim(tf(lang, 'uninstallSummaryGitignore', { count: removedGitignoreBlocks }))}`
         : ''
     }`,
   );

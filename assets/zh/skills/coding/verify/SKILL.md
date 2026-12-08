@@ -35,10 +35,10 @@ version: 0.10
 | OpenSpec 四件套 | `openspec/changes/<task_id>/`（proposal / design / specs / tasks） |
 | 深度设计（只读，`runtime.design.status=skipped` 时不存在） | `openspec/changes/<task_id>/detailed-design.md` |
 | 业务档案 | `.polaris/tasks/<task_id>/state.yaml` |
-| 验证报告 | `openspec/changes/<task_id>/reviews/verify-report.md` |
-| 代码评审报告（Step 15，可选） | `openspec/changes/<task_id>/reviews/code-review-report.md` |
-| 测试证据（Step 7 / 11–13） | `openspec/changes/<task_id>/reviews/` 下随验证报告记录：命令 + 退出码 + 输出摘要 + commit SHA |
-| 基线红名单快照（Step 7.3，可选） | `openspec/changes/<task_id>/reviews/baseline-tests.*` |
+| 验证报告 | `openspec/changes/<task_id>/verify-report.md` |
+| 代码评审报告（Step 15，可选） | `openspec/changes/<task_id>/code-review-report.md` |
+| 测试证据（Step 7 / 11–13） | `openspec/changes/<task_id>/` 下随验证报告记录：命令 + 退出码 + 输出摘要 + commit SHA |
+| 基线红名单快照（Step 7.3，可选） | `openspec/changes/<task_id>/baseline-tests.*` |
 | 构建 / 测试执行配置 | `.polaris/config.yaml` 的 `test:` 段（模板见 `templates/config.example.yaml`） |
 | 命令探测脚本 | `$PLUGIN_ROOT/scripts/detect-test-command.mjs`（五槽：`build` / `unit` / `contract` / `integration` / `smoke`） |
 | Metrics | `.polaris/metrics/<timestamp>-metrics.json`（顶层） |
@@ -345,7 +345,7 @@ CI=true <test.commands.unit>
 1. 单元轨跑完 → 有红 → 无基线可用
 2. **先按影响面启发式预填**：失败的测试所覆盖的代码**是否落在本次 diff 内**？命中 → 倾向「本次回归」；未命中 → 倾向「历史欠债」。**预填而非空白**
 3. 展示「红列表 + 预判」+ 三选项（[A] 预判正确 · [B] 修正 · [C] 全部按严格处理）→ 人工勾选
-4. 落盘 `openspec/changes/<task_id>/reviews/baseline-tests.*`（**绑定本 change 的一次性快照**）
+4. 落盘 `openspec/changes/<task_id>/baseline-tests.*`（**绑定本 change 的一次性快照**）
 
 **三条防滥用**：
 
@@ -637,7 +637,7 @@ done
 **通过**：6 项全 OK，无 Critical / Major。
 **不通过** → [验证失败决策](#验证失败决策阻塞点)。
 
-报告：简表 6 项 + PASS/FAIL，写入 `reviews/verify-report.md`（先确保 `openspec/changes/<task_id>/reviews/` 存在）。
+报告：简表 6 项 + PASS/FAIL，写入 `verify-report.md`（先确保 `openspec/changes/<task_id>/` 存在）。
 
 #### 14.2 完整验证（7 项）
 
@@ -662,7 +662,7 @@ done
 
 | 选项 | 动作 |
 |------|------|
-| A | 在 `detailed-design.md` 追加 `## Implementation Divergence` 记录原因（本阶段允许产物；Step 2 只登记工作区状态，追加文件不构成失败）；**`runtime.design.status=skipped` 时无此文件，改为在 `reviews/verify-report.md` 记录偏差** |
+| A | 在 `detailed-design.md` 追加 `## Implementation Divergence` 记录原因（本阶段允许产物；Step 2 只登记工作区状态，追加文件不构成失败）；**`runtime.design.status=skipped` 时无此文件，改为在 `verify-report.md` 记录偏差** |
 | B | 用户确认后回 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}build`（或回 design/tasks，由用户选），更新设计与 specs |
 | C | 确认偏差可接受，继续；报告中记录接受原因与影响 |
 
@@ -737,7 +737,7 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 | `task_spec.task_type` | `code_review` |
 | `task_spec.task_description` | 对本次变更的 diff 做独立代码评审，找缺陷不找风格偏好 |
 | `task_spec.materials` | diff 内容 / 变更文件清单 / `tasks.md` / `specs/` 验收场景 / `detailed-design.md`（若存在） |
-| `task_spec.constraints.output_path` | `openspec/changes/<task_id>/reviews/code-review-report.md` |
+| `task_spec.constraints.output_path` | `openspec/changes/<task_id>/code-review-report.md` |
 | `task_spec.constraints` | 见下方「评审判据」与「硬约束」 |
 | `task_spec.language` | 跟随主会话 |
 
@@ -766,7 +766,7 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 
 1. **回读校验**（派发成功时必做）：报告文件存在 + 模板 ★ 两行已填 + 每条发现带 `文件:行`。不完整 → 允许**重派一次**并附上缺什么；仍不完整 → 记 `NEEDS_CONTEXT`，走降级决策
 2. **校订 ★ 行**（内容由主代理按 `15.1` / `15.2` / `15.3` 的真实执行情况填，subagent 有误或缺失时照实改正）：`评审标识`＝`task_id`；`审查范围`＝base-ref + 变更文件数；`执行者`＝`独立 subagent（平台 / agent）` 或 `降级 · 非独立裁判`——**降级标记不得省略，也不得把降级写成独立评审**
-3. 落盘路径固定 `openspec/changes/<task_id>/reviews/code-review-report.md`（不另起文件名、不落 `.polaris/`）
+3. 落盘路径固定 `openspec/changes/<task_id>/code-review-report.md`（不另起文件名、不落 `.polaris/`）
 4. **SonarQube 回读**（`15.3` 选 B 时）：报告须含扫描结果与门禁判定；缺失 → 按第 1 条的不完整处理（重派一次 → 仍缺则走降级决策）
 
 #### 15.6 判定 + 写入 state
@@ -853,7 +853,7 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 - **不得默认跳过**（与 Step 15 的降级三选项同构：**可降级、必须标**）；跳过必须留原因 —— 否则报告会看起来「全绿」而这层根本没做
 - **与 Step 15 不可互相替代**：Step 15 是机器（独立 subagent）审「**代码写得对不对**」，本步是人审「**写的业务含义对不对**」—— Step 15 没有业务上下文，本步不做逐行代码审查
 - **落盘**：
-  - `reviews/verify-report.md` 的「业务语义确认」段
+  - `verify-report.md` 的「业务语义确认」段
   - 用脚本写 state（**禁止**直接编辑 `state.yaml`）：
 
     ```bash
@@ -870,7 +870,7 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 
 验证通过后：
 
-1. 确保 `openspec/changes/<task_id>/reviews/verify-report.md` 已写完整结论（含 **两轴分级（`complexity_level` / `risk_level`（含复核结论与升档理由）/ `current_tier`）**、Constitution 摘要、overall_score、light/full、各检查项、**Step 4 编译闸门结论**、**Step 2 工作区状态（commit SHA 记法 + 混入的无关改动文件数）**、**Step 7 / 11–13 的测试证据链（命令 + 退出码 + 输出摘要 + commit SHA + 三段判读结论 + flaky 标注 + 各项 `No-Verification`）**、**Step 15 代码评审的回报状态与 Critical/Major 计数**、**Step 16 业务语义确认结论**）
+1. 确保 `openspec/changes/<task_id>/verify-report.md` 已写完整结论（含 **两轴分级（`complexity_level` / `risk_level`（含复核结论与升档理由）/ `current_tier`）**、Constitution 摘要、overall_score、light/full、各检查项、**Step 4 编译闸门结论**、**Step 2 工作区状态（commit SHA 记法 + 混入的无关改动文件数）**、**Step 7 / 11–13 的测试证据链（命令 + 退出码 + 输出摘要 + commit SHA + 三段判读结论 + flaky 标注 + 各项 `No-Verification`）**、**Step 15 代码评审的回报状态与 Critical/Major 计数**、**Step 16 业务语义确认结论**）
 2. 更新 `state.yaml`：
 
 ```bash
@@ -885,9 +885,9 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set runtime.verify.verify_mode=<light|full> \
   --set verify_mode=<light|full> \
   --set runtime.verify.blocked=false \
-  --set runtime.verify.verification_report=openspec/changes/<task_id>/reviews/verify-report.md \
+  --set runtime.verify.verification_report=openspec/changes/<task_id>/verify-report.md \
   --set runtime.verify.codereview_status=<done|degraded_inline|skipped:off|skipped:no_independent_reviewer> \
-  --set runtime.verify.codereview_report=openspec/changes/<task_id>/reviews/code-review-report.md \
+  --set runtime.verify.codereview_report=openspec/changes/<task_id>/code-review-report.md \
   --set runtime.verify.build_command=<探测/确认后的构建命令，如 "npm run build"> \
   --set runtime.verify.test_command=<探测/确认后的单测命令，如 "mvn -B test"> \
   --set runtime.verify.test_result=<passed|failed|no_verification> \
@@ -909,7 +909,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   测试      : <test_result>（<test_command>；已跑槽位 <test_slots>）
   代码评审  : <done|degraded_inline|skipped:off|skipped:no_independent_reviewer>
   业务语义  : <confirmed|skipped_by_user>
-  report    : openspec/changes/<task_id>/reviews/verify-report.md
+  report    : openspec/changes/<task_id>/verify-report.md
 ```
 
 运行 `state next`，`read_file ./policies/auto-transition.md`，按**层级 C 模板**（`NEXT` 为 manual / auto 取对应一套）输出阶段完成提示。
@@ -917,7 +917,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ```text
 [polaris-flow 开发]验证 - 阶段完成，状态已落盘。
-恢复：先读 .polaris/metrics/<timestamp>-metrics.json 与 openspec/changes/<task_id>/reviews/verify-report.md，再从下一步技能的 Step 0 开始。
+恢复：先读 .polaris/metrics/<timestamp>-metrics.json 与 openspec/changes/<task_id>/verify-report.md，再从下一步技能的 Step 0 开始。
 ```
 
 **硬阻断（不得推进 phase）**：
@@ -972,7 +972,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 - `.polaris/metrics/<timestamp>-metrics.json`（**顶层**，勿写进 `tasks/<task_id>/`——ship 合回只扫顶层，写错会随 worktree 移除丢失）已写入且含 `task_id`
 - `verify-report.md` 存在且 `runtime.verify.verification_report` 指向它
 - **测试轨已结清**：所有红已归因（回 build 修掉，或记 `No-Verification`），测试证据链（命令 + 退出码 + 输出摘要 + commit SHA）已落盘
-- 代码评审已按 `review_mode` 处理完毕（`runtime.verify.codereview_status` 已写）；`done` 时 `reviews/code-review-report.md` 已落盘且**结构符合** `polaris{{SKN_SPR}}maintance{{SKN_SPR}}codereview` 的 `templates/review-report.md`（★ 行已填）；`15.3` 启用 SonarQube 时其扫描结论与门禁判定已记入该报告
+- 代码评审已按 `review_mode` 处理完毕（`runtime.verify.codereview_status` 已写）；`done` 时 `code-review-report.md` 已落盘且**结构符合** `polaris{{SKN_SPR}}maintance{{SKN_SPR}}codereview` 的 `templates/review-report.md`（★ 行已填）；`15.3` 启用 SonarQube 时其扫描结论与门禁判定已记入该报告
 - **Step 16 已处理**：`runtime.verify.semantics_review` ∈ `{confirmed, skipped_by_user}`（跳过时原因已记入 `semantics_skip_reason`）
 - `runtime.verify.status=completed`，且 `phase=ship`
 

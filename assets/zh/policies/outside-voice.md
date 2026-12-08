@@ -7,6 +7,7 @@
 - 同行交叉评审 **挑战主审报告 + 提案材料**，不是代码评审，也不是重做主审。
 - 读代码仅用于验证材料中的引用或「复用现有能力」假设（见 agent 六道防线）。
 - **默认询问用户**是否启动；AI 可按复杂度给建议，**不得代决跳过或强制启动**。
+- **例外（档位优先）**：阶段技能按 `workflow.mode` 声明了档位表时，以该表为准 —— `plan` 5.3 即 `tweak` 不执行 / `normal` 询问后 / `strict` 必须执行。本节 OV-1 / OV-2 的默认询问仅适用于**未声明档位表**的阶段。
 
 ## 何时执行本协议
 
@@ -14,9 +15,9 @@
 
 | 阶段 | 主审 agent | 主审报告 |
 |------|------------|----------|
-| plan | `plan-review-agent` | `openspec/changes/<change_id>/reviews/plan-review-report.md` |
-| design  | `design-review-agent`  | `openspec/changes/<change_id>/reviews/design-review-report.md` |
-| tasks   | `tasks-review-agent`    | `openspec/changes/<change_id>/reviews/tasks-review-report.md` |
+| plan | `plan-review-agent` | `openspec/changes/<change_id>/plan-review-report.md` |
+| design  | `design-review-agent`  | `openspec/changes/<change_id>/design-review-report.md` |
+| tasks   | `tasks-review-agent`    | `openspec/changes/<change_id>/tasks-review-report.md` |
 
 然后：`read_file` 本文件（或已安装的 `./policies/outside-voice.md`），按下列步骤。
 
@@ -51,6 +52,8 @@ B. 跳过
 
 - 宿主 `subagent-probe` 为 `inline` / `unsupported`（无独立 subagent）→ 标注 `同行交叉评审: 未运行（当前平台不具备子代理(subagent)派发能力`，**禁止 inline 假跑**。
 
+> 此条**不适用于** `strict` 档：档位表要求必须执行时，无 subagent 由阶段技能（`plan` 5.3）阻断，不在此静默跳过。
+
 ## Step OV-3：派发
 
 1. 按启动模板填充 `task_description`：
@@ -64,7 +67,7 @@ B. 跳过
 
 报告只能由 `openspec-review-agent` 自写 `output_path`：
 
-`openspec/changes/<change_id>/reviews/openspec-review-report.md`
+`openspec/changes/<change_id>/openspec-review-report.md`
 
 主代理确认 `result.artifact_path` 指向本次 `output_path` 后 `read_file` 实际报告。路径不符、文件缺失或为空、SubAgent 以全文回报替代落盘，均视为无效 OV；**禁止**主代理代写、补写、格式化或覆盖报告。
 
@@ -85,4 +88,4 @@ B. 跳过
 
 1. 先处理主审 STATUS / Verdict（BLOCK / Critical 等）
 2. 再处理 OV 中与主审的 tension 及 P0/P1
-3. 修订产物后若触及主审范围 → 重跑主审 agent；OV 是否重跑另询用户（默认：主审重跑后再次询问 OV）
+3. 修订产物后若触及主审范围 → 重跑主审 agent；OV 是否重跑另询用户（默认：主审重跑后再次询问 OV）。阶段技能声明了档位表时按其执行（`plan` 5.3：`strict` 直接重派 / `tweak` 不跑）。

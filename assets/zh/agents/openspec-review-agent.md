@@ -38,7 +38,7 @@ enabledAutoRun: false
 ```text
 Change: <change_id>
 Stage: plan | design | tasks
-PrimaryReport: openspec/changes/<change_id>/reviews/<plan|design|tasks>-review-report.md
+PrimaryReport: openspec/changes/<change_id>/<plan|design|tasks>-review-report.md
 Materials:
   - <路径列表>
 ```

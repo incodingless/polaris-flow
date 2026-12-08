@@ -185,6 +185,15 @@ copyingSkillsFiles:
 skillsCopiedSkipped:
   en: copied,
   zh: 已复制，
+gitignoreUnignoreApplied:
+  en: '.gitignore updated, Polaris files under {dir}/ are no longer ignored'
+  zh: '已更新 .gitignore，{dir}/ 下的 Polaris 文件不再被忽略'
+gitignoreUnignoreParentIgnored:
+  en: '{dir}/ is ignored by {source}, which is outside this repository; add an exception there to track Polaris files'
+  zh: '{dir}/ 被 {source} 忽略，该文件在仓库之外；要跟踪 Polaris 文件需在那里加例外规则'
+uninstallSummaryGitignore:
+  en: '{count} polaris-flow block(s) removed from .gitignore'
+  zh: '已从 .gitignore 移除 {count} 个 polaris-flow 托管块'
 summary:
   en: 'Summary:'
   zh: 摘要：

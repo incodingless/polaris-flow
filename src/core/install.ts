@@ -21,6 +21,7 @@ import { rewritePolarisCliPlatformId } from './install/hook-assets.js';
 import { installPolarisHooksForPlatform } from './install/hooks.js';
 import { initializeProjectLayout } from './install/layout.js';
 import { copyPolarisRules } from './install/rules.js';
+import { syncRootGitignoreUnignore, type UnignoreSyncResult } from './install/root-gitignore.js';
 import { copyPolarisSkillsForPlatform } from './install/skills.js';
 import { copyBundledSkillsToPlatform } from './integrations/bundled-skills.js';
 import { POLARIS_ASSET_KINDS, type CopyStats, type PolarisAssetKind } from './install/types.js';
@@ -61,6 +62,11 @@ export type PolarisInstallResult = {
    * update 用它做托管文件清理（--prune）；init 不消费。
    */
   installedFiles: Record<PolarisAssetKind, string[]>;
+  /**
+   * 项目根 `.gitignore`「取消忽略 Polaris 资产」托管块的同步结果；仅 project 范围且本次涉及
+   * skills / commands / agents 时才有值。
+   */
+  gitignore?: UnignoreSyncResult;
 };
 
 /**
@@ -180,6 +186,25 @@ export async function installPolarisForPlatform(
       )
     : emptyStats();
 
+  // 3.4.1 项目根 .gitignore：平台目录被忽略时追加托管块，只放行 Polaris 自己的文件
+  //     （update 新增 agent 时规则要跟着变，所以每次都同步而不是只在首次写入）
+  let gitignore: UnignoreSyncResult | undefined;
+  if (
+    scope === 'project' &&
+    (selectedKinds('skills') || selectedKinds('commands') || selectedKinds('agents'))
+  ) {
+    const agentFileNames = asset.langDirAssets
+      .filter((a) => a.dir === 'agents')
+      .flatMap((a) => a.files.map((f) => path.basename(f.shortPath)));
+    const ruleFileNames = rules.files.map((f) => path.basename(f));
+    gitignore = await syncRootGitignoreUnignore(
+      projectPath,
+      platform,
+      agentFileNames,
+      ruleFileNames,
+    );
+  }
+
   // 3.5 复制钩子（baseDir 为平台 context 根，如 project/.claude）
   const hooks = selectedKinds('hooks')
     ? await installPolarisHooksForPlatform(
@@ -205,6 +230,7 @@ export async function installPolarisForPlatform(
       // hooks 写的是宿主配置文件，不参与托管文件清理
       hooks: [],
     },
+    gitignore,
   };
 }
 

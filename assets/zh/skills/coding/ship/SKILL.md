@@ -30,7 +30,7 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 | 项 | 路径 / 值 |
 |----|-----------|
 | 业务档案 | `.polaris/tasks/<task_id>/state.yaml` |
-| OpenSpec 变更目录 | `openspec/changes/<task_id>/`（四件套 + intention / detailed-design / `*-design.md` / `reviews/`；归档后进 `openspec/changes/archive/`） |
+| OpenSpec 变更目录 | `openspec/changes/<task_id>/`（四件套 + intention / detailed-design / `*-design.md` / ``；归档后进 `openspec/changes/archive/`） |
 | 产物快照 | `.polaris/archive/<task_id>/`（合回的 **state** 等运行态；叙事文档随 openspec archive） |
 | Metrics（顶层） | `.polaris/metrics/*-metrics.json`（worktree 合回追加到主仓顶层） |
 | ship lock | 主仓 `.polaris/.locks/ship.lock` |
@@ -163,7 +163,7 @@ git switch "$BRANCH"
 - metrics → 主仓 `.polaris/metrics/`
 - overrides 追加 → 主仓 `.polaris/overrides.log`
 - `state.yaml` → `.polaris/archive/<task_id>/`（运行态快照）
-- 叙事文档（intention / detailed-design / `*-design.md` / `reviews/*`）已在 `openspec/changes/<task_id>/`，随后续 `/opsx:archive` 一并归档；**本步不要求**再把 detailed-design 拷进 `.polaris/archive/`
+- 叙事文档（intention / detailed-design / `*-design.md` / `*`）已在 `openspec/changes/<task_id>/`，随后续 `/opsx:archive` 一并归档；**本步不要求**再把 detailed-design 拷进 `.polaris/archive/`
 
 ### Step 5：状态写入
 
@@ -284,7 +284,7 @@ openspec-cn archive "$task_id" --yes
 下一个变更：从入口技能（`tweak` / `normal` / `strict`）重新进入；
 度量回顾：`retro`（**可选** —— 由用户**直接**说「看度量 / 复盘」调用，不经调度层）
 
-恢复：本技能是链路终点。若会话中断，先读 .polaris/tasks/<task_id>/state.yaml 的 runtime.ship.* 与 openspec/changes/<task_id>/reviews/verify-report.md 判断落点（Step 7.1 未执行时先补），再从本技能对应 Step 续跑。
+恢复：本技能是链路终点。若会话中断，先读 .polaris/tasks/<task_id>/state.yaml 的 runtime.ship.* 与 openspec/changes/<task_id>/verify-report.md 判断落点（Step 7.1 未执行时先补），再从本技能对应 Step 续跑。
 ```
 
 #### 7.1 主仓游标重置 + 清理

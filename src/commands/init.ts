@@ -561,6 +561,21 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
           hooks: result.hooks,
         });
 
+        // 根 .gitignore 托管块：只在「平台目录被忽略」时才有动作
+        const gitignore = result.gitignore;
+        if (gitignore?.status === 'applied' || gitignore?.status === 'updated') {
+          log(
+            `  ${green('✓')}  .gitignore ${dim('→')} ${tf(lang, 'gitignoreUnignoreApplied', { dir: plan.platform.contextDir })}`,
+          );
+        } else if (gitignore?.status === 'parent-ignored') {
+          log(
+            `  ${yellow('!')}  .gitignore ${dim('→')} ${tf(lang, 'gitignoreUnignoreParentIgnored', {
+              dir: plan.platform.contextDir,
+              source: gitignore.detail ?? '',
+            })}`,
+          );
+        }
+
         log(
           `  ${green('✓')}  Polaris ${dim('→')} ${plan.platform.name} ${dim(`(${result.skills.copied} ${t(lang, 'skillsCopiedSkipped')} ${result.skills.skipped} ${t(lang, 'hooksSkipped')})`)}`,
         );

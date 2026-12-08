@@ -65,7 +65,7 @@ StandardsRoot: <PLUGIN_ROOT>/tasks
 
 **有则只读：**
 
-- `openspec/changes/<change_id>/reviews/design-review-report.md`
+- `openspec/changes/<change_id>/design-review-report.md`
 - `openspec/changes/<change_id>/intention.md`
 - `openspec/changes/<change_id>/*-design.md`（专项设计；排除四件套 `design.md`）
 

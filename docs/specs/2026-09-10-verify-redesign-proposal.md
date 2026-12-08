@@ -188,7 +188,7 @@ runtime:
       spec_scenarios: { total: 10, automated: 8, manual: 2 }
       drift_count: 0
     no_verification: []                     # 新增（Step 5 产物）
-    verification_report: "openspec/changes/<change_id>/reviews/verify-report.md"
+    verification_report: "openspec/changes/<change_id>/verify-report.md"
     finished_at: "ISO"
 ```
 
