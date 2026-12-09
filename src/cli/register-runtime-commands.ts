@@ -9,6 +9,8 @@ import { stateNextCommand } from '../commands/hooks/state.js';
 import { workflowEntryCommand } from '../commands/hooks/workflow-entry.js';
 import { taskEntryCommand } from '../commands/hooks/task-entry.js';
 import { taskStateEntryCommand } from '../commands/hooks/task-state-entry.js';
+import { splitChildrenCommand } from '../commands/hooks/split-children.js';
+import { finishChildCommand } from '../commands/hooks/finish-child.js';
 import {
   constitutionValidityCommand,
   draftCreateCommand,
@@ -283,6 +285,26 @@ export function registerRuntimeCommands(program: Command): void {
     .option(...PLATFORM_OPTION)
     .action(async (repoRoot: string, draftName: string, changeId: string) => {
       await taskFinalizeCommand(repoRoot, draftName, changeId);
+    });
+
+  program
+    .command('split-children')
+    .description('Specify: build formal child tasks from parent pending_children')
+    .argument('<repo_root>', 'project root')
+    .argument('<parent_task_id>', 'parent task id')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string, parentTaskId: string) => {
+      await splitChildrenCommand(repoRoot, parentTaskId);
+    });
+
+  program
+    .command('finish-child')
+    .description('Ship: remove self from parent pending_children, archive parent when last')
+    .argument('<repo_root>', 'project root')
+    .argument('<child_task_id>', 'child task id')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string, childTaskId: string) => {
+      await finishChildCommand(repoRoot, childTaskId);
     });
 
   program

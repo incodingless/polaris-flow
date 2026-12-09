@@ -114,6 +114,10 @@ export type WorkflowDispatchRow = {
   skill: string | null;
   /** `skill` 的中文显示名（由 `skillLabel` 从阶段表 / 通道表派生）；未登记时为空串 */
   skill_label: string;
+  /** `state.yaml` 顶层 `parent_task_id`（拆分子任务反向指向父任务）；无则为空串 */
+  parent_task_id: string;
+  /** `state.yaml` 顶层 `split_status`（`completed` = 拆分父任务已拆完、等待子任务完成）；无则为空串 */
+  split_status: string;
   /** `state.yaml` 是否读到（`false` = 无法路由，调用方必须阻断而不是猜） */
   state_readable: boolean;
 };
@@ -359,6 +363,8 @@ export async function buildDispatchRow(
     mode_label: modeLabel(mode),
     skill,
     skill_label: skillLabel(kind, skill ?? ''),
+    parent_task_id: String(state?.parent_task_id ?? ''),
+    split_status: String(state?.split_status ?? ''),
     state_readable: state !== null,
   };
 }

@@ -134,7 +134,7 @@ openspec/changes/<change_id>/
 - 写入后文件缺失或为空（§3.1 的机械校验不通过同此）
 - 派发失败 / 超时 / 回读无效（`dispatch.status` 非 `dispatched`、`artifact_path` 未指向本批产物）
 
-> agent 未安装（老项目未跑过 `polaris update`）**不算失败**：按 §3.1 第 2 步退化 inline 生成，并在摘要提示 `polaris-flow init/update` 补齐 —— 阻断会让存量项目完全无法走 plan。
+> agent 未安装（老项目未跑过 `polaris update`）**不算失败**：按 §3.1 第 2 步退化 inline 生成，并在摘要提示 `polaris init/update` 补齐 —— 阻断会让存量项目完全无法走 plan。
 
 前四项属 OpenSpec / 产物问题：回 skill 报错，不静默重试。派发类失败按 `./policies/decision-point.md` 暂停：
 
@@ -205,7 +205,7 @@ ReviewMode: per_batch
 **materials（按序；缺失则跳过并注明）：**
 
 1. 审查基线：`intention.md`（若有），否则主代理注入的 explore 背景段落
-2. `openspec/changes/<change_id>/review-log.md`（若有；供对照上轮遗留）
+2. `openspec/changes/<change_id>/logs/review-log.md`（若有；供对照上轮遗留）
 3. 本批新制品（及审查所需的已冻结前序制品全文或路径）：
    - `proposal.md` / `specs/**` / `design.md` / `tasks.md`（按 Batch 与 Frozen 实际需要）
 
@@ -233,7 +233,7 @@ ReviewMode: per_batch
 
 ### 4.3 追加 `review-log.md`（每轮审查后、主代理必须做）
 
-路径：`openspec/changes/<change_id>/review-log.md`（不存在则创建）。
+路径：`openspec/changes/<change_id>/logs/review-log.md`（不存在则创建）。
 
 每轮仅在 **§4.2 回读校验通过后**，主代理必须将实际报告中的发现摘要**追加**到该文件。`<batch>` 取值为 `proposal` / `specs` / `design` / `tasks` 之一。主代理只写审查日志，不得代写或改写批内审查报告。
 
@@ -244,7 +244,7 @@ ReviewMode: per_batch
 1. 文件已存在 → 只取尾部做锚点，**不读全文**：
 
    ```bash
-   tail -n 20 "openspec/changes/$change_id/reviews/review-log.md"
+   tail -n 20 "openspec/changes/$change_id/logs/review-log.md"
    ```
 
    随后用 `Edit` 以上述尾部为 `old_string`、尾部 + 新条目为 `new_string` 追加。

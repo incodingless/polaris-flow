@@ -227,4 +227,64 @@ describe('task-state', () => {
     const legacy = await loadTaskState(root, 'legacy-nofield');
     expect(legacy?.requirement_type).toBeUndefined();
   });
+
+  it('parent_task_id / split_status / pending_children 读写，存量无字段不崩', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'polaris-task-split-'));
+
+    // 缺省不含三个新字段
+    const taskId = 'split-child-1';
+    const state = createDefaultTaskState({ change_id: taskId, phase: 'specify' });
+    expect(state.parent_task_id).toBe('none');
+    expect(state.split_status).toBeUndefined();
+    expect(state.pending_children).toBeUndefined();
+    await saveTaskState(root, taskId, state);
+
+    // 子任务：写 parent_task_id 并回读
+    const child = await patchTaskState(root, taskId, { parent_task_id: 'split-parent' });
+    expect(child.parent_task_id).toBe('split-parent');
+    expect((await loadTaskState(root, taskId))?.parent_task_id).toBe('split-parent');
+
+    // 父任务：写 split_status + pending_children 并回读
+    const parentId = 'split-parent';
+    const parentState = createDefaultTaskState({ change_id: parentId, phase: 'specify' });
+    await saveTaskState(root, parentId, parentState);
+    const pending = [
+      {
+        task_id: 'child-a',
+        requirement_type: 'business',
+        mode: 'normal',
+        goal: 'g',
+        acceptance: 'a',
+      },
+      {
+        task_id: 'child-b',
+        requirement_type: 'technical',
+        mode: 'strict',
+        depends_on: ['child-a'],
+      },
+    ];
+    const parent = await patchTaskState(root, parentId, {
+      split_status: 'completed',
+      pending_children: pending,
+    });
+    expect(parent.split_status).toBe('completed');
+    expect(parent.pending_children).toHaveLength(2);
+    expect(parent.pending_children?.[1].depends_on).toEqual(['child-a']);
+    const loadedParent = await loadTaskState(root, parentId);
+    expect(loadedParent?.split_status).toBe('completed');
+    expect(loadedParent?.pending_children?.[0].task_id).toBe('child-a');
+
+    // 消费后清空
+    const cleared = await patchTaskState(root, parentId, { pending_children: [] });
+    expect(cleared.pending_children).toEqual([]);
+
+    // 存量无字段文件加载后为 undefined，不崩
+    const legacyPath = getTaskStatePath(root, 'legacy-nofield-split');
+    await mkdir(path.dirname(legacyPath), { recursive: true });
+    await writeFile(legacyPath, 'change_id: "legacy-nofield-split"\nphase: build\n', 'utf-8');
+    const legacy = await loadTaskState(root, 'legacy-nofield-split');
+    expect(legacy?.parent_task_id).toBeUndefined();
+    expect(legacy?.split_status).toBeUndefined();
+    expect(legacy?.pending_children).toBeUndefined();
+  });
 });

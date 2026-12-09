@@ -291,7 +291,13 @@ openspec-cn archive "$task_id" --yes
 
 **必做**（含 `runtime.ship.archive=failed`：OpenSpec 目录仍在原位，仅清 polaris 游标与 tasks 档案）。
 
-调用 `ship-cleanup.mjs`（删 `coding_tasks` 对应 entry + `rm -rf .polaris/tasks/<task_id>{,.snapshot}`）：
+**① 子任务收尾联动（拆分子任务才执行）**：`finish-child.mjs` 读本任务 `parent_task_id` —— `none` 则跳过；否则从父任务 `pending_children` 移除自己，父已无剩余子任务时归档父任务（`intention.md` 归档到 `.polaris/archive/<父id>/` + 复用 `ship-cleanup` 清父任务）。**必须先于 ②**（本任务的 `state.yaml` 此时仍在，`parent_task_id` 读得到）：
+
+```bash
+node "$PLUGIN_ROOT/scripts/finish-child.mjs" "$REPO_ROOT" "$task_id" || exit 1
+```
+
+**② 清理自己**：调用 `ship-cleanup.mjs`（删 `coding_tasks` 对应 entry + `rm -rf .polaris/tasks/<task_id>{,.snapshot}`）：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/ship-cleanup.mjs" "$task_id" "$ORIGIN_REPO" || exit 1

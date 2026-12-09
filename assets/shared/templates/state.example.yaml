@@ -30,7 +30,8 @@ worktree-dir: "<project_root>/.worktree"
 # 任务类型，可选值: coding
 kind: coding
 
-# 需求性质，可选值: business-业务型（用户可见功能）| technical-技术型（库/组件/中间件封装）。默认 business
+# 需求性质，可选值: business-业务型（交付用户可见行为/能力）| technical-技术型（业务语义不变，改质量承诺/技术实体/工程结构）。默认 business
+# technical 内部形态三分（NFR/建设/结构）不落本字段，由 specify 从澄清摘要判定、verify 从产物复核
 requirement_type: "business"
 
 # 变更ID
@@ -39,6 +40,15 @@ change_id: ""
 
 # 任务ID（与 change_id 对齐；draft 阶段为 draft 目录名）
 task_id: ""
+
+# 父任务ID（子任务反向指向父）：'none' = 无父（独立任务）；拆分子任务的值为父任务 id
+parent_task_id: "none"
+
+# 拆分完成标记（父任务用）：completed = 已拆分为 N 个子任务、不再流转 plan，随后归档后清理
+split_status: ""
+
+# 待建子任务清单（父任务用）：specify 拆分裁决写入，建子任务的脚本消费后清空
+pending_children: []
 
 # 阶段，可选值: idle-空闲 | specify-澄清 | plan-提案 | design-设计 | tasks-任务 | build-构建 | verify-验证 | ship-交付
 phase: idle

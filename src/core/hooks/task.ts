@@ -54,6 +54,11 @@ export type FinalizeResult = {
 export type InitOptions = {
   /** 正式任务 id；usesDraft=false 的 kind（如 requirement / prototype）必填 */
   taskId?: string;
+  /**
+   * 直建正式任务（跳过 draft）：即使 kind 的 `usesDraft=true` 也走 direct。
+   * 仅供「拆分建子任务」这类名字已定、无需澄清的场景（`split-children`）；不用于正常入口。
+   */
+  direct?: boolean;
 };
 
 /** @deprecated 使用 InitResult */
@@ -179,14 +184,14 @@ async function resolveInitIdentity(
   layout: TaskKindLayout,
   options: InitOptions,
 ): Promise<ResolvedIdentity> {
-  if (!layout.usesDraft) {
+  if (!layout.usesDraft || options.direct) {
     const taskId = (options.taskId ?? '').trim();
     if (!taskId) {
       return {
         ok: false,
         result: {
           exitCode: 2,
-          message: `kind=${kind} 不使用 draft，须提供 --task-id`,
+          message: `kind=${kind} 直建任务须提供 --task-id（usesDraft=false 或缺省走 direct）`,
         },
       };
     }

@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}intake
 description: "coding 工作流的任务管理与调度中心：恢复在途任务 → 入口判档 → 任务初始化 → 转交阶段技能。由入口技能（tweak / normal / strict）加载，或在用户新建 / 续写 / 恢复 coding 任务时直接使用。不要用于：判断需求是否合格（specify 的职责）、判断档位升降（specify 出口的职责）、产出任何需求 / 设计 / 代码产物。"
-version: 0.6
+version: 0.8
 ---
 
 # Polaris 工作流 - 任务管理与调度（intake）
@@ -9,7 +9,7 @@ version: 0.6
 <HARD-GATE>
 本 skill **仅**负责**任务的生命周期与路由**：恢复分发 → 入口判档 → 任务初始化 → 转交。
 
-- **禁止**在本技能内判断**需求质量**（够不够详细 / 要不要追问）—— 那是 `specify` **澄清**的职责；本技能只判**需求性质**（是不是功能开发需求），见 Step 3 准入检查
+- **禁止**在本技能内判断**需求质量**（够不够详细 / 要不要追问）—— 那是 `specify` **澄清**的职责；本技能只判**需求性质**（是不是需求开发、属哪一类），见 Step 3 准入检查
 - **禁止**在本技能内判断**档位升降** —— 那是 `specify` **出口**的职责；本技能只做**入口粗判**，且只为"选哪个入口技能"
 - **禁止**跳过 Step 1 的在途任务检测直接新建
 - **禁止**在"需求内容为空"或"输入不是功能开发需求"时建任务（准入检查，见 Step 3）
@@ -63,7 +63,7 @@ RTID_EXIT=$?
 ```
 
 - `RTID_EXIT != 0` → **阻断**，按 stderr 处理。
-- 每行含：`task_id` / `worktree_path` / `state_path` / `phase` / `phase_label` / `mode` / `mode_label` / `skill` / `skill_label` / `state_readable`。
+- 每行含：`task_id` / `worktree_path` / `state_path` / `phase` / `phase_label` / `mode` / `mode_label` / `skill` / `skill_label` / `parent_task_id` / `split_status` / `state_readable`。
 
 | 情形 | 动作 |
 |---|---|
@@ -74,12 +74,15 @@ RTID_EXIT=$?
 
 > 🔴 **「新建并行任务」不是无条件可用**：存在**draft 态**在途任务（`task_id` 以 `draft-` 开头 = 需求仍在澄清、尚未 finalize）时**禁止新建** —— 权威判定在 Step 3.2 的 `task-entry --create`（返回 `draft-in-flight`）。Step 1 只需把 draft 态的行**标注出来**，不自行阻断，也不因此**隐藏** B 选项（用户有权表达意图，由 3.2 给出权威理由）。
 
-候选呈现格式：逐行给 `中文(英文)`，中文取不到时只显英文；**draft 态行追加「（draft 态，未 finalize）」**：
+候选呈现格式：逐行给 `中文(英文)`，中文取不到时只显英文；**draft 态行追加「（draft 态，未 finalize）」**；**子任务行（`parent_task_id` ≠ `none` 且非空）追加「（子任务，父：<parent_task_id>）」**；**拆分父任务行（`split_status=completed`）追加「（已拆分，等待子任务）」**：
 
 ```
 - <task_id> (工作流：严格(strict)，阶段：提案(plan)，技能：polaris-coding-plan)
+- <child_id> (工作流：一般(normal)，阶段：指定(specify)，技能：polaris-coding-specify)（子任务，父：<parent_task_id>）
+- <parent_id> (工作流：一般(normal)，阶段：指定(specify)，技能：polaris-coding-specify)（已拆分，等待子任务）
 ```
 
+- ⚠️ **拆分父任务（`split_status=completed`）不转交 specify**：用户选它时，告知「这是已拆分的父任务，请选它的子任务继续」；**不得**为它重新走 clarify、**不得**推进阶段、**不得**归档它（归档由最后一个子任务 ship 触发）。
 - ⚠️ 该行 `state_readable=false` 或 `phase` 为空 → **阻断**：把 `state_path` 交给用户人工确认，不得猜。
 - ⚠️ 该行 `skill` 为 `null` → **阻断**：没有可路由的技能，把 `phase` / `state_path` 交给用户。两种情形：
   - **`retro`（旁路，刻意豁免调度）** → 告诉用户「该行不该由本技能接手 —— 让它**自己**跑（说『看度量 / 复盘』）」。
@@ -114,12 +117,16 @@ RTID_EXIT=$?
 **前置（准入检查）**：分两级，任一不通过即**不建任务**：
 
 1. **非空校验**（H14）：`需求内容` 为空 → 阻断，要求用户先说明要做什么。
-2. **性质判定**：`read_file ./policies/requirement-admission.md`，按其对 `需求内容` 原文 + `附加上下文` 判四态——
+2. **性质判定**：`read_file ./policies/requirement-admission.md`，按其 **§五 判定步骤 + 成分扫描**对 `需求内容` 原文 + `附加上下文` 判——
    - **功能开发** → 放行，继续建任务（`requirement_type` 保持缺省 `business`）
-   - **技术建设** → 放行，继续建任务，并在 3.2 建任务后落 `requirement_type=technical`（见 3.2.1）
-   - **缺陷修复** / **非开发输入** → 按 policy §二 **拒绝**（不建任务，给出路由 / 补全提示），停下等用户改选或补全
+   - **技术需求**（NFR / 建设任一）→ 放行，继续建任务；**全部成分为 technical 时**在 3.2 建任务后落 `requirement_type=technical`（见 3.2.1）
+   - **重构**（跨模块结构重整、需独立等价回归）→ 拒绝，**提示用户走 M12 重构通道**（`polaris{{SKN_SPR}}coding{{SKN_SPR}}refactor`）—— 该技能**当前尚未提供**，未就绪期间按 `block` 阻断
+   - **缺陷修复** / **非开发输入** → 按 policy **§七 拒绝**（不建任务，给出路由 / 补全提示），停下等用户改选或补全
    - **ambiguous** → 按 `./policies/decision-point.md` 问用户，不自行猜
 
+   🔴 **成分扫描结果不是第五态，而是跨上述五态的必做动作**：原文含两类及以上诉求（如「做新功能 + 抽公共组件」）时，**必须**先输出 **§五 成分清单**再处置；放行时 `requirement_type` 按「含任意 `business` 项 → `business`；全部 technical（含重构） → `technical`」定。
+
+> 🔴 **混合成分的拆分决策不在本技能**：由 `specify` 的 `coding/specify/policies/task-split-precheck.md` **S6** 承接（按验收证据类型切）。本技能只负责把成分说全，**不得**自行拆任务或改档。
 > 非空校验（H14）与性质判定都只管"有没有**合格的输入**"；需求够不够详细由被转交的 `specify` 在澄清时解决。
 
 **档位 `<档>` 的取值** = 入口层给出的 `mode`；入口层未给时，把 Step 2 粗判出的 level 按
@@ -181,9 +188,9 @@ CREATE_EXIT=$?
 
 > `task_id` 取的是 `draft_name`：被转交的 `specify` 在 finalize 时会把目录改名成正式 `task_id`，并同步游标条目。
 
-#### 3.2.1 技术建设落盘（仅「技术建设」态）
+#### 3.2.1 性质落盘（仅「全部成分为 technical」）
 
-Step 3 准入判定为**技术建设**时，建任务后补写需求性质：
+Step 3 准入判定的成分清单**不含任何 `business` 项**时，建任务后补写需求性质：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
@@ -192,12 +199,13 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 ```
 
 - `task_id` 取 3.2 返回的 `draft_name`。
-- 缺省值 `business` 已由 `task-entry.mjs` 在初始化时写入，本步只覆盖为 `technical`；`business` 态不执行本步。
+- 缺省值 `business` 已由 `task-entry.mjs` 在初始化时写入，本步只覆盖为 `technical`；含 `business` 项时不执行本步。
+- 🔴 **形态（NFR / 建设 / 结构）不落 `state.yaml`**：它由 `specify` 从澄清摘要判定、`verify` 从产物复核，落 state 会造成两处真相。
 - 非 0 退出 → 按 H12 阻断。
 
 #### 3.3 状态行（H8）
 
-输出：`[polaris-flow 开发]任务管理 - 已建任务：<draft_name>；工作流=<档>；需求性质=<business|technical>；游标已注册`
+输出：`[polaris-flow 开发]任务管理 - 已建任务：<draft_name>；工作流=<档>；需求性质=<business|technical>（成分：<单一|混合 n 项>）；游标已注册`
 
 ### Step 4：转交
 

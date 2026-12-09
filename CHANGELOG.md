@@ -1,5 +1,29 @@
 # Changelog
 
+## What's Changed [0.14.0] - 2026-12-09
+
+### Added
+
+- **`intake` 需求准入改为「六步判定 + 成分扫描」，混合需求产出成分清单而非单标签**: 原准入（`requirement-admission.md`）是「命中即止」的单值判定，一份输入只能落一个性质；「做会员等级功能，顺手把权限判断抽成公共组件」这类需求在入口被强行归作一类，技术项随后散进普通任务、验收时被业务场景当作验收证据（等于没验）。现改为六步按序判定（缺陷 → 有无交付物 → 指标 / 实体 → 结构（重构）→ 行为），命中后**回扫原文识别第二类诉求**，输出成分清单（`# 需求性质初判`：逐项标注 B / T / R 成分、归类、`requirement_type`）。混合成分的拆分决策明确划归 `specify` 的拆分预检 S6 —— `intake` 不拆任务、不改档。`intake` Step 3 与 `hard-stops.md` H15 同步（三态 → 五态，补「技术需求」与「重构」）
+- **准入判据改为「交付物四类 + 五态判定」，重构升为独立态并指向 M12 通道**: 原判据的交付物只有「可复用技术实体」与「量化指标」两种，`原地重构` 一律落「非开发输入」——但 `task-split-precheck.md` 又给重构留了「既有场景全量回归」的验收证据，自相矛盾；跨模块的工程结构调整（目录重组 / 模块边界重划 / 分层 / 依赖方向调整 / 大类拆分）因此无处落地。现交付物四类（行为 / 承诺值 / 技术实体 / 工程结构），判定表由四态扩为**五态**：功能开发、技术需求（NFR / 建设）、**重构**（工程结构）、缺陷修复、非开发输入；并把原先独立的「判定信号」表**并入同一张表**（对象 / 谓语 / 处置三列），消除两表对同一态的两套措辞（重构态此前两处分别写「业务语义不变 + 交付工程结构变化」与「工程结构…行为不变」，技术需求的两条判据也被写了两遍）。**重构态优先走 Polaris 已有的重构入口 M12（`polaris:coding:refactor`）** —— 该技能当前尚未提供（`commands/flow.md` M12 标注未就绪），未就绪期间按 `technical`（结构形态）由 coding 流程承接，产物与验收要求不变（结构变更清单 + 既有场景全量等价回归 + 规格基线零变化）。重构态与缺陷态同构：都是独立态、都**不落 `requirement_type`**（仍为 `technical`）—— 它回答「走哪条链」，不改变性质。重构按**是否需要一次独立的等价回归签收**分流：随手小步（单文件、无独立回归）→ 非开发输入不立项；跨模块重整 → 重构态。**值集不变**（`requirement_type` 仍两值，不引入 `nfr` / `restructure` 枚举），形态由 `specify` / `verify` 从澄清摘要与产物判定、**不落 `state.yaml`**（避免两处真相）
+- **`specify` 技术澄清与验收按形态分派（NFR 指标 / 建设契约 / 结构等价）**: `technical-clarify.md` 此前只有「契约验收 + 消费方验收」两行，NFR（如「首页加载压到 800ms」）套进去会被逼着写一个不存在的 API 契约，结构重整则无验收位置。现 §一验收行改按形态取用；§二探索问题补「指标」方向（基线 / 目标值 / 复测工具 / 劣化边界）；§三 `tweak` 档 L1/L2 按三形态分表；§四验收模板三分 —— NFR（基线 → 目标 → 复测方式 → 回归守卫；写不出基线与测量方法的退回追问，不得落成「更快 / 更稳」）、建设（契约 + 消费方接入无回归）、结构（结构变更清单逐项核对 + 既有场景全量等价回归 + 规格基线零变化），混合形态两类都写
+- **任务拆分改造：父子任务 + 拆分接力（新增 `split-children` / `finish-child`）**: 混合需求拆分为 N 个后，此前 `task-split-precheck.md` §5 要求「每个拆分项走一遍 specify 创建独立 change」，但执行层没有建任务能力、draft 态在途禁止并行新建，该「批量拆分模式」不可执行。现改为父子任务模型：`specify` 拆分裁决后把**全部 N 个拆分项**写入父任务 `state.yaml` 的 `pending_children`（父任务为**纯容器**，不承接子需求、不建 feature 分支、跳过 3.2–3.4 深度澄清），`specify` 5.5.0 拆分出口调新增命令 `split-children`（`src/core/hooks/split-children.ts` + `scripts/split-children.mjs`，与 `task-finalize` 同构的薄包装）逐个建成**正式子任务**——复用 `init` 的 `mode:'direct'` 路径（`InitOptions.direct` 显式开关，`resolveInitIdentity` 支持 `usesDraft=true` 的 coding 直建）、跳过 draft、不碰 `draft-create` 的单 draft 锁、不碰 `task-entry` 路由原语，各写 `parent_task_id` / `workflow.mode` / `requirement_type`。父任务建成子任务后 `split_status=completed`、phase 停在 specify、**`pending_children` 不清空**（转为「未完成子任务追踪清单」）；归档由**最后一个子任务 ship** 触发——新增命令 `finish-child`（`src/core/hooks/finish-child.ts` + `scripts/finish-child.mjs`），子任务 ship 时从父 `pending_children` 移除自己，父已无剩余则 `intention.md` 归档到 `.polaris/archive/<父id>/` + `ship-cleanup` 清父任务（state.yaml 不归档、与工作目录模式同口径）。新增 `task-state` 顶层字段 `parent_task_id`（`'none'` = 无父，哨兵值区分「无父」与「漏写」）/ `split_status` / `pending_children`（全部可选、增量、不套骨架，存量任务读端兜底）
+
+### Changed
+
+- **`specify` 拆分预检补 S6「按性质切」，不拆分时强制记录技术项验收方式**: S1–S5 全部切在 capability / 模块 / 里程碑 / 规模 / 风险隔离上，技术改造既不构成 capability 也不占独立模块，判不出来 ⇒ 混合需求被判「保持单 change」，技术项被淹没。现补 S6：四类验收证据（业务场景 / 量化指标 / 结构等价回归 / 实体消费方）混有二类及以上即命中；命中且成分强耦合时推荐「单 change + 技术项前置批次」而非拆 change（拆 change 只能串行，draft 态在途禁止并行新建）。「可跳过预检」加一条拦截（无混合成分才可跳），否则 S6 在跳过路径上失效。候选拆分项加「性质 / 验收证据」字段（5 → 6 字段）；不拆分时 `intention.md` 强制记录「性质成分 / 技术项验收方式 / 技术项实施顺序」。skill version：specify 0.9 → 0.10、intake 0.6 → 0.7
+- **`specify` 拆分预检 §5/§6/§7 重写为「拆分落地」，5.5 加 5.5.0 拆分出口**: 原 §5「批量拆分模式」循环建 change 不可执行，改为「父任务纯容器 + 全部 N 项写 `pending_children`」（父任务跳过 3.2–3.4、4.2 不建分支）；§6 拆分决策记录拆 / 不拆两种结论；§7 断点恢复按落盘产物（`pending_children` / 拆分决策节）判断停在哪一步。`specify` 5.5 新增 **5.5.0 拆分出口**（检测 `pending_children` 非空 → 调 `split-children` 建子任务 + 父任务标 `split_status=completed` → 自动衔接回 `intake`，短路判档 / 工作位置 / 推进；**父任务不归档**，归档由最后一个子任务 ship 触发）；`auto-transition.md` 加「拆分出口」例外（父任务 `phase` 停在 specify、无下一阶段，不走 `state next` 常规衔接）。`workflow-entry` 的 dispatch row 加 `parent_task_id` / `split_status` 字段，供 `intake` Step 1 候选标注「（子任务，父：<id>）」与「（已拆分，等待子任务）」，后者**不转交 specify**。`ship` Step 7.1 在 `ship-cleanup` 清理自己**之前**先调 `finish-child`。skill version：specify 0.10 → 0.11、intake 0.7 → 0.8
+
+### Removed
+
+- **准入准则删除「增量累积预警」**: 原稿「同一模块连续 3~5 次小优化 → 提示可能为技术债」在 `intake` 无数据源（只读在途任务列表，不读提交历史），硬写会让 AI 编造计数。移出准入，改由 `retro` 的度量项承担（它有跨任务全局 metrics）
+
+### Tests
+
+- 资产相关测试子集全绿：`skills-install` / `manifest` / `state-next` / `phase-validation` / `task-kind-phases` / `prd-skill-next-phase-guard` / `session-start`
+- 任务拆分新增 `split-children` 单测 3 例（父拆 3 → 建 3 个正式子任务、父子关系 / 档位 / 性质正确、父 `pending_children` 保留作追踪清单；空清单无副作用；父 state 读不到 exit 2）、`finish-child` 单测 3 例（独立任务跳过 / 有兄弟只移除自己 / 最后一个归档父）；`task-state` 补三字段读写用例（含 `parent_task_id` 默认 `'none'`）
+- `coding-review-output-contract` 契约测试 plan 的目录准备断言切片从「5.2 主审」同步到「5.0 初始化报告目录」（与 `plan/SKILL.md` 目录准备前移为独立 5.0 小节、一次性建 reviews/logs 目录的重构对齐），全量测试通过
+
 ## What's Changed [0.13.0] - 2026-12-07
 
 ### Added

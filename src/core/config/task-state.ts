@@ -46,6 +46,24 @@ export type TaskWorktreeState = {
   status?: string;
 };
 
+/** 拆分待建子任务（父任务的 `pending_children`；建子任务的脚本消费后清空） */
+export type PendingChild = {
+  /** 子任务正式 id（拆分项 slug） */
+  task_id: string;
+  /** 需求性质：business | technical */
+  requirement_type?: string;
+  /** 建议档位：tweak | normal | strict */
+  mode?: string;
+  /** 依赖的前置子任务 id（预留，首期不启用） */
+  depends_on?: string[];
+  /** 目标（供子任务 specify 澄清） */
+  goal?: string;
+  /** 非目标 */
+  non_goal?: string;
+  /** 验收场景 */
+  acceptance?: string;
+};
+
 /** runtime.specify（intention 路径合并到此；旧 clarify.path 兼容归一） */
 export type TaskRuntimeSpecifyState = {
   intention_path?: string;
@@ -218,11 +236,29 @@ export interface TaskState {
 
   /** 任务类型：coding（开发变更） */
   kind?: string;
-  /** 需求性质：business（业务型，用户可见功能）| technical（技术型，库/组件/中间件封装）。默认 business */
+  /**
+   * 需求性质：`business`（交付用户可见行为 / 能力）| `technical`（业务语义不变，改的是质量承诺
+   * / 可复用技术实体 / 工程结构）。默认 `business`。
+   *
+   * `technical` 内部另有形态三分（NFR / 建设 / 结构），**不落本字段** —— 形态由 `specify` 从澄清
+   * 摘要判定、`verify` 从产物复核，落 state 会造成两处真相。
+   */
   requirement_type?: string;
   change_id?: string;
   /** 旧字段兼容 */
   task_id?: string;
+  /**
+   * 父任务 id（子任务反向指向父）。**`'none'` = 无父（独立任务）**，不是缺省空值 ——
+   * 用哨兵值区分「确实无父」与「程序漏写」。拆分子任务的值为父任务 id。
+   */
+  parent_task_id?: string;
+  /**
+   * 拆分完成标记（父任务用）：`completed` = 已拆分为 N 个子任务、不再流转 plan，
+   * 随后归档后清理。非拆分任务缺省无此字段。
+   */
+  split_status?: string;
+  /** 待建子任务清单（父任务用）：`specify` 拆分裁决写入，建子任务的脚本消费后清空 */
+  pending_children?: PendingChild[];
   phase?: TaskPhase;
 
   /** 复杂度轴：specify Step 5.4 初判（trivial | standard | critical）；做多深 */
@@ -536,6 +572,7 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
     requirement_type: 'business',
     change_id: options.change_id ?? '',
     task_id: task_id,
+    parent_task_id: 'none',
     phase: options.phase ?? 'idle',
     complexity_level: '',
     risk_level: '',
