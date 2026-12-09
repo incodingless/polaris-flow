@@ -9,7 +9,7 @@
  * 建成后**不清空**父任务 `pending_children`：它转为「未完成子任务追踪清单」，每个子任务 ship 时
  * 从中移除自己，最后一个 ship 时归档父任务。
  */
-import { loadTaskState, patchTaskState } from '../config/task-state.js';
+import { loadTaskState, patchTaskState, type TaskState } from '../config/task-state.js';
 import { init } from './task.js';
 import { runTaskStateEntry } from './task-state-entry.js';
 import { runWorkflowEntry } from './workflow-entry.js';
@@ -23,8 +23,96 @@ export type SplitChildrenResult = {
 };
 
 /**
+ * 拆分项合法的需求性质。**只允许这两个值**：`requirement_type` 决定子任务走
+ * 业务验收（Given/When/Then）还是技术验收（契约 + 消费方 / 指标 / 结构等价），
+ * 缺失或非法值一律阻断 —— 见 `assertChildrenValid`。
+ */
+const VALID_REQUIREMENT_TYPES = ['business', 'technical'];
+
+/**
+ * 全量校验拆分项，**在任何子任务建成之前**执行。
+ *
+ * 为什么要前置校验而非边建边校验：边建边报会留下半成品子任务（前几个已建成正式目录并注册游标），
+ * 恢复只能靠 diff 续建；而 `requirement_type` / `depends_on` 的缺陷属于拆分清单本身的错误，应整批打回重填。
+ *
+ * 依赖只允许引用**同一批拆分项**：跨任务依赖（引用已完成任务或批次外任务）没有完成判据 ——
+ * 「是否完成」只能靠父任务 `pending_children` 的收缩来表达，批次外的 id 永远不会出现在该清单里。
+ */
+function validateChildren(pending: NonNullable<TaskState['pending_children']>): string | null {
+  // ① 逐项：task_id 非空且不重复、性质合法
+  const ids = new Set<string>();
+  for (const [i, child] of pending.entries()) {
+    const taskId = (child.task_id ?? '').trim();
+    if (!taskId) {
+      return `pending_children 第 ${i + 1} 项缺 task_id`;
+    }
+    if (ids.has(taskId)) {
+      return `pending_children 含重复 task_id「${taskId}」`;
+    }
+    ids.add(taskId);
+    const type = (child.requirement_type ?? '').trim();
+    if (!VALID_REQUIREMENT_TYPES.includes(type)) {
+      return `子任务 ${taskId} 的 requirement_type 为「${child.requirement_type ?? ''}」，须显式写成 business 或 technical`;
+    }
+  }
+
+  // ② 依赖引用：必须指向本批拆分项、禁自引用
+  for (const child of pending) {
+    const taskId = (child.task_id ?? '').trim();
+    for (const raw of child.depends_on ?? []) {
+      const dep = (raw ?? '').trim();
+      if (!dep) {
+        return `子任务 ${taskId} 的 depends_on 含空值`;
+      }
+      if (dep === taskId) {
+        return `子任务 ${taskId} 的 depends_on 含自身`;
+      }
+      if (!ids.has(dep)) {
+        return `子任务 ${taskId} 依赖「${dep}」，它不在本批拆分项内（跨任务依赖无完成判据）`;
+      }
+    }
+  }
+
+  // ③ 无环：三色 DFS（依赖是「我要等谁」，环 = 永远都等不到）
+  const graph = new Map<string, string[]>(
+    pending.map((c) => [
+      (c.task_id ?? '').trim(),
+      (c.depends_on ?? []).map((d) => (d ?? '').trim()),
+    ]),
+  );
+  const color = new Map<string, 0 | 1 | 2>();
+  const visit = (id: string): string | null => {
+    color.set(id, 1);
+    for (const dep of graph.get(id) ?? []) {
+      const c = color.get(dep) ?? 0;
+      if (c === 1) {
+        return `depends_on 成环：${id} → ${dep}`;
+      }
+      if (c === 0) {
+        const cycle = visit(dep);
+        if (cycle) {
+          return cycle;
+        }
+      }
+    }
+    color.set(id, 2);
+    return null;
+  };
+  for (const id of graph.keys()) {
+    if ((color.get(id) ?? 0) === 0) {
+      const cycle = visit(id);
+      if (cycle) {
+        return cycle;
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * 逐个建子任务：init(direct) 建正式目录 → append-active 注册游标 → 写 parent_task_id / mode /
- * requirement_type。全部成功后标记父任务 `split_status=completed`（`pending_children` 保留作追踪清单）。
+ * requirement_type / depends_on。全部成功后标记父任务 `split_status=completed`
+ * （`pending_children` 保留作追踪清单）。
  */
 export async function createChildTasks(
   repoRoot: string,
@@ -39,12 +127,15 @@ export async function createChildTasks(
     return { exitCode: 0, created: [], message: '无待建子任务（pending_children 为空）' };
   }
 
+  // 先全量校验，再建第一个子任务（任一拆分项性质缺失/非法 → 整批打回，不留半成品）
+  const invalid = validateChildren(pending);
+  if (invalid) {
+    return { exitCode: 2, message: `${invalid}；已中止，未建任何子任务` };
+  }
+
   const created: string[] = [];
   for (const child of pending) {
-    const taskId = (child.task_id ?? '').trim();
-    if (!taskId) {
-      return { exitCode: 2, message: 'pending_children 含空 task_id，已中止' };
-    }
+    const taskId = child.task_id.trim();
 
     // 建正式目录（direct，跳过 draft；已存在则幂等跳过）
     const initRes = await init(repoRoot, 'coding', { taskId, direct: true });
@@ -75,11 +166,14 @@ export async function createChildTasks(
       };
     }
 
-    // 写父子关系 + 档位 + 性质（mode 缺省 normal = 宁严）
-    const sets = [`parent_task_id=${parentTaskId}`, `workflow.mode=${child.mode ?? 'normal'}`];
-    if (child.requirement_type) {
-      sets.push(`requirement_type=${child.requirement_type}`);
-    }
+    // 写父子关系 + 档位 + 性质 + 依赖（mode 缺省 normal = 宁严；性质/依赖已在前置校验保证合法）
+    // 无依赖写 `[]` 而非留空：读端只判空数组，不必区分「字段缺失」与「确实无依赖」。
+    const sets = [
+      `parent_task_id=${parentTaskId}`,
+      `workflow.mode=${child.mode ?? 'normal'}`,
+      `requirement_type=${child.requirement_type.trim()}`,
+      `depends_on=${JSON.stringify((child.depends_on ?? []).map((d) => (d ?? '').trim()))}`,
+    ];
     const wrote = await runTaskStateEntry({
       op: 'set',
       repoRoot,

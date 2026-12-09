@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}specify
 description: "把用户需求经澄清与确认后落地为 intention.md。当用户要求澄清需求、理清「要做什么」、把一句话需求展开成结构化需求文档时使用。不要用于：生成提案四件套（走 plan）、写实施计划（走 tasks）、写代码（走 build）。"
-version: 0.11
+version: 0.13
 ---
 # Polaris 工作流 - 阶段1：澄清
 
@@ -386,7 +386,7 @@ PENDING=$(node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get \
 - `PENDING` 为空 / `[]` → **正常流程**，进 5.5.1。
 - `PENDING` 非空 → 本任务为**拆分父任务**，不进判档 / 工作位置 / 推进，走拆分收尾：
 
-  1. **建子任务**：`node "$PLUGIN_ROOT/scripts/split-children.mjs" "$REPO_ROOT" "$task_id"` —— 逐个建成正式子任务（出生即正式、跳过 draft、各写 `parent_task_id` / `workflow.mode` / `requirement_type`），完成后标记父任务 `split_status=completed`（**不清空** `pending_children`，它转为「未完成子任务追踪清单」）。非 0 退出 → 按 H12 阻断，回报 stderr。
+  1. **建子任务**：`node "$PLUGIN_ROOT/scripts/split-children.mjs" "$REPO_ROOT" "$task_id"` —— 逐个建成正式子任务（出生即正式、跳过 draft、各写 `parent_task_id` / `workflow.mode` / `requirement_type` / `depends_on`），完成后标记父任务 `split_status=completed`（**不清空** `pending_children`，它转为「未完成子任务追踪清单」）。非 0 退出 → 按 H12 阻断，回报 stderr（清单本身有问题：性质缺失/非法、依赖引用批次外、自引用、成环、id 重复 —— 须回 §5.1 修正后重跑，不是重试脚本）。
   2. **输出状态行**：`[polaris-flow 开发]澄清需求 - 拆分完成：父任务 <task_id> 已拆分；子任务 <N> 个已创建（<task_id 列表>）。`
   3. **自动衔接回 `intake`**：带父 task_id，由 `intake` 逐个转交子任务。
   4. 本技能结束（**不 complete-phase、不 state next**）。

@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}verify
 description: "验证 build 产出并落盘测试证据：编译检查、需求验收、合规审计、单元/集成/契约测试、覆盖率与代码评审、人工确认。当用户要求验证实现、跑测试、验收、审计实施产出、落盘测试证据时使用。不要用于：写代码（走 build）、交付与归档（走 ship）。"
-version: 0.10
+version: 0.11
 ---
 
 # Polaris 工作流 - 阶段：验证（verify）
@@ -522,7 +522,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 | 槽 | 探不探 | 触发条件 |
 |---|---|---|
-| `contract` | 探 | 项目存在接口契约源（OpenAPI / Protobuf / Pact / GraphQL schema …），或 `requirement_type=technical`（技术组件的对外 API 即契约源） |
+| `contract` | 探 | 项目存在接口契约源（OpenAPI / Protobuf / Pact / GraphQL schema …），或 `requirement_type=technical`（技术组件的对外 API 即契约源），或**含技术成分的混合单 change**（`requirement_type=business`，但 `intention.md` §任务范围 →「拆分决策」的 `性质成分` 记录有 `technical` 项） |
 | `integration` | 探 | 改动跨模块边界 / DAO / 外部接口 |
 | `smoke` | **仅 `full` 探** | `verify_mode=full` 且槽位存在 |
 
@@ -555,7 +555,9 @@ done
 
 **验什么**：接口契约 —— 函数签名 / 请求响应结构 与 OpenAPI Schema / Protobuf / Pact 契约文件是否一致；字段增删、类型变更、必填性变化。`requirement_type=technical` 时，契约 = 对外公开 API 的签名 / 返回 / 错误语义 / 不变量（不必是 OpenAPI / Pact 文件，库 / 组件的 public API 即契约源），验的是「实现与 plan 锁定的契约 spec 是否一致」。
 
-**兼容性（`requirement_type=technical` 专属）**：改对外 API 签名 / 破坏性变更时，验证下游消费方（现有调用点）替换后无回归——`grep` 全部消费方引用点，逐一确认调用与新契约一致；消费方在同一仓则跑其测试，跨仓则记 `No-Verification: 消费方跨仓` 并在报告标明需消费方侧回归。
+**兼容性（`requirement_type=technical` 或含技术成分的混合单 change）**：改对外 API 签名 / 破坏性变更时，验证下游消费方（现有调用点）替换后无回归——`grep` 全部消费方引用点，逐一确认调用与新契约一致；消费方在同一仓则跑其测试，跨仓则记 `No-Verification: 消费方跨仓` 并在报告标明需消费方侧回归。
+
+> **混合单 change（`requirement_type=business` + 技术成分）的分派口径**：技术成分的清单与验收方式，**唯一来源 = `intention.md` §任务范围 →「拆分决策」节**（`性质成分` 行列出技术项，`技术项验收方式` 行给出指标 / 结构等价 / 实体+消费方）。按该节逐项验收，**不得**因为任务级 `requirement_type=business` 就整段跳过 —— 那正是 S6 拆分预检与 §6 记录要防的「技术项被业务场景当作验收证据」。
 
 **触发**：Step 10 探到 `contract` 槽。
 
@@ -870,7 +872,7 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 
 验证通过后：
 
-1. 确保 `openspec/changes/<task_id>/verify-report.md` 已写完整结论（含 **两轴分级（`complexity_level` / `risk_level`（含复核结论与升档理由）/ `current_tier`）**、Constitution 摘要、overall_score、light/full、各检查项、**Step 4 编译闸门结论**、**Step 2 工作区状态（commit SHA 记法 + 混入的无关改动文件数）**、**Step 7 / 11–13 的测试证据链（命令 + 退出码 + 输出摘要 + commit SHA + 三段判读结论 + flaky 标注 + 各项 `No-Verification`）**、**Step 15 代码评审的回报状态与 Critical/Major 计数**、**Step 16 业务语义确认结论**）
+1. 确保 `openspec/changes/<task_id>/verify-report.md` 已写完整结论（含 **两轴分级（`complexity_level` / `risk_level`（含复核结论与升档理由）/ `current_tier`）**、Constitution 摘要、overall_score、light/full、各检查项、**Step 4 编译闸门结论**、**Step 2 工作区状态（commit SHA 记法 + 混入的无关改动文件数）**、**Step 7 / 11–13 的测试证据链（命令 + 退出码 + 输出摘要 + commit SHA + 三段判读结论 + flaky 标注 + 各项 `No-Verification`）**、**Step 15 代码评审的回报状态与 Critical/Major 计数**、**Step 16 业务语义确认结论**、**技术成分验收结论（仅混合单 change：逐项列技术项 + 其验收方式与实际结论）**）
 2. 更新 `state.yaml`：
 
 ```bash

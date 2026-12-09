@@ -47,8 +47,13 @@ parent_task_id: "none"
 # 拆分完成标记（父任务用）：completed = 已拆分为 N 个子任务、不再流转 plan，随后归档后清理
 split_status: ""
 
-# 待建子任务清单（父任务用）：specify 拆分裁决写入，建子任务的脚本消费后清空
+# 待建子任务清单（父任务用）：specify 拆分裁决写入，建子任务的脚本消费后转为「未完成子任务追踪清单」
+# 每项必含 task_id / requirement_type（business|technical）；depends_on 只允许引用本批拆分项
 pending_children: []
+
+# 前置依赖（子任务用）：split-children 从父 pending_children[].depends_on 抄写。
+# 「依赖是否完成」= 是否已从父 pending_children 移除（finish-child 在依赖项 ship 时执行）
+depends_on: []
 
 # 阶段，可选值: idle-空闲 | specify-澄清 | plan-提案 | design-设计 | tasks-任务 | build-构建 | verify-验证 | ship-交付
 phase: idle

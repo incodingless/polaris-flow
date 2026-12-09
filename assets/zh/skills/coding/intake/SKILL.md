@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}intake
 description: "coding 工作流的任务管理与调度中心：恢复在途任务 → 入口判档 → 任务初始化 → 转交阶段技能。由入口技能（tweak / normal / strict）加载，或在用户新建 / 续写 / 恢复 coding 任务时直接使用。不要用于：判断需求是否合格（specify 的职责）、判断档位升降（specify 出口的职责）、产出任何需求 / 设计 / 代码产物。"
-version: 0.8
+version: 0.10
 ---
 
 # Polaris 工作流 - 任务管理与调度（intake）
@@ -63,7 +63,7 @@ RTID_EXIT=$?
 ```
 
 - `RTID_EXIT != 0` → **阻断**，按 stderr 处理。
-- 每行含：`task_id` / `worktree_path` / `state_path` / `phase` / `phase_label` / `mode` / `mode_label` / `skill` / `skill_label` / `parent_task_id` / `split_status` / `state_readable`。
+- 每行含：`task_id` / `worktree_path` / `state_path` / `phase` / `phase_label` / `mode` / `mode_label` / `skill` / `skill_label` / `parent_task_id` / `split_status` / `depends_on` / `blocked_by` / `state_readable`。
 
 | 情形 | 动作 |
 |---|---|
@@ -74,15 +74,17 @@ RTID_EXIT=$?
 
 > 🔴 **「新建并行任务」不是无条件可用**：存在**draft 态**在途任务（`task_id` 以 `draft-` 开头 = 需求仍在澄清、尚未 finalize）时**禁止新建** —— 权威判定在 Step 3.2 的 `task-entry --create`（返回 `draft-in-flight`）。Step 1 只需把 draft 态的行**标注出来**，不自行阻断，也不因此**隐藏** B 选项（用户有权表达意图，由 3.2 给出权威理由）。
 
-候选呈现格式：逐行给 `中文(英文)`，中文取不到时只显英文；**draft 态行追加「（draft 态，未 finalize）」**；**子任务行（`parent_task_id` ≠ `none` 且非空）追加「（子任务，父：<parent_task_id>）」**；**拆分父任务行（`split_status=completed`）追加「（已拆分，等待子任务）」**：
+候选呈现格式：逐行给 `中文(英文)`，中文取不到时只显英文；**draft 态行追加「（draft 态，未 finalize）」**；**子任务行（`parent_task_id` ≠ `none` 且非空）追加「（子任务，父：<parent_task_id>）」**；**拆分父任务行（`split_status=completed`）追加「（已拆分，等待子任务）」**；**依赖未完成的子任务行（`blocked_by` 非空）追加「（依赖未完成：<ids>）」**：
 
 ```
 - <task_id> (工作流：严格(strict)，阶段：提案(plan)，技能：polaris-coding-plan)
 - <child_id> (工作流：一般(normal)，阶段：指定(specify)，技能：polaris-coding-specify)（子任务，父：<parent_task_id>）
+- <child_id_2> (工作流：一般(normal)，阶段：指定(specify)，技能：polaris-coding-specify)（子任务，父：<parent_task_id>）（依赖未完成：<blocked_by 列表>）
 - <parent_id> (工作流：一般(normal)，阶段：指定(specify)，技能：polaris-coding-specify)（已拆分，等待子任务）
 ```
 
 - ⚠️ **拆分父任务（`split_status=completed`）不转交 specify**：用户选它时，告知「这是已拆分的父任务，请选它的子任务继续」；**不得**为它重新走 clarify、**不得**推进阶段、**不得**归档它（归档由最后一个子任务 ship 触发）。
+- ⚠️ **`blocked_by` 非空的子任务不转交**：用户选它时，告知「它依赖的 <ids> 还没 ship，先完成 <ids>」并**停下等用户改选**；**不得**用「先做一半也行」为它开路 —— 依赖未完成就开工，业务项会建在被推翻的接口上。判据由 `workflow-entry` 算好（= `depends_on` ∩ 父任务未完成的 `pending_children`），**本技能不自己推导、也不缓存**：依赖项 ship 后 `finish-child` 会把它从父清单移除，下次读到的 `blocked_by` 自然为空。**上游已指定 `task_id` 时本条同样生效**（不因「上游指定」就跳过拦截），此时回落到 A/B/C 让用户改选。
 - ⚠️ 该行 `state_readable=false` 或 `phase` 为空 → **阻断**：把 `state_path` 交给用户人工确认，不得猜。
 - ⚠️ 该行 `skill` 为 `null` → **阻断**：没有可路由的技能，把 `phase` / `state_path` 交给用户。两种情形：
   - **`retro`（旁路，刻意豁免调度）** → 告诉用户「该行不该由本技能接手 —— 让它**自己**跑（说『看度量 / 复盘』）」。

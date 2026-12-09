@@ -50,11 +50,15 @@ export type TaskWorktreeState = {
 export type PendingChild = {
   /** 子任务正式 id（拆分项 slug） */
   task_id: string;
-  /** 需求性质：business | technical */
-  requirement_type?: string;
+  /**
+   * 需求性质：business | technical（**必填**）。
+   * 拆分项的性质决定子任务走哪套澄清 / 验收语义，缺失即阻断（`split-children` 校验），
+   * 不得靠 `init` 的默认 `business` 兜底 —— 技术项被静默做成业务任务，验收就等于没验。
+   */
+  requirement_type: string;
   /** 建议档位：tweak | normal | strict */
   mode?: string;
-  /** 依赖的前置子任务 id（预留，首期不启用） */
+  /** 依赖的前置子任务 id（只允许同一批拆分项；`split-children` 校验存在性、自引用与成环） */
   depends_on?: string[];
   /** 目标（供子任务 specify 澄清） */
   goal?: string;
@@ -257,8 +261,16 @@ export interface TaskState {
    * 随后归档后清理。非拆分任务缺省无此字段。
    */
   split_status?: string;
-  /** 待建子任务清单（父任务用）：`specify` 拆分裁决写入，建子任务的脚本消费后清空 */
+  /** 待建子任务清单（父任务用）：`specify` 拆分裁决写入，建子任务的脚本消费后转为追踪清单 */
   pending_children?: PendingChild[];
+  /**
+   * 子任务的前置依赖（子任务用）：`split-children` 从父任务 `pending_children[].depends_on` 抄写。
+   * **只允许引用同一批拆分的其他子任务 id**（跨任务依赖无完成判据，不在此字段表达）。
+   *
+   * 「依赖是否完成」的唯一判据 = 该依赖项**已不在父任务 `pending_children`**
+   * （`finish-child` 是唯一收缩点：子任务 ship 时才移除自己）。
+   */
+  depends_on?: string[];
   phase?: TaskPhase;
 
   /** 复杂度轴：specify Step 5.4 初判（trivial | standard | critical）；做多深 */

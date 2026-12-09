@@ -118,6 +118,13 @@ export type WorkflowDispatchRow = {
   parent_task_id: string;
   /** `state.yaml` 顶层 `split_status`（`completed` = 拆分父任务已拆完、等待子任务完成）；无则为空串 */
   split_status: string;
+  /** `state.yaml` 顶层 `depends_on`（拆分出的子任务才有；非子任务为空数组） */
+  depends_on: string[];
+  /**
+   * **未完成**的前置依赖 = `depends_on` ∩ 父任务 `pending_children`。
+   * 非空 ⇒ 该子任务的前置还没 ship，调用方（`intake`）必须标注并**禁止转交**；空 ⇒ 可开工。
+   */
+  blocked_by: string[];
   /** `state.yaml` 是否读到（`false` = 无法路由，调用方必须阻断而不是猜） */
   state_readable: boolean;
 };
@@ -332,6 +339,39 @@ export async function sortByUpdatedAt(
 }
 
 /**
+ * 子任务的**未完成**前置依赖。
+ *
+ * 判据唯一出处 = `finish-child`：子任务 ship 时把自己从父任务 `pending_children` 移除，
+ * 所以「还留在父清单里」⇔ 未 ship ⇔ 未完成。不新增任何完成标记字段（避免两处真相）。
+ *
+ * 父任务读不到（无父 / 已被最后一个子任务触发归档）→ 一律视为无阻断：
+ * 父归档意味着 `pending_children` 已空，此时不可能还有未完成的前置。
+ *
+ * 拆分父任务是**纯容器、不建 worktree**（`specify` 5.5.0 直接退出），故其 state 恒在主仓，
+ * `resolveTaskStatePath` 传空 worktree 路径即可。
+ */
+async function computeBlockedBy(
+  repoRoot: string,
+  kind: WorkflowTaskKind,
+  parentTaskId: string,
+  dependsOn: string[],
+): Promise<string[]> {
+  if (!parentTaskId || parentTaskId === 'none' || dependsOn.length === 0) {
+    return [];
+  }
+  const parentState = await loadTaskStateFromFile(
+    resolveTaskStatePath(repoRoot, kind, parentTaskId, ''),
+  );
+  if (!parentState) {
+    return [];
+  }
+  const pendingIds = new Set(
+    (parentState.pending_children ?? []).map((c) => (c.task_id ?? '').trim()),
+  );
+  return dependsOn.filter((id) => pendingIds.has(id));
+}
+
+/**
  * 构造 `get-active-changes --format full` 的单行：游标条目 + 该任务 `state.yaml` 的运行态。
  *
  * 阶段**不来自游标**（游标里没有该字段），而来自 `state_path` 指向的那个文件；
@@ -353,6 +393,9 @@ export async function buildDispatchRow(
   // 与 `state.yaml` 里同名的 `verify_mode` 无关（那是验证强度，另一个维度）。
   const mode = normalizeMode(String(state?.workflow?.mode ?? ''));
   const skill = skillForModePhase(kind, phase);
+  const parentTaskId = String(state?.parent_task_id ?? '');
+  const dependsOn = Array.isArray(state?.depends_on) ? state.depends_on.map(String) : [];
+  const blockedBy = await computeBlockedBy(repoRoot, kind, parentTaskId, dependsOn);
   return {
     task_id: taskId,
     worktree_path: worktreePath ?? '',
@@ -363,8 +406,10 @@ export async function buildDispatchRow(
     mode_label: modeLabel(mode),
     skill,
     skill_label: skillLabel(kind, skill ?? ''),
-    parent_task_id: String(state?.parent_task_id ?? ''),
+    parent_task_id: parentTaskId,
     split_status: String(state?.split_status ?? ''),
+    depends_on: dependsOn,
+    blocked_by: blockedBy,
     state_readable: state !== null,
   };
 }
