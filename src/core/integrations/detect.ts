@@ -8,9 +8,9 @@ import path from 'path';
 import { execFileSync } from 'child_process';
 
 import { fileExists, readDir } from '../../utils/file-system.js';
-import { PLATFORMS, type Platform } from '../domain/platforms.js';
+import { PLATFORMS, type Platform } from '../platform/platforms.js';
 import type { InstallScope } from '../config/polaris-project-config.js';
-import { getPlatformContextDir } from '../domain/platforms.js';
+import { getPlatformContextDir } from '../platform/platforms.js';
 import { SUPERPOWERS_MARKERS, findDependency } from '../deps/registry.js';
 import { POLARIS_SELF_PROBE, probeInSkillsDir } from '../deps/probe.js';
 

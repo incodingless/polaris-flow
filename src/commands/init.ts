@@ -50,7 +50,7 @@ import {
 } from '../core/deps/npm.js';
 import { getAssetsDir, getGlobalPolarisConfigSrc } from '../core/assets/manifest.js';
 import { getGlobalPolarisConfigPath } from '../core/assets/polaris-paths.js';
-import { getPlatformContextDir } from '../core/domain/platforms.js';
+import { getPlatformContextDir } from '../core/platform/platforms.js';
 import { resolveHooksConfigPath } from '../core/install/hooks.js';
 import { bold, dim, cyan, green, yellow, red, blue, drawBox } from '../utils/color.js';
 import {

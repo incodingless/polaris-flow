@@ -94,7 +94,7 @@ polaris-flow state next <change-name>
 | Qoder | 点击 Smart Context Control 的**「压缩当前会话」按钮**（用量 >40% 才可用；对话早期与生成中禁用） | 输入 `/compact` | — | 「新建会话」New Chat |
 
 **提示语里写什么**：不查上表，直接用 SessionStart 注入的 `CONTEXT_COMPRESSION_ACTION`。
-它由 `src/core/domain/platforms.ts` 的 `compressionAction` 按下面规则生成：
+它由 `src/core/platform/platforms.ts` 的 `compressionAction` 按下面规则生成：
 
 - 宿主形态只认 `.polaris/config.yaml` 的 `host-form`（`ide` / `cli`）；未声明 = 未知，不猜。
 - 形态已知 → 取该形态的动作；未知 → 两种形态的描述用「；或 」合并（两侧相同时只留一条）；

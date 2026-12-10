@@ -15,7 +15,7 @@ import {
   resolveCommandNamespace,
 } from '../../src/core/install/commands.js';
 import { SKILL_NAME_PREFIX_PLACEHOLDER } from '../../src/core/install/skills.js';
-import { PLATFORMS } from '../../src/core/domain/platforms.js';
+import { PLATFORMS } from '../../src/core/platform/platforms.js';
 
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;
 const cursor = PLATFORMS.find((p) => p.id === 'cursor')!;

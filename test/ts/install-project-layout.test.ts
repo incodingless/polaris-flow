@@ -19,7 +19,7 @@ import {
   getWorktreeRoot,
   WORKTREE_CONTAINER_EXCLUDE,
 } from '../../src/core/assets/polaris-paths.js';
-import { PLATFORMS } from '../../src/core/domain/platforms.js';
+import { PLATFORMS } from '../../src/core/platform/platforms.js';
 
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;
 

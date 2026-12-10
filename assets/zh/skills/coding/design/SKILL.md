@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}design
 description: "把 plan 阶段的高层 design.md 深化为可实施的详细技术设计（detailed-design.md）并完成评审。当用户要求深化设计、细化技术方案、产出详细设计文档时使用。不要用于：生成高层方案（走 plan）、拆实施任务（走 tasks）、写代码（走 build）。"
-version: 0.6
+version: 0.7
 ---
 
 # Polaris 工作流 - 阶段：深度设计（design）
@@ -180,7 +180,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
    mkdir -p "$REPO_ROOT/openspec/changes/$task_id/reviews"
    ```
 
-   调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 工具判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=detailed-design-review-agent` 的项）、`task_spec`：
+   调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 工具判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=detailed-design-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
    - `task_description`: 对 detailed-design 与各专项设计做独立评审，并按 `specialty-precheck.md` 比对「预检结论 vs 实际落盘」；评审标准在 `detailed-design-review-agent` 定义内（frontmatter 已载入）。
@@ -208,7 +208,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
 2. 按复杂度给出建议，decision-point：**A 启动** / **B 跳过**（AI 不得代决）。
 3. 用户选 A → 填充 `./templates/outside-voice-prompt.tmpl.md`，派发 `openspec-ov-review-agent`。
 
-   调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
+   调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
    - `task_description`: 填充后的 `./templates/outside-voice-prompt.tmpl.md`（`Change` / `Stage` / `PrimaryReport` + 主审 findings 摘录；摘录从刚落盘的 `reviews/design-review-report.md` 提取，**不含**用户对 findings 的采纳决策）

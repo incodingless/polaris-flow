@@ -25,7 +25,7 @@ import {
 } from '../core/deps/registry.js';
 import { acquireDependency } from '../core/deps/install-dependency.js';
 import { resolveLatestVersion } from '../core/deps/latest-version.js';
-import { PLATFORMS, getPlatformSkillsDir, type Platform } from '../core/domain/platforms.js';
+import { PLATFORMS, getPlatformSkillsDir, type Platform } from '../core/platform/platforms.js';
 import { getCurrentVersion, printVersionInfo, PACKAGE_NAME } from '../core/deps/version.js';
 import {
   buildGlobalInstallInvocation,

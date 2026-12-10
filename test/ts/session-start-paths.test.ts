@@ -33,21 +33,18 @@ describe('SessionStart path injection mapping', () => {
     expect(env.CONTEXT_DIR).toBe(corePaths.contextDir);
     expect(env.SUPPORTS_SUBAGENT).toBe('true');
     expect(env.PLATFORM_DEGRADATION).toBe('');
+    // 询问是高频动作：工具名随会话注入，技能优先读它
     expect(env.ASK_TOOL_NAME).toBe('AskUserQuestion');
     expect(env.SUBAGENT_PROBE_CACHE).toBe(getSubagentProbeCachePath(corePaths.repoRoot));
   });
 
-  it('ASK_TOOL_NAME 覆盖可运行 skills 的宿主（WorkBuddy / CodeBuddy 不进 PLATFORMS）', () => {
-    for (const id of ['codebuddy', 'workbuddy', 'claude', 'cursor', 'trae-cn']) {
-      expect(toSessionRuntimeEnv({ ...corePaths, platformId: id }).ASK_TOOL_NAME).toBe(
-        'AskUserQuestion',
-      );
-    }
-  });
-
-  it('qoder 与未登记宿主注入空 ASK_TOOL_NAME（走文本降级）', () => {
-    for (const id of ['qoder', 'nope', '']) {
-      expect(toSessionRuntimeEnv({ ...corePaths, platformId: id }).ASK_TOOL_NAME).toBe('');
+  it('ASK_TOOL_NAME 取自工具映射表：登记了询问工具的宿主才有值', () => {
+    const ask = (id: string) => toSessionRuntimeEnv({ ...corePaths, platformId: id }).ASK_TOOL_NAME;
+    expect(ask('trae-cn')).toBe('AskUserQuestion');
+    expect(ask('cursor')).toBe('AskQuestion');
+    // 不提供 / 未登记 → 空串，技能改读安装时展开进正文的说明
+    for (const id of ['qoder', 'claude', 'nope', '']) {
+      expect(ask(id), id).toBe('');
     }
   });
 

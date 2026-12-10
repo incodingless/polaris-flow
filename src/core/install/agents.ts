@@ -1,12 +1,13 @@
 /**
- * 将 agent 定义安装到平台 agents 目录；按平台映射 tools，并写入 config 解析出的 model。
+ * 将 agent 定义安装到平台 agents 目录；按平台把统一工具名翻译成 agent 白名单写法，并写入 config 解析出的 model。
  */
 import path from 'path';
 import { readFile, writeFile } from 'fs/promises';
 
 import { ensureDir, fileExists } from '../../utils/file-system.js';
 import { Assets } from '../assets/manifest.js';
-import { type Platform } from '../domain/platforms.js';
+import { type Platform } from '../platform/platforms.js';
+import { mapAgentTools as resolveAgentTools } from '../platform/tools.js';
 import { loadPolarisConfig, resolveAgentModel } from '../config/polaris-project-config.js';
 import type { CopyStats } from './types.js';
 
@@ -60,8 +61,14 @@ export async function copyPolarisAgents(
       }
 
       const raw = await readFile(file.fullPath, 'utf-8');
-      const toolsCsv = mapAgentTools(platform, extractToolsCsv(raw));
-      const rewritten = rewriteAgentFrontmatter(raw, toolsCsv, model);
+      // 源名不是统一工具名 → 抛错阻断安装；宿主没登记的工具 → 显式丢弃并告警
+      const mapping = resolveAgentTools({ platformId: platform.id }, extractToolsCsv(raw));
+      if (mapping.dropped.length > 0) {
+        console.warn(
+          `    ↳ agent ${parsed.fileName}: 平台 ${platform.id} 未登记统一工具 ${mapping.dropped.join(', ')}，已从 tools 白名单丢弃`,
+        );
+      }
+      const rewritten = rewriteAgentFrontmatter(raw, mapping.tools, model);
       await ensureDir(path.dirname(dest));
       await writeFile(dest, rewritten, 'utf-8');
       copied += 1;
@@ -77,21 +84,6 @@ export async function copyPolarisAgents(
 function extractToolsCsv(raw: string): string {
   const match = raw.match(/^tools:\s*(.*)$/m);
   return match?.[1]?.trim() ?? '';
-}
-
-/**
- * 将资产 frontmatter 中的规范工具 CSV 映射为平台实际工具名（保序去重）。
- */
-export function mapAgentTools(platform: Platform, toolsCsv: string): string {
-  const tools = new Set<string>();
-  for (const part of toolsCsv.split(',')) {
-    const name = part.trim();
-    if (!name) continue;
-    const resolved = platform.agentToolMap[name];
-    if (resolved === undefined) continue;
-    tools.add(resolved);
-  }
-  return Array.from(tools).sort().join(', ');
 }
 
 /**

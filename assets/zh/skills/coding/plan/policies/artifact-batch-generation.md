@@ -75,7 +75,7 @@ openspec/changes/<change_id>/
    读 SessionStart 注入（`SUPPORTS_SUBAGENT` / `PLATFORM_DEGRADATION`）：
    - `PLATFORM_DEGRADATION=inline|unsupported`，或 probe 后 `agents` 为空 / 无 `openspec-artifact-generate-agent` → **本批改走 §3.2 inline 生成**，标注原因；agent 缺失时另提示 `polaris-flow init/update`。此时把 `runtime.plan.generate_mode` 落为 `inline`（退化必须同步 state，否则续跑读错模式）
    - 可用 → 继续（`SUPPORTS_SUBAGENT=true` 仍须 probe）
-3. **派发**（调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")`；`agent` 取 probe 结果中 `id=openspec-artifact-generate-agent` 的项）
+3. **派发**（调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch`；`agent` 取 probe 结果中 `id=openspec-artifact-generate-agent` 的项）
 
    - `task_type`: `doc_writing`
    - `task_description`：填充 `./assets/generator-prompt.md`（`Change` / `Batch` / `Frozen` / `WorkingDir` / `RequirementType` / `Language` / `SourcePrompt`）—— 撰写规则与「intention 节 → 四件套」映射单源在该文件，**主代理不复制、不预读**
@@ -182,7 +182,7 @@ openspec/changes/<change_id>/
   mkdir -p "$REPO_ROOT/openspec/changes/$change_id/reviews"
   ```
 
-- 调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 派发（D-0 → D-1 / D-2，见该技能 `references/dispatch-execute.md`）
+- 调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 派发（D-0 → D-1 / D-2，见该技能 `references/dispatch-execute.md`）
 
 **调用时必须告知审查者：**
 

@@ -91,6 +91,17 @@ describe('scanSubagents', () => {
     expect(agents.every((a) => a.source === 'builtin')).toBe(true);
   });
 
+  it('tools 归一为 Polaris 统一工具名（按宿主反查，认不出的原样保留）', async () => {
+    const repo = await mkdtemp(path.join(os.tmpdir(), 'polaris-scan-'));
+    await writeAgent(
+      repo,
+      path.join('.agents', 'host-names.md'),
+      '---\ndescription: Host vocabulary\ntools: read, bash, mcp__x__y\n---\n',
+    );
+    const [agent] = await scanSubagents(repo, 'claude');
+    expect(agent.tools).toEqual(['read_file', 'execute_command', 'mcp__x__y']);
+  });
+
   it('qoder 不扫，返回 []', async () => {
     const repo = await mkdtemp(path.join(os.tmpdir(), 'polaris-scan-'));
     await writeAgent(

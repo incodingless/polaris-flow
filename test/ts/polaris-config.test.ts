@@ -17,7 +17,7 @@ import {
   savePolarisConfig,
   writeProjectPolarisConfigIfMissing,
 } from '../../src/core/config/polaris-project-config.js';
-import { PLATFORMS } from '../../src/core/domain/platforms.js';
+import { PLATFORMS } from '../../src/core/platform/platforms.js';
 import { getWorktreeRoot } from '../../src/core/assets/polaris-paths.js';
 
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;

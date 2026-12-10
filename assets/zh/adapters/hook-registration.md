@@ -5,7 +5,7 @@
 > | 内容 | 唯一来源 |
 > |------|----------|
 > | 落盘路径、合并语义、command 改写 | `src/core/install/hooks.ts` |
-> | 平台字段（`supportsHooks` / `hookFormat` / `hooksConfigFile` / `contextDir` / `globalContextDir`） | `src/core/domain/platforms.ts` |
+> | 平台字段（`supportsHooks` / `hookFormat` / `hooksConfigFile` / `contextDir` / `globalContextDir`） | `src/core/platform/platforms.ts` |
 > | 注册模板 | `assets/shared/hooks.json` |
 > | hook 脚本（语言中立） | `assets/shared/hooks/` |
 

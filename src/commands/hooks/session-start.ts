@@ -20,10 +20,10 @@ import { getPolarisCacheDir, getSubagentProbeCachePath } from '../../core/assets
 import {
   PLATFORMS,
   getSkillsLayout,
-  resolveAskToolName,
   resolveCompressionAction,
   resolveSubagentCapability,
-} from '../../core/domain/platforms.js';
+} from '../../core/platform/platforms.js';
+import { resolveAskToolName } from '../../core/platform/tools.js';
 import { createHookIo, writeTtyLine } from '../../core/hooks/hook-io.js';
 import { runSessionStart, type SessionStartPaths } from '../../core/hooks/session-start.js';
 import {
@@ -51,8 +51,8 @@ export type SessionRuntimePaths = {
   /** 宿主形态：'ide' | 'cli' | ''（空串 = 未声明） */
   HOST_FORM: 'ide' | 'cli' | '';
   /**
-   * 本宿主的结构化询问工具名（如 `AskUserQuestion`）；空串 = 无原生结构化询问工具（如 qoder）。
-   * 由 `resolveAskToolName` 单点解析，skills 只读此变量，不再自查平台表。
+   * 本宿主的结构化询问工具名（如 `AskUserQuestion`）；空串 = 该宿主不提供或未登记。
+   * 询问是高频动作，技能优先读本变量；取不到时改读安装时展开进技能正文的说明。
    */
   ASK_TOOL_NAME: string;
   /**

@@ -175,7 +175,7 @@ src/
 
 ## 新增平台
 
-1. 在 `src/core/platforms.ts` 的 `PLATFORMS` 中添加平台定义。
+1. 在 `src/core/platform/platforms.ts` 的 `PLATFORMS` 中添加平台定义。
 2. 如果映射不同，在 `src/core/superpowers.ts` 中更新 `SKILLS_AGENT_MAP`。
 3. 添加或更新测试，覆盖检测、安装路径和生成说明。
 4. 如果平台对用户可见，同步更新 README 文档。

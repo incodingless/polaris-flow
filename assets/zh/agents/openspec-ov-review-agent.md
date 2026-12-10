@@ -1,7 +1,7 @@
 ---
 name: openspec-ov-review-agent
 description: Openspec 制品交叉评审智能体。在主审完成后，挑战主审结论与提案材料，专注发现主审遗漏的逻辑漏洞、过度复杂、可行性风险、依赖排序与战略误判。仅写评审报告，不修改评审对象，不执行命令。
-tools: Read, Write, SearchCodebase, Grep, Glob, LS
+tools: read_file, write_file, search_codebase, grep, glob, list_dir
 model: DeepSeek-V4-Flash
 enabled: true
 enabledAutoRun: false

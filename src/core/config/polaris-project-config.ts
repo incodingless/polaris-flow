@@ -9,7 +9,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { fileExists, ensureDir } from '../../utils/file-system.js';
 import { localIso } from '../../utils/time.js';
 import { getPolarisConfigPath, getPolarisDir, type InstallScope } from '../assets/polaris-paths.js';
-import { HarnessType, Platform, HostForm } from '../domain/platforms.js';
+import { HarnessType, Platform, HostForm } from '../platform/platforms.js';
 import os from 'os';
 
 export { getPolarisConfigPath } from '../assets/polaris-paths.js';

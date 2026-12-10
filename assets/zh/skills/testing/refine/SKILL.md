@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}testing{{SKN_SPR}}refine
 description: 触发场景：用户已有功能用例集 test-cases.md，需要在功能用例之外做三类增量拓展——非功能（性能 / 安全）、接口与自动化转化，并在出口派发独立评审（如「完善测试用例」「补非功能用例」「补接口用例」「转自动化用例」「测试用例定稿」）。本技能覆盖单个阶段：三类增量拓展 + 必走的独立评审派发。硬性约束：性能用例必须带指标阈值；安全清单只引用不重写；未清零 Critical（阻塞级）不得推进 ship。
-version: 0.2
+version: 0.3
 ---
 
 # 测试用例-完善与独立评审
@@ -117,12 +117,12 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 读 SessionStart 注入的 `PLATFORM_DEGRADATION` / `SUPPORTS_SUBAGENT` / `$SUBAGENT_PROBE_CACHE`：
 
 - `PLATFORM_DEGRADATION=inline|unsupported` → **不派发 → 不涉及 probe**，直接进 6.3 的降级分支
-- `SUPPORTS_SUBAGENT=true` 且 degradation 空，或**缺注入** → 本子步需要 `task_type=doc_review` 预筛 → **必须**调用 `use_skill("polaris{{SKN_SPR}}subagent-probe")`（传 `platform` + `task_type: doc_review`）
+- `SUPPORTS_SUBAGENT=true` 且 degradation 空，或**缺注入** → 本子步需要 `task_type=doc_review` 预筛 → **必须**调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-probe`（传 `platform` + `task_type: doc_review`）
 - probe 结果：`matched_agents` 非空 → 取 `matched_agents[0]`；`matched_agents` 与 `agents` 均为空 → 记 `agent=null` 并在 `constraints` 加 `"dispatch_mode_hint: default_subagent"`
 
 #### 6.1 派发
 
-调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")`，传入：
+调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch`，传入：
 
 | 参数 | 值 |
 |---|---|

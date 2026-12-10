@@ -3,7 +3,7 @@
 本文件是 `subagent-probe` 的平台能力表。执行扫描前**必须**先读本文件，再按当前 `platform` 行执行；**禁止**跨平台混扫。
 本文档定义「某个 platform 去哪里找 subagent」；扫描由 `subagent-probe` skill 执行，选 agent / 派发 / 降级决策由调用方（编排型技能）完成。
 
-> **能力列同源**：`supports_subagent` / 退化语义以 `src/core/domain/platforms.ts` 的 `Platform.supportsSubagent` + `resolveSubagentCapability` 为准（SessionStart 注入 `SUPPORTS_SUBAGENT` / `PLATFORM_DEGRADATION`）。未在 `PLATFORMS` 登记 → `unsupported`；已登记且 `supportsSubagent=false` → `inline`。本文档扫描目录表须与上述能力一致；改一处必须改另一处。
+> **能力列同源**：`supports_subagent` / 退化语义以**工具映射表**的 `dispatch_subagent` 登记为准（`src/core/platform/tools.ts` 的 `resolveSupportsSubagent`，D2 已并入）；工具映射表未登记 `dispatch_subagent` 时回落到 `Platform.supportsSubagent` 兜底。SessionStart 注入 `SUPPORTS_SUBAGENT` / `PLATFORM_DEGRADATION`。未在 `PLATFORMS` 登记 → `unsupported`；已登记且不支持（`dispatch_subagent` 不可用）→ `inline`。本文档扫描目录表须与上述能力一致；改一处必须改另一处。
 >
 > **扫描实现真相源**：目录扫描与 builtin 回退由 core `src/core/subagent/scan-agents.ts`（`scanSubagents` / `buildSubagentProbeSnapshot`）实现，SessionStart 写入 `.polaris/.cache/subagent-probe.json`。本文档为规范；改算法须 **md + core 双改**。
 
@@ -39,6 +39,13 @@ main_repo_root="$(git rev-parse --show-toplevel)"
    - `source`: `directory`
 
 > **`tools` 字段语义**：仅反映 agent frontmatter 声明，**不保证宿主实际授予**。调用方据此决定是否走「路径引用型」/「内容注入型」派发分支（见 `dispatch-execute.md`）。
+>
+> **`tools` 的取值形态**：输出里的 `tools` 一律是 Polaris 统一工具名（`read_file` / `grep` / `glob` …），调用方判定读文件能力只认 `read_file`。
+>
+> - SessionStart 缓存（`$SUBAGENT_PROBE_CACHE`）里的 `tools` 已由 core 归一。
+> - 缓存未命中、由本技能扫盘读到的 `tools:` 是落盘后的宿主工具名，**输出前必须按下面的归一表换成统一工具名**；表里没有的名字原样保留。
+>
+> **宿主工具名归一表（当前宿主，安装时展开）**：{{TOOL_MAP}}
 >
 > **`task_types` 字段语义**：反映 agent 自述能力。空数组视为「通用型」，可匹配任何任务类型；非空数组视为「专精型」，仅匹配数组中列出的类型。匹配规则见 `task-type-mapping.md`。
 

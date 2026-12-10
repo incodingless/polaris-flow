@@ -14,7 +14,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { runUpdate } from '../../src/commands/update.js';
 import { loadI18n } from '../../src/commands/i18n/index.js';
 import { readAssets } from '../../src/core/assets/manifest.js';
-import { PLATFORMS } from '../../src/core/domain/platforms.js';
+import { PLATFORMS } from '../../src/core/platform/platforms.js';
 import { readInstallState, saveInstallState } from '../../src/core/install/install-state.js';
 import { computeAssetFingerprints } from '../../src/core/update/fingerprint.js';
 import { fileExists } from '../../src/utils/file-system.js';

@@ -24,7 +24,7 @@ description: Subagent 派发执行技能。接收 platform、已选定的 agent�
 
 ## 调用方契约
 
-**编排型技能在已选定 agent（或决定 `agent=null`）后，调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 并传入 `platform`、`agent`、`task_spec`，等待回报。**
+**编排型技能在已选定 agent（或决定 `agent=null`）后，调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 并传入 `platform`、`agent`、`task_spec`，等待回报。**
 
 选定途径：
 - 经 `subagent-probe` 拿到清单后选定某一项；或
@@ -95,13 +95,13 @@ result:
 
 [3] read_file ./references/dispatch-execute.md
     - D-0 工具可用性判定（按 agent.tools 判定路径引用型 / 内容注入型）
-    - D-1 路径引用型（agent 有 read_file/Read 工具）→ subagent 自读 materials
-    - D-2 内容注入型（agent 无读文件工具，或保守策略）→ 主代理先 Read materials 全文拼入 prompt
+    - D-1 路径引用型（agent 有 `read_file` 工具）→ subagent 自读 materials
+    - D-2 内容注入型（agent 无读文件工具，或保守策略）→ 主代理先读取 materials 全文拼入 prompt
 
 [4] 构造 prompt + 执行派发
     - 按 task_type 追加任务专属指引（见 dispatch-execute.md）
     - 遵守通用约定（不附用户决策 / 不假设下一步 / 不向用户提问 / 回报契约）
-    - 执行派发（宿主原生 Task / AgentTool）
+    - 执行派发（主代理调用统一工具 `dispatch_subagent`，{{TOOL:dispatch_subagent}}）
     - 等待 subagent 回报
 
 [5] 填 result（status / artifact_path / concerns），返回完整结构

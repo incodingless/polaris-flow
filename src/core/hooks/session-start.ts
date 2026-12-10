@@ -33,7 +33,7 @@ import {
   getPlatformSkillsDir,
   normalizeHostForm,
   type HostForm,
-} from '../domain/platforms.js';
+} from '../platform/platforms.js';
 import { getPolarisPluginRootPath } from '../assets/layout.js';
 
 export { resolveReviewAgentModel } from '../config/polaris-project-config.js';

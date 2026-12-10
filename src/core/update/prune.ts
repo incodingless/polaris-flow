@@ -19,7 +19,7 @@ import { readdir, rm } from 'fs/promises';
 import { fileExists } from '../../utils/file-system.js';
 import { POLARIS_COMMAND_PREFIX, POLARIS_PLUGIN_NAME } from '../config/polaris-constants.js';
 import type { InstallScope } from '../config/polaris-project-config.js';
-import { getCommandLayout, type Platform } from '../domain/platforms.js';
+import { getCommandLayout, type Platform } from '../platform/platforms.js';
 import { initializeProjectLayout } from '../install/layout.js';
 
 /** 支持清理的资产类别 */

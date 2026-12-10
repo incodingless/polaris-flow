@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}plan
 description: "基于已锁定的 intention.md 生成 OpenSpec 四件套（proposal / specs / design / tasks）并经独立评审。当用户要求生成提案、写规格契约、做方案设计、产出 OpenSpec 四件套时使用。不要用于：澄清需求（走 specify）、深化为详细技术设计（走 design）、拆实施任务（走 tasks）。"
-version: 0.9
+version: 0.10
 ---
 
 # Polaris 工作流 - 阶段：提案（plan）
@@ -254,7 +254,7 @@ mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/change
 1. **能力**：读 SessionStart 注入（`SUPPORTS_SUBAGENT` / `PLATFORM_DEGRADATION`；清单见 `$SUBAGENT_PROBE_CACHE`）
    - `PLATFORM_DEGRADATION=inline|unsupported`，或 probe 后无 `openspec-artifact-mechanical-check-agent` → 改为**主代理按 `openspec-artifact-mechanical-check-agent` 的同一清单 inline 执行**（命令项照跑命令，语义项自己读），摘要标注 inline；agent 缺失时另提示 `polaris-flow init/update`
    - `SUPPORTS_SUBAGENT=true` → **仍须 probe（H10）**：调用 `polaris{{SKN_SPR}}subagent-probe`（传 `platform`）
-2. **派发**：调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")`（`agent` 取 probe 结果中 `id=openspec-artifact-mechanical-check-agent` 的项）
+2. **派发**：调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch`（`agent` 取 probe 结果中 `id=openspec-artifact-mechanical-check-agent` 的项）
 
    - `task_type`: `doc_review`
    - `task_description`（原样填充）：
@@ -330,7 +330,7 @@ mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/change
 
 4. **派发（一次性）**
 
-   调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 工具判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-artifact-review-agent` 的项）、`task_spec`：
+   调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 工具判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-artifact-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
    - `task_description`:
@@ -416,7 +416,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 1. `read_file` `./policies/outside-voice.md`；`normal` 档按 OV-1 / OV-2 询问；`strict` 档跳过决策点（**不得**写成「已询问，用户选择跳过」）；`tweak` 档不询问、不派发，直接落 `skipped:tier=tweak` 后进 5.4。
 2. 填充 `./templates/outside-voice-prompt.tmpl.md`，派发 `openspec-ov-review-agent`。
 
-   调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
+   调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
    - `task_description`: 填充后的 `./templates/outside-voice-prompt.tmpl.md`（`Change` / `Stage` / `PrimaryReport` + 主审 findings 摘录；摘录从刚落盘的 `reviews/openspec-artifact-review-report.md` 提取，**不含**用户对 findings 的采纳决策）-review-report.md` 提取，**不含**用户对 findings 的采纳决策）

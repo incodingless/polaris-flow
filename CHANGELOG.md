@@ -22,14 +22,34 @@
 
 - **启用拆分任务的跨子任务依赖 `depends_on`，未完成前置的任务不得转交**: 原 `depends_on` 是「首期不启用」的预留字段 —— 拆出的技术型子任务若被业务型子任务依赖，执行顺序只能靠人盯着，`intake` 逐个转交时可能先把业务项推起来，业务项就建在还没实现的接口上。现打通三段：`split-children` 校验依赖（只允许引用同一批拆分项、禁自引用、禁成环、禁重复 `task_id`，违反即整批 `exit 2`）并把 `depends_on` 落进子任务 `state.yaml`；`workflow-entry` 的 dispatch row 新增 `depends_on` / `blocked_by`，`blocked_by` = `depends_on` ∩ 父任务未完成 `pending_children`（**不新增完成标记**：`finish-child` 从父清单移除自己即代表完成，依赖随之自动解锁）；`intake` 候选行标注「（依赖未完成：<ids>）」并**禁止转交**，上游指定 `task_id` 时同样拦截。`task-split-precheck.md` 明确「顺序约束只认 `depends_on`，不认『推荐执行顺序』这类文字」；skill version：specify 0.12 → 0.13、intake 0.9 → 0.10
 
+- **平台相关知识迁入 `src/core/platform/`，新增统一工具注册表 `tools.ts`（统一工具批 1）**: 各宿主的工具名此前散在三处——`Platform.agentToolMap` 的三张映射表、会话注入用的询问工具表、技能正文里写死的 `use_skill(` 与「宿主原生 Task」——没有一处是「统一工具」，Cursor 的三个名字还写错了（询问工具实测是 `AskQuestion`、命令是 `Shell`、编辑是 `StrReplace`）。现 `platforms.ts` 从 `src/core/domain/` 迁到 `src/core/platform/`（42 处 import 同步），新增 `src/core/platform/tools.ts`：13 个 Polaris 统一工具名（沿用 `task-type-mapping.md` 既有的 `read_file` 一列）× 五个宿主的调用名与调用方式（直接 / 延迟 / 不可用 / 未登记），Trae、Cursor 两张映射表直接内联在代码里，是各宿主工具名的唯一真相（代码不引用任何参考文档）。WorkBuddy / CodeBuddy 暂不纳入。本批只建表与迁移；技能正文的占位符展开留批 2
+- **agent 源文件 `tools:` 改写统一工具名，安装期翻译不再静默丢弃**: 源文件原先写宿主风格名（`Read`、`SearchCodebase`…），翻译时映射表里没有的名字被直接丢掉——4 个评审 agent 声明的 `SearchCodebase`、`LS` 在所有平台落盘时都消失，没有任何提示。现源文件只写 `read_file` / `search_codebase` 这类统一名：写了未登记的名字安装直接报错；宿主没登记的工具显式丢弃并打印告警（指名哪个 agent 丢了哪些工具）。**各平台落盘的白名单内容与之前一致**——白名单写法整体沿用旧映射表、尚未实测，核实后再切到与调用名一致
+- **subagent 探测缓存里的 `tools` 归一为统一工具名**: SessionStart 写出的 `$SUBAGENT_PROBE_CACHE` 原样带 frontmatter 里的宿主名（`Read`、`Grep`），而 `task-type-mapping.md` 的能力推断与派发判定用的是 `read_file` 这类统一名，两边对不上。现缓存里的 `tools` 按宿主反查归一；技能自己扫盘得到的宿主名，输出前按安装时展开的归一表（`{{TOOL_MAP}}`）换成统一名
+- **agents 的 update 指纹输入改为工具适配表投影**: 指纹不再取 `agentToolMap`，改取「统一工具 → 白名单写法」的全量投影；升级后首次 `polaris update` 会判定 agents 指纹变化并重新落盘（内容不变）
+- **技能、命令、policy 里的工具调用改为安装期展开（统一工具批 2）**: 源文件只写统一工具名 + `{{TOOL:x}}`，安装器按宿主展开成「本宿主怎么调」，共四种说法：直接调用 / 延迟工具（带出该宿主先查再调的两个工具名）/ 本宿主不提供 / 宿主未登记。例：Trae 上询问工具展开为 `AskUserQuestion`，直接调用；qoder 展开为「本宿主不提供，走文本降级模式」。**Claude Code 尚未登记工具映射**，该宿主上全部展开成「宿主未登记：按宿主自带工具清单对应，调用失败再降级」，不再给出具体工具名，等补清单后登记。新增 `assets/zh/adapters/tool-registration.md` 说明写法
+- **询问工具名改为「会话注入优先 + 安装期展开兜底」两条通道**: 询问是高频动作，工具名优先读会话注入的 `ASK_TOOL_NAME`（SessionStart 按同一张工具映射表注入，Cursor 上为 `AskQuestion`）；取不到时（变量缺失或为空）再读安装时展开进正文的 `{{TOOL:ask_user}}`。两者出自同一张表，不再有 `ASK_TOOL_NAME_BY_HOST` 单独维护。无 hook 的宿主（qoder）也能靠展开结果拿到结论。**「没有登记信息」与「宿主没有」分开**：只有明确登记为宿主没有，才允许不发出调用就降级
+- **安装期 lint 新增两条**: 技能 / 顶层 policy / 命令的源文件里写死宿主工具写法（`use_skill(`、`AskUserQuestion`、`AgentTool`、「宿主原生 Task」等），或 `{{TOOL:x}}` 用了没登记的名字 → 阻断安装，与跨技能 `../` 引用走同一条路径
+- **技能里的宿主工具写法全部替换**: 19 处 `use_skill(...)` 改为调用统一工具 `load_skill`；派发说明改为统一工具 `dispatch_subagent`；4 处 `ask_followup_question` 改为 `ask_user`；`hard-stops.md` 两处幽灵占位符 `{{SKILL_NAME_PREFIX}}` 一并修正。`dispatch-execute.md` 的 D-0 只认 `read_file`，扫盘得到的宿主名由 `subagent-probe` 按归一表换回统一名。涉及 `coding:build` 0.9 / `design` 0.7 / `plan` 0.10 / `ship` 0.6 / `tasks` 0.9 / `verify` 0.13 / `debug:patch` / `prd:refine` 0.8 / `prototype:review` 1.6.0 / `testing:refine` 0.3 / `subagent-dispatch` / `subagent-probe`
+- **skills / commands 的 update 指纹加入工具展开结果**: 同一份源在不同宿主的映射表下落盘内容不同；升级后首次 `polaris update` 会重新落盘技能与命令
+- **`supportsSubagent` 并入工具映射表（统一工具批 3，D2 落定）**: 平台是否支持派发子智能体改由工具映射表 `dispatch_subagent` 的登记推导——登记为直接/延迟 → 支持；明确不可用 → 不支持（inline）；未登记该工具 → 回落到 `Platform.supportsSubagent` 兜底。`platforms.ts` 的 `resolveSubagentCapability` 改读注册表，`Platform.supportsSubagent` 降为兜底字段；`platform-probe.md` 的能力列同源说明改指 `tools.ts`。同一事实不再两处维护
+
 ### Tests
 
 - **拆分项性质校验**: `split-children` 补两例 —— 拆分项缺 `requirement_type` / 非法值（`NFR`）→ `exit 2`，且**一个子任务都不建**、父任务不打 `split_status`
 - **拆分依赖校验与解锁**: `split-children` 补四例 —— `depends_on` 落盘（无依赖写 `[]`）、引用批次外任务 / 自引用 / 成环 / `task_id` 重复均 `exit 2` 且整批不建；`workflow-entry` 补一例 —— `blocked_by` 取 `depends_on` ∩ 父 `pending_children`，依赖项 ship 后自动清空
+- **统一工具注册表**（新增 `tool-registry`）: 四态解析与延迟登记的完整性；`src` 下的代码不得引用 `docs/references`（防回归）；Trae / Cursor 的关键名字（`AskQuestion` / `StrReplace`，`Task` 延迟且机制不同于 Trae）；未纳入的宿主一律「未登记」；白名单沿用值优先于调用名；指纹输入按宿主不同；agent 源文件 `tools:` 只含统一工具名
+- **agent 安装**（`agents-install`）: 源名不是统一工具名 → 抛错；宿主未登记的工具进丢弃清单；qoder 全部丢弃；落盘 `tools:` 行逐平台锁定（claude `glob, grep, read, write`、trae-cn `Glob, Grep, Read, Write`）；丢弃告警指名 agent 与工具
+- **工具用法展开**（`tool-registry`）: 四种展开结果；延迟工具在 Trae 与 Cursor 带出不同的「先查再调」名字；`{{TOOL_MAP}}` 归一表；未登记名字抛错；lint 探测不误伤更长的标识符与通用英文词
+- **安装期 lint 与落盘结果**（`skills-install`）: 写死宿主工具写法、未登记占位符、顶层 policy 与命令也在范围内各有正反用例；真实安装后 Trae 的技能与命令不残留 `{{TOOL` / `ASK_TOOL_NAME` / `use_skill(`，qoder 展开成降级说法
+- **subagent 能力并入注册表**（`subagent-capability`）: `resolveSupportsSubagent` 由 `dispatch_subagent` 推导（登记派发工具 → 支持；明确不可用 → 不支持；未登记 → 回落兜底值）
+- **指纹与版本**（`update-fingerprint` / `coding-review-output-contract` / `coding-build-dispatch-contract`）: 布局相同的两个宿主因映射表不同而 skills 指纹不同；plan / design / tasks / build 的版本断言随 bump 同步；`session-start-paths` / `ask-question-policy` 改为断言展开结果与「不再注入」
+- **探测归一**（`scan-agents`）: 宿主名反查为统一工具名，认不出的原样保留
+- **版本断言同步**（`coding-review-output-contract`）: `design` 的版本断言 0.5 → 0.6，与已提交的 `design` 0.6 对齐（此前全量跑有 1 例假失败）
 
 ### Removed
 
 - **准入准则删除「增量累积预警」**: 原稿「同一模块连续 3~5 次小优化 → 提示可能为技术债」在 `intake` 无数据源（只读在途任务列表，不读提交历史），硬写会让 AI 编造计数。移出准入，改由 `retro` 的度量项承担（它有跨任务全局 metrics）
+- **会话注入的询问工具名 `ASK_TOOL_NAME`**: 改从 `tools.ts` 的工具映射表单点解析（`resolveAskToolName`），`ASK_TOOL_NAME_BY_HOST` 从 `platforms.ts` 删除；询问是高频动作，技能优先读该变量，取不到再读安装时展开的说明。映射表里没有/没登记询问工具的宿主（qoder / claude）注入空串
 
 ### Tests
 

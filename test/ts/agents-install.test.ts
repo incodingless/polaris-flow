@@ -1,19 +1,16 @@
 /**
- * agent 工具映射与安装时 frontmatter 改写单测。
+ * agent 工具翻译（统一工具名 → 宿主白名单写法）与安装时 frontmatter 改写单测。
  */
 import path from 'path';
 import { mkdtemp, mkdir, readFile, writeFile } from 'fs/promises';
 import os from 'os';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import {
-  copyPolarisAgents,
-  mapAgentTools,
-  rewriteAgentFrontmatter,
-} from '../../src/core/install/agents.js';
+import { copyPolarisAgents, rewriteAgentFrontmatter } from '../../src/core/install/agents.js';
+import { mapAgentTools } from '../../src/core/platform/tools.js';
 import { installPolarisForPlatform } from '../../src/core/install.js';
 import { readAssets } from '../../src/core/assets/manifest.js';
-import { PLATFORMS } from '../../src/core/domain/platforms.js';
+import { PLATFORMS } from '../../src/core/platform/platforms.js';
 import { getPolarisConfigPath } from '../../src/core/assets/polaris-paths.js';
 
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;
@@ -25,16 +22,47 @@ const traeCn = PLATFORMS.find((p) => p.id === 'trae-cn')!;
 const INSTALL_TIMEOUT = 60_000;
 
 describe('mapAgentTools', () => {
-  it('claude：Read→read，Grep→grep', () => {
-    expect(mapAgentTools(claude, 'Read, Grep, Glob')).toBe('glob, grep, read');
+  it('claude：read_file→read，grep→grep（保序去重后按字母排序）', () => {
+    expect(mapAgentTools({ platformId: 'claude' }, 'read_file, grep, glob')).toEqual({
+      tools: 'glob, grep, read',
+      dropped: [],
+    });
   });
 
   it('cursor：保持 PascalCase 名', () => {
-    expect(mapAgentTools(cursor, 'Read, Grep, Glob')).toBe('Glob, Grep, Read');
+    expect(mapAgentTools({ platformId: cursor.id }, 'read_file, grep, glob').tools).toBe(
+      'Glob, Grep, Read',
+    );
   });
 
-  it('trae：已知工具名保持', () => {
-    expect(mapAgentTools(trae, 'Read, Grep, Glob')).toBe('Glob, Grep, Read');
+  it('trae / trae-cn：已知工具名保持，两平台结果一致', () => {
+    expect(mapAgentTools({ platformId: trae.id }, 'read_file, grep, glob').tools).toBe(
+      'Glob, Grep, Read',
+    );
+    expect(mapAgentTools({ platformId: traeCn.id }, 'read_file, grep, glob').tools).toBe(
+      'Glob, Grep, Read',
+    );
+  });
+
+  it('源名不是统一工具名（如宿主名 Read）→ 抛错，不再静默丢弃', () => {
+    expect(() => mapAgentTools({ platformId: 'trae' }, 'Read, Grep, Glob')).toThrow(
+      /"Read" 不是 Polaris 统一工具名/,
+    );
+  });
+
+  it('宿主没登记的统一工具 → 显式进 dropped', () => {
+    for (const id of ['claude', 'cursor', 'trae', 'trae-cn']) {
+      expect(
+        mapAgentTools({ platformId: id }, 'read_file, search_codebase, list_dir').dropped,
+      ).toEqual(['search_codebase', 'list_dir']);
+    }
+  });
+
+  it('qoder：全部丢弃，tools 为空串', () => {
+    expect(mapAgentTools({ platformId: 'qoder' }, 'read_file, write_file')).toEqual({
+      tools: '',
+      dropped: ['read_file', 'write_file'],
+    });
   });
 });
 
@@ -77,7 +105,10 @@ describe('copyPolarisAgents / installPolarisForPlatform agent rewrite', () => {
         'utf-8',
       );
       expect(text).toMatch(/^model: Test-Review-Model$/m);
-      expect(text).toMatch(/^tools:/m);
+      // 评审 agent 源声明 read_file / write_file / search_codebase / grep / glob / list_dir：
+      // search_codebase / list_dir 在 claude 未登记 → 丢弃；其余译成白名单写法
+      expect(text).toMatch(/^tools: glob, grep, read, write$/m);
+      expect(text).not.toMatch(/^tools:.*search/m);
     },
   );
 
@@ -101,8 +132,33 @@ describe('copyPolarisAgents / installPolarisForPlatform agent rewrite', () => {
         'utf-8',
       );
       expect(text).toMatch(/^model: Review-Only-Model$/m);
+      expect(text).toMatch(/^tools: Glob, Grep, Read, Write$/m);
+
+      const generate = await readFile(
+        path.join(tmpDir, '.trae/agents/openspec-artifact-generate-agent.md'),
+        'utf-8',
+      );
+      expect(generate).toMatch(/^tools: Bash, Edit, Glob, Grep, Read, Write$/m);
     },
   );
+
+  it('宿主未登记的统一工具被丢弃时会告警，指名 agent 与工具', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-agents-warn-'));
+      const asset = await readAssets('zh');
+      await copyPolarisAgents(tmpDir, path.join(tmpDir, '.trae', 'agents'), true, asset, trae);
+      const messages = warn.mock.calls.map((call) => String(call[0]));
+      expect(
+        messages.some(
+          (m) => m.includes('tasks-review-agent') && m.includes('search_codebase, list_dir'),
+        ),
+      ).toBe(true);
+      expect(messages.some((m) => m.includes('openspec-artifact-generate-agent'))).toBe(false);
+    } finally {
+      warn.mockRestore();
+    }
+  });
 
   it('overwrite=false 时跳过已存在 agent', async () => {
     const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-agents-skip-'));

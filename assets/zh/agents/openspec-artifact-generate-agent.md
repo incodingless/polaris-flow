@@ -1,7 +1,7 @@
 ---
 name: openspec-artifact-generate-agent
 description: plan 阶段的 OpenSpec 制品撰写 subagent。按 openspec instructions 的 template / instruction / context / rules / dependencies 生成单批制品（proposal / specs / design / tasks）并直接落盘，只回报状态与路径；不改已冻结批次、不做评审、不与用户对话。
-tools: Read, Write, Edit, Bash, Glob, Grep
+tools: read_file, write_file, edit, execute_command, glob, grep
 model: GLM5.2
 enabled: true
 enabledAutoRun: false

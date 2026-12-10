@@ -40,7 +40,7 @@ function section(content: string, start: string, end: string): string {
 
 describe('coding 评审报告直接落盘契约', () => {
   it('plan / design / tasks 技能版本按 minor 升级', async () => {
-    const expectedVersions = { plan: '0.9', design: '0.5', tasks: '0.8' };
+    const expectedVersions = { plan: '0.10', design: '0.7', tasks: '0.9' };
 
     for (const [skill, relativePath] of Object.entries(skillPaths)) {
       const content = await readAsset(relativePath);
@@ -93,7 +93,7 @@ describe('coding 评审报告直接落盘契约', () => {
       const prep = section(content, testCase.prepStart, testCase.prepEnd);
       expect(prep, `${testCase.skill} 缺少目录准备`).toContain('mkdir -p');
       if (testCase.prepStart === testCase.start) {
-        expect(prep.indexOf('mkdir -p')).toBeLessThan(prep.indexOf('use_skill'));
+        expect(prep.indexOf('mkdir -p')).toBeLessThan(prep.indexOf('load_skill'));
       }
       expect(review).toContain(testCase.report);
       expect(review).toContain(`由 \`${testCase.agent}\` 直接写入完整报告`);
@@ -151,7 +151,7 @@ describe('coding 评审报告直接落盘契约', () => {
     const reviewLog = section(content, '### 4.3 追加', '### 4.4 修复');
 
     expect(dispatch.indexOf('mkdir -p')).toBeGreaterThanOrEqual(0);
-    expect(dispatch.indexOf('mkdir -p')).toBeLessThan(dispatch.indexOf('use_skill'));
+    expect(dispatch.indexOf('mkdir -p')).toBeLessThan(dispatch.indexOf('load_skill'));
     expect(dispatch).toContain('`task_type`: `doc_review`');
     expect(dispatch).toContain(
       'output_path: openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md',

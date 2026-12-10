@@ -63,25 +63,35 @@ describe('询问策略降级纪律', () => {
     expect(policy).toContain('不得把 B 与 A 塞进同一次调用');
   });
 
-  it('ask-question-react：工具名只认会话注入的 ASK_TOOL_NAME，不自带平台清单', async () => {
+  it('ask-question-react：工具名优先读会话注入的 ASK_TOOL_NAME，取不到再用安装器展开的说明', async () => {
     const policy = await readAsset(askPolicyPath);
     const flow = await readAsset(flowCommandPath);
 
-    expect(policy).toContain('`ASK_TOOL_NAME`');
-    expect(policy).toContain('## 询问工具来源');
-    expect(policy).not.toContain('平台询问工具注册表');
-    // 平台 → 工具名映射只在 platforms.ts 单点维护
-    expect(policy).toContain('resolveAskToolName');
-    expect(flow).toContain('`ASK_TOOL_NAME`');
-    expect(flow).not.toContain('PLATFORM_ID` 命中项');
+    // 第 1 条通道：会话注入（高频动作不读文件）
+    expect(policy).toContain('**优先读会话注入的 `ASK_TOOL_NAME`**');
+    expect(flow).toContain('**优先取会话注入的 `ASK_TOOL_NAME`**');
+    // 第 2 条通道：安装期展开进正文的兜底说明
+    expect(policy).toContain('{{TOOL:ask_user}}');
+    expect(flow).toContain('询问工具：{{TOOL:ask_user}}');
+    // 顺序：注入在前，展开在后
+    expect(policy.indexOf('`ASK_TOOL_NAME`')).toBeLessThan(policy.indexOf('{{TOOL:ask_user}}'));
+    expect(flow.indexOf('`ASK_TOOL_NAME`')).toBeLessThan(flow.indexOf('{{TOOL:ask_user}}'));
+    // 源文件不自带平台清单，也不写死宿主工具名
+    for (const text of [policy, flow]) {
+      expect(text).not.toContain('resolveAskToolName');
+      expect(text).not.toContain('AskUserQuestion');
+    }
   });
 
-  it('ask-question-react：ASK_TOOL_NAME 为空 = 宿主无结构化询问工具，直接降级且不计违规', async () => {
+  it('ask-question-react：宿主不提供 = 直接降级且不计违规；宿主未登记 = 先对应再调用', async () => {
     const policy = await readAsset(askPolicyPath);
 
-    expect(policy).toContain('**`ASK_TOOL_NAME` 为空**');
+    expect(policy).toContain('两步都取不到工具名，且第 2 步展开的是「本宿主不提供」，不发出调用');
     // 「未发出调用就降级 = 违规」只约束有工具的场景
-    expect(policy).toContain('`ASK_TOOL_NAME` 有值却未发出调用就降级 = 违规');
+    expect(policy).toContain('有工具却未发出调用就降级 = 违规');
+    // 没有登记信息不等于宿主没有：必须先按宿主工具清单对应
+    expect(policy).toContain('**宿主未登记且对应不到**');
+    expect(policy).toContain('「宿主未登记」→ 按宿主自带工具清单对应结构化询问工具');
   });
 
   it('decision-point：技能侧具备与 flow.md 对等的「禁止文本代替工具调用」硬约束', async () => {

@@ -1,7 +1,7 @@
 ---
 name: detailed-design-review-agent
 description: 深度设计评审 subagent。对 detailed-design.md 与专项设计文档（*-design.md）按固定标准做独立技术评审，并以 specialty-precheck.md 为基准比对「预检结论 vs 实际落盘」，输出可判定的评审结果（Verdict + 分维结论 + Findings）。仅写评审报告，不修改评审对象，不执行命令。
-tools: Read, Write, SearchCodebase, Grep, Glob, LS
+tools: read_file, write_file, search_codebase, grep, glob, list_dir
 model: DeepSeek-V4-Flash
 enabled: true
 enabledAutoRun: false

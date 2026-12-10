@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}build
 description: "按已评审的实施计划 tasks.md 完成编码实现。当用户要求按计划写代码、实施某个 change、开始编码时使用。不要用于：改需求（走 specify）、改计划（走 tasks）、验收与测试（走 verify）。"
-version: 0.8
+version: 0.9
 ---
 
 # Polaris 工作流 - 阶段：构建（build）
@@ -198,7 +198,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 1. 读 SessionStart 注入：`PLATFORM_DEGRADATION=inline|unsupported` → **强制**本会话 inline；输出原因；进入 Step 4.B（**不派发 → 不涉及 probe**）
 2. `SUPPORTS_SUBAGENT=true`（degradation 空）→ **仍须 probe（H10）**，记 `dispatch=default`，进入派发
-3. 若要从清单选 agent：优先读 `$SUBAGENT_PROBE_CACHE`；仅当**缺缓存/缺注入**或需 `task_type`/`subagent_id` 过滤时，才 `use_skill("polaris{{SKN_SPR}}subagent-probe")`（传入 `platform` / `PLATFORM_ID`；probe 优先读缓存）
+3. 若要从清单选 agent：优先读 `$SUBAGENT_PROBE_CACHE`；仅当**缺缓存/缺注入**或需 `task_type`/`subagent_id` 过滤时，才调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-probe`（传入 `platform` / `PLATFORM_ID`；probe 优先读缓存）
 4. 按能力结论或 `subagent-probe` 返回结构消费（`platform_degradation` + `agents`）：
 
 | 结论来源 | 动作 |

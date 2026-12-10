@@ -78,11 +78,11 @@ RTID_EXIT=$?
 
 候选呈现格式：逐行给 `中文(英文)`，中文取不到时只显英文；**draft 态行追加「（draft 态，未 finalize）」**；**子任务行（`parent_task_id` ≠ `none` 且非空）追加「（子任务，父：<parent_task_id>）」**；**拆分父任务行（`split_status=completed`）追加「（已拆分，等待子任务）」**；**依赖未完成的子任务行（`blocked_by` 非空）追加「（依赖未完成：<ids>）」**：
 
-```
-- <task_id> (工作流：严格(strict)，阶段：提案(plan)，技能：polaris-coding-plan)
-- <child_id> (工作流：一般(normal)，阶段：指定(specify)，技能：polaris-coding-specify)（子任务，父：<parent_task_id>）
-- <child_id_2> (工作流：一般(normal)，阶段：指定(specify)，技能：polaris-coding-specify)（子任务，父：<parent_task_id>）（依赖未完成：<blocked_by 列表>）
-- <parent_id> (工作流：一般(normal)，阶段：指定(specify)，技能：polaris-coding-specify)（已拆分，等待子任务）
+```markdown
+- <task_id> (工作流：严格(strict)，阶段：提案(plan)）
+- <child_id> (工作流：一般(normal)，阶段：指定(specify))（子任务，父：<parent_task_id>）
+- <child_id_2> (工作流：一般(normal)，阶段：指定(specify))（子任务，父：<parent_task_id>）（依赖未完成：<blocked_by 列表>）
+- <parent_id> (工作流：一般(normal)，阶段：指定(specify))（已拆分，等待子任务）
 ```
 
 - ⚠️ **拆分父任务（`split_status=completed`）不转交 specify**：用户选它时，告知「这是已拆分的父任务，请选它的子任务继续」；**不得**为它重新走 clarify、**不得**推进阶段、**不得**归档它（归档由最后一个子任务 ship 触发）。

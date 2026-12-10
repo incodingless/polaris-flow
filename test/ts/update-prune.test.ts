@@ -6,7 +6,7 @@ import os from 'os';
 import { mkdir, mkdtemp, readFile, writeFile } from 'fs/promises';
 import { describe, expect, it } from 'vitest';
 
-import { PLATFORMS } from '../../src/core/domain/platforms.js';
+import { PLATFORMS } from '../../src/core/platform/platforms.js';
 import { fileExists } from '../../src/utils/file-system.js';
 import { pruneOwnedFiles } from '../../src/core/update/prune.js';
 
