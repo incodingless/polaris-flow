@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}build
 description: "按已评审的实施计划 tasks.md 完成编码实现。当用户要求按计划写代码、实施某个 change、开始编码时使用。不要用于：改需求（走 specify）、改计划（走 tasks）、验收与测试（走 verify）。"
-version: 0.7
+version: 0.8
 ---
 
 # Polaris 工作流 - 阶段：构建（build）
@@ -41,6 +41,8 @@ version: 0.7
 > 若本阶段落盘代码评审报告，写入 `openspec/changes/<task_id>/code-review-report.md`（无流程则不强造）。
 
 ## 流程（按顺序执行；任一步未完成不得进入下一步）
+
+> **回复姿态（全程生效）**：本 skill 每一次面向用户的回复都按 `./policies/response-posture.md` 执行 —— 行为对照表、Pushback Patterns 推回、回复前自检。范围包括但不限于：2.2 的 `review_mode` 单选、2.3 的 `batch_dispatch` 询问、Step 3 的 probe 结论说明、Step 4 的 pause / 失败报告、Step 5 的最终审查呈现、Step 6 的出口汇报；**执行受阻时报告「哪一步、什么证据、缺什么」，禁止用「基本完成」掩盖未完成项**。
 
 ### Step 0：设置产物语言
 
@@ -456,7 +458,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ## 上下文压缩恢复
 
-重载：`task_id`、`worktree_path`、`runtime.build.build_mode` / `runtime.build.batch_dispatch` / `runtime.build.review_mode`、`runtime.build.current_batch`（分批游标，空=从头或已全批结束）、当前 `tasks.md` 勾选进度、apply 上次 pause 原因（若有）、本 skill 停在哪一步。  
+重载：`task_id`、`worktree_path`、`runtime.build.build_mode` / `runtime.build.batch_dispatch` / `runtime.build.review_mode`、`runtime.build.current_batch`（分批游标，空=从头或已全批结束）、当前 `tasks.md` 勾选进度、apply 上次 pause 原因（若有）、`policies/response-posture.md`（回复姿态随上下文中断丢失，必须重读）、本 skill 停在哪一步。  
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 apply pause → 从 Step 4 续，勿重选模式（除非用户要求）  
 - 停在 Step 5 审查未完成 → 从 Step 5 续  

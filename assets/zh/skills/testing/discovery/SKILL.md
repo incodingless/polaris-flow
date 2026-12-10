@@ -217,7 +217,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 
 ### Step 5：测试范围与粒度确认（阻塞点）
 
-按 `./policies/ask-question-react.md` 发起**一轮**询问（按 `./policies/decision-point.md` 暂停；选项上限以 `ask-question-react.md` 的平台注册表为准）：
+按 `./policies/ask-question-react.md` 发起**一轮**询问（按 `./policies/decision-point.md` 暂停；选项上限以 `ask-question-react.md` 的「选项数硬上限」为准）：
 
 > 请确认本次测试的**范围**与**粒度**：
 >

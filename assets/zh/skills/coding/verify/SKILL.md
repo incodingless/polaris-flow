@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}verify
 description: "验证 build 产出并落盘测试证据：编译检查、需求验收、合规审计、单元/集成/契约测试、覆盖率与代码评审、人工确认。当用户要求验证实现、跑测试、验收、审计实施产出、落盘测试证据时使用。不要用于：写代码（走 build）、交付与归档（走 ship）。"
-version: 0.11
+version: 0.12
 ---
 
 # Polaris 工作流 - 阶段：验证（verify）
@@ -59,6 +59,8 @@ version: 0.11
 - 单个 scorer 也通过 `ls -t .polaris/metrics/*-metrics.json | head -1` 取最近一次结果
 
 ## 流程
+
+> **回复姿态（全程生效）**：本 skill 每一次面向用户的回复都按 `./policies/response-posture.md` 执行 —— 行为对照表、Pushback Patterns 推回、回复前自检。范围包括但不限于：3 / 10 的命令确认、7.2 的红名单确认、15 的评审结论呈现、16 的人工验证说明、失败决策与 17 的出口汇报；**证据不足时点明缺什么证据，不得用「看起来没问题」放行**。
 
 ### Step 0：设置产物语言
 
@@ -980,7 +982,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ## 上下文压缩恢复
 
-重载：`task_id`、`worktree_path`、**分级三字段 `complexity_level` / `risk_level` / `current_tier`**、`verify.*`（status / verify_mode / score_level / blocked / build_command / test_command / test_result / test_slots / semantics_review / risk_escalation_reason）、最新 metrics 文件、本 skill 停在哪一步、失败项清单（若有）、`test.*` 配置（`.polaris/config.yaml`）。
+重载：`task_id`、`worktree_path`、**分级三字段 `complexity_level` / `risk_level` / `current_tier`**、`verify.*`（status / verify_mode / score_level / blocked / build_command / test_command / test_result / test_slots / semantics_review / risk_escalation_reason）、最新 metrics 文件、本 skill 停在哪一步、失败项清单（若有）、`test.*` 配置（`.polaris/config.yaml`）、`policies/response-posture.md`（回复姿态随上下文丢失，必须重读）。
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 Step 3 命令确认 → 从该回路续；`test.commands.build` / `commands.unit` 已有 confirmed 值则**直接读、勿重新探测**（否则会把用户否定的答案再探一遍）
 - 停在 Step 4 编译闸门 → 重跑闸门命令；**勿从 `state.yaml` 顶层读 `verify_mode`**（唯一来源是 `runtime.verify.verify_mode`）

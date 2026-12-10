@@ -340,6 +340,33 @@ export async function runUpdate(
 
   // ---- 1. 程序本体（npm 包） ----
   const program = plan.program ? await updatePolarisProgram({ json }) : null;
+
+  // registry 不可达 = 无法确认「是否有新版本」，update 的前提失效：
+  // 继续跑资产 / 依赖层只会产出半更新的状态，直接中止并以非零码退出
+  if (program?.status === 'unreachable') {
+    const aborted: UpdateResult = {
+      projectPath,
+      scope,
+      language,
+      plan,
+      program,
+      assets: [],
+      assetsSkipped: false,
+      deps: [],
+      depsSkipped: false,
+      statePath: null,
+    };
+
+    if (json) {
+      console.log(JSON.stringify(aborted, null, 2));
+    } else {
+      reportProgram(program, log, lang);
+      console.error(`\n  ${t(lang, 'updateAbortedRegistryUnreachable')}`);
+    }
+    process.exitCode = 1;
+    return aborted;
+  }
+
   if (program) {
     reportProgram(program, log, lang);
   }

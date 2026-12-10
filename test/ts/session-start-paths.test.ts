@@ -33,7 +33,22 @@ describe('SessionStart path injection mapping', () => {
     expect(env.CONTEXT_DIR).toBe(corePaths.contextDir);
     expect(env.SUPPORTS_SUBAGENT).toBe('true');
     expect(env.PLATFORM_DEGRADATION).toBe('');
+    expect(env.ASK_TOOL_NAME).toBe('AskUserQuestion');
     expect(env.SUBAGENT_PROBE_CACHE).toBe(getSubagentProbeCachePath(corePaths.repoRoot));
+  });
+
+  it('ASK_TOOL_NAME 覆盖可运行 skills 的宿主（WorkBuddy / CodeBuddy 不进 PLATFORMS）', () => {
+    for (const id of ['codebuddy', 'workbuddy', 'claude', 'cursor', 'trae-cn']) {
+      expect(toSessionRuntimeEnv({ ...corePaths, platformId: id }).ASK_TOOL_NAME).toBe(
+        'AskUserQuestion',
+      );
+    }
+  });
+
+  it('qoder 与未登记宿主注入空 ASK_TOOL_NAME（走文本降级）', () => {
+    for (const id of ['qoder', 'nope', '']) {
+      expect(toSessionRuntimeEnv({ ...corePaths, platformId: id }).ASK_TOOL_NAME).toBe('');
+    }
   });
 
   it('nested 平台（claude）注入 SKILLS_LAYOUT=nested', () => {
@@ -60,6 +75,7 @@ describe('SessionStart path injection mapping', () => {
     expect(text).toContain('skills/polaris');
     expect(text).toContain('SUPPORTS_SUBAGENT=true');
     expect(text).toContain('PLATFORM_DEGRADATION=');
+    expect(text).toContain('ASK_TOOL_NAME=AskUserQuestion');
     expect(text).toContain(`SUBAGENT_PROBE_CACHE=${env.SUBAGENT_PROBE_CACHE}`);
     expect(text).toContain('subagent_agents_summary=count=2; ids=a,b');
     expect(text).toMatch(/prefer that cache/i);

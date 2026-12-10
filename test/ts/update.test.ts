@@ -20,13 +20,12 @@ import { computeAssetFingerprints } from '../../src/core/update/fingerprint.js';
 import { fileExists } from '../../src/utils/file-system.js';
 
 // 默认范围含程序本体（联网自更新）；本文件只测资产层，mock 掉程序层避免网络依赖与全局安装副作用
+const { updatePolarisProgramMock } = vi.hoisted(() => ({
+  updatePolarisProgramMock: vi.fn(),
+}));
+
 vi.mock('../../src/core/deps/self-update.js', () => ({
-  updatePolarisProgram: vi.fn(async () => ({
-    status: 'skipped',
-    currentVersion: '0.0.0-test',
-    latestVersion: null,
-    reason: 'transient-runner',
-  })),
+  updatePolarisProgram: updatePolarisProgramMock,
   buildGlobalInstallInvocation: () => ({ command: 'npm', args: ['install', '-g', 'test'] }),
 }));
 
@@ -79,6 +78,13 @@ async function seedLockWithCurrentFingerprints(projectPath: string): Promise<voi
 
 beforeAll(async () => {
   await loadI18n();
+  // 程序层默认 mock 为 skipped（npx 临时拉起），个别用例可 mockResolvedValueOnce 覆盖
+  updatePolarisProgramMock.mockImplementation(async () => ({
+    status: 'skipped',
+    currentVersion: '0.0.0-test',
+    latestVersion: null,
+    reason: 'transient-runner',
+  }));
 });
 
 describe('runUpdate', () => {
@@ -232,5 +238,31 @@ describe('runUpdate', () => {
     await expect(
       runUpdate(projectPath, { only: ['framework'], skip: ['deps'], json: true }),
     ).rejects.toThrow(/不能同时使用/);
+  });
+
+  it('npm registry 不可达：中止更新、置退出码 1、不写 lock', async () => {
+    const projectPath = await makeInstalledProject();
+    const savedExitCode = process.exitCode;
+
+    updatePolarisProgramMock.mockResolvedValueOnce({
+      status: 'unreachable',
+      currentVersion: '0.0.0-test',
+      latestVersion: null,
+    });
+
+    try {
+      const result = await runUpdate(projectPath, { only: ['framework'], json: true });
+
+      expect(result.program?.status).toBe('unreachable');
+      // 资产层不执行：registry 探不出「有没有新版本」，继续跑只会得到半更新状态
+      expect(result.assets).toEqual([]);
+      expect(result.statePath).toBeNull();
+      expect(process.exitCode).toBe(1);
+      expect(await fileExists(path.join(projectPath, '.polaris', 'install-state.json'))).toBe(
+        false,
+      );
+    } finally {
+      process.exitCode = savedExitCode;
+    }
   });
 });

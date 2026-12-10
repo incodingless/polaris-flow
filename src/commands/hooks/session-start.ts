@@ -20,6 +20,7 @@ import { getPolarisCacheDir, getSubagentProbeCachePath } from '../../core/assets
 import {
   PLATFORMS,
   getSkillsLayout,
+  resolveAskToolName,
   resolveCompressionAction,
   resolveSubagentCapability,
 } from '../../core/domain/platforms.js';
@@ -49,6 +50,11 @@ export type SessionRuntimePaths = {
   PLATFORM_DEGRADATION: '' | 'inline' | 'unsupported';
   /** 宿主形态：'ide' | 'cli' | ''（空串 = 未声明） */
   HOST_FORM: 'ide' | 'cli' | '';
+  /**
+   * 本宿主的结构化询问工具名（如 `AskUserQuestion`）；空串 = 无原生结构化询问工具（如 qoder）。
+   * 由 `resolveAskToolName` 单点解析，skills 只读此变量，不再自查平台表。
+   */
+  ASK_TOOL_NAME: string;
   /**
    * 本平台本形态的上下文压缩操作描述（给用户看的提示语片段）。
    * 形态未知时返回两种形态的合并描述；平台未登记时为空串。
@@ -81,6 +87,7 @@ export function toSessionRuntimeEnv(paths: SessionStartPaths): SessionRuntimePat
     SUPPORTS_SUBAGENT: cap.supportsSubagent ? 'true' : 'false',
     PLATFORM_DEGRADATION: cap.platformDegradation ?? '',
     HOST_FORM: paths.hostForm ?? '',
+    ASK_TOOL_NAME: resolveAskToolName(paths.platformId),
     CONTEXT_COMPRESSION_ACTION: resolveCompressionAction(paths.platformId, paths.hostForm),
     SUBAGENT_PROBE_CACHE: getSubagentProbeCachePath(paths.repoRoot),
   };
@@ -107,6 +114,7 @@ export function formatSessionPathContext(
     `SUPPORTS_SUBAGENT=${paths.SUPPORTS_SUBAGENT}`,
     `PLATFORM_DEGRADATION=${paths.PLATFORM_DEGRADATION}`,
     `HOST_FORM=${paths.HOST_FORM}`,
+    `ASK_TOOL_NAME=${paths.ASK_TOOL_NAME}`,
     `CONTEXT_COMPRESSION_ACTION=${paths.CONTEXT_COMPRESSION_ACTION}`,
     `SUBAGENT_PROBE_CACHE=${paths.SUBAGENT_PROBE_CACHE}`,
     `subagent_agents_summary=count=${count}; ids=${ids}`,

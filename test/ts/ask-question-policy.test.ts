@@ -63,6 +63,27 @@ describe('询问策略降级纪律', () => {
     expect(policy).toContain('不得把 B 与 A 塞进同一次调用');
   });
 
+  it('ask-question-react：工具名只认会话注入的 ASK_TOOL_NAME，不自带平台清单', async () => {
+    const policy = await readAsset(askPolicyPath);
+    const flow = await readAsset(flowCommandPath);
+
+    expect(policy).toContain('`ASK_TOOL_NAME`');
+    expect(policy).toContain('## 询问工具来源');
+    expect(policy).not.toContain('平台询问工具注册表');
+    // 平台 → 工具名映射只在 platforms.ts 单点维护
+    expect(policy).toContain('resolveAskToolName');
+    expect(flow).toContain('`ASK_TOOL_NAME`');
+    expect(flow).not.toContain('PLATFORM_ID` 命中项');
+  });
+
+  it('ask-question-react：ASK_TOOL_NAME 为空 = 宿主无结构化询问工具，直接降级且不计违规', async () => {
+    const policy = await readAsset(askPolicyPath);
+
+    expect(policy).toContain('**`ASK_TOOL_NAME` 为空**');
+    // 「未发出调用就降级 = 违规」只约束有工具的场景
+    expect(policy).toContain('`ASK_TOOL_NAME` 有值却未发出调用就降级 = 违规');
+  });
+
   it('decision-point：技能侧具备与 flow.md 对等的「禁止文本代替工具调用」硬约束', async () => {
     const policy = await readAsset(decisionPolicyPath);
     const flow = await readAsset(flowCommandPath);

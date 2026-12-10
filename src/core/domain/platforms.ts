@@ -488,3 +488,31 @@ export function resolveCompressionAction(platformId: string, hostForm?: HostForm
   const parts = Array.from(new Set([action.ide, action.cli].filter((x): x is string => !!x)));
   return parts.join('；或 ');
 }
+
+/**
+ * 会话宿主 → 结构化询问工具名。
+ *
+ * 与 `PLATFORMS` 是**两个集合**，不要合并：`PLATFORMS` 是 polaris 的**安装目标**（决定 skills /
+ * commands / hooks 落盘位置、OpenSpec `--tools` id、superpowers `-a` 参数）；本表只回答「该宿主
+ * 发结构化询问用哪个工具」。WorkBuddy / CodeBuddy 能运行 skills，但 polaris 不向它们安装资产，
+ * 故不进 `PLATFORMS`——硬塞进去会带出一整套无法确认的安装元数据。
+ *
+ * 未登记的宿主（如 `qoder` 无原生结构化询问工具）返回空串，调用方直接走文本降级。
+ */
+const ASK_TOOL_NAME_BY_HOST: Record<string, string> = {
+  claude: 'AskUserQuestion',
+  cursor: 'AskUserQuestion',
+  trae: 'AskUserQuestion',
+  'trae-cn': 'AskUserQuestion',
+  codebuddy: 'AskUserQuestion',
+  workbuddy: 'AskUserQuestion',
+};
+
+/**
+ * 解析某宿主的询问工具名，供 SessionStart 注入 `ASK_TOOL_NAME`（skills 只读该变量，不自行查表）。
+ * @param platformId 宿主 id（即 `PLATFORM_ID`）
+ * @returns 工具名；空串 = 该宿主无原生结构化询问工具或未登记，调用方直接文本降级
+ */
+export function resolveAskToolName(platformId: string): string {
+  return ASK_TOOL_NAME_BY_HOST[platformId.trim()] ?? '';
+}

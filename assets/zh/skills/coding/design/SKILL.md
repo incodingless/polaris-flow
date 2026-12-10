@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}design
 description: "把 plan 阶段的高层 design.md 深化为可实施的详细技术设计（detailed-design.md）并完成评审。当用户要求深化设计、细化技术方案、产出详细设计文档时使用。不要用于：生成高层方案（走 plan）、拆实施任务（走 tasks）、写代码（走 build）。"
-version: 0.5
+version: 0.6
 ---
 
 # Polaris 工作流 - 阶段：深度设计（design）
@@ -45,6 +45,8 @@ version: 0.5
 > **专项命名**：禁止叫 `design.md`；例：领域模型 → `domain-model-design.md`。不建 `design/` 子目录。
 
 ## 流程（按顺序执行；任一步未完成不得进入下一步）
+
+> **回复姿态（全程生效）**：本 skill 每一次面向用户的回复都按 `./policies/response-posture.md` 执行 —— 行为对照表、Pushback Patterns 推回、回复前自检。范围包括但不限于：3.1 的追问、3.3 的方案取舍展示、4.2 的专项预检决策、5 的主审报告呈现、6 的出口汇报；禁止软问、禁止只复述用户说法、禁止回避已知冲突。
 
 ### Step 0：设置产物语言
 
@@ -269,7 +271,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 ## 上下文压缩恢复
 
 重载：`task_id`、`brainstorm-summary.md` / `detailed-design.md` / `specialty-precheck.md` / `*-design.md`（若有）的落盘状态、
-`reviews/design-review-report.md`、`reviews/openspec-review-report.md`（若有）、本 skill 停在哪一步。
+`reviews/design-review-report.md`、`reviews/openspec-review-report.md`（若有）、本 skill 停在哪一步，
+以及 `policies/response-posture.md`（回复姿态随上下文丢失，必须重读，否则后续回复失去约束）。
 
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 **Step 3.3** → 从决策点续；**不得**因为「`brainstorm-summary.md` 已写」自行判定为已确认

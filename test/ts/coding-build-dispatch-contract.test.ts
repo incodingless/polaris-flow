@@ -31,10 +31,10 @@ function section(content: string, start: string, end: string): string {
 }
 
 describe('coding build 技能派发契约', () => {
-  it('build 技能版本按 minor 升级到 0.7', async () => {
+  it('build 技能版本按 minor 升级到 0.8', async () => {
     const content = await readAsset(buildSkillPath);
 
-    expect(content).toMatch(/^version: 0\.7$/m);
+    expect(content).toMatch(/^version: 0\.8$/m);
   });
 
   it('Step 2 分两轮询问：2.3 依赖 2.1 的答案，不得与 2.1 同轮发出', async () => {

@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}intake
 description: "coding 工作流的任务管理与调度中心：恢复在途任务 → 入口判档 → 任务初始化 → 转交阶段技能。由入口技能（tweak / normal / strict）加载，或在用户新建 / 续写 / 恢复 coding 任务时直接使用。不要用于：判断需求是否合格（specify 的职责）、判断档位升降（specify 出口的职责）、产出任何需求 / 设计 / 代码产物。"
-version: 0.10
+version: 0.11
 ---
 
 # Polaris 工作流 - 任务管理与调度（intake）
@@ -48,6 +48,8 @@ version: 0.10
 | 破坏性分支（孤儿 draft / 丢弃并新建） | `./policies/task-entry.md` §5 |
 
 ## 流程（按顺序执行）
+
+> **回复姿态（全程生效）**：本 skill 每一次面向用户的回复都按 `./policies/response-posture.md` 执行 —— 行为对照表、Pushback Patterns 推回、回复前自检。范围包括但不限于：Step 1 的在途任务候选呈现、Step 2 的入口判档提问、Step 3.2 的阻断与澄清、Step 4 的转交说明；**判档提问不得写成「你觉得该用哪个档」式的软问，必须给出 AI 的档位倾向与依据**。本技能无独立的压缩恢复段，上下文中断后恢复时先重读该 policy 再继续。
 
 ### Step 0：设置产物语言
 

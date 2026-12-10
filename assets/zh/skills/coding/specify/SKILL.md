@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}specify
 description: "把用户需求经澄清与确认后落地为 intention.md。当用户要求澄清需求、理清「要做什么」、把一句话需求展开成结构化需求文档时使用。不要用于：生成提案四件套（走 plan）、写实施计划（走 tasks）、写代码（走 build）。"
-version: 0.13
+version: 0.14
 ---
 # Polaris 工作流 - 阶段1：澄清
 
@@ -37,6 +37,8 @@ version: 0.13
 - 已有在途任务时**不阻断**：Step 1 会读回它在途状态，决定**接手**（本技能正是它该跑的阶段）还是**转交**给正确的技能
 
 ## 流程（按顺序执行；任一步未完成不得进入下一步）
+
+> **回复姿态（全程生效）**：本 skill 每一次面向用户的回复都按 `./policies/response-posture.md` 执行 —— 行为对照表、Pushback Patterns 推回、回复前自检。范围包括但不限于：3.0 的追问、3.3 的 Reframe 候选呈现、3.4 的前提挑战、4.1 / 4.2 的命名与分支确认、5.5 的判档与工作位置确认、7 的出口汇报；禁止软问、禁止只复述用户说法、禁止回避已知冲突。
 
 ### Step 0：设置产物语言
 
@@ -77,8 +79,6 @@ version: 0.13
 
 ⚠️ 两条路径**汇合于 Step 4**（命名与落盘）。`intention.md` 的 **9 个节**两档都要写满（tweak 档内容极简）；`intention-validate` 照跑，**不改 lint**。
 
-进入本子流程前必须 `read_file ./policies/response-posture.md`，并按其行为对照表、Pushback Patterns推回、回复前自检执行。
-
 #### 3.0 探索想法与需求澄清（强制硬门 · **仅 `normal` / `strict` 档**）
 
 **立即执行：** 使用 Skill 工具加载 `openspec-explore` 或 `opsx:explore`。禁止跳过此步骤。
@@ -104,9 +104,9 @@ version: 0.13
 | 覆盖类型数 | **≥ 3** 类（禁止同类刷数）。答案来源可以是 `需求内容` 原话，也可以是用户回答；原话已明确答出的类型**不再提问** |
 | 提问数量 | **只问缺口，无数量下限** —— 原话已覆盖 ≥3 类且无模糊项时可以 0 问。禁止为凑数提无关问题 |
 | 已答项登记 | 每条已答项在摘要里**摘录原话**并标明对应类型；AI 推断出来的不算已答，仍需提问 |
-| 提问范式 | 按 response-posture.md 第四节 Exploratory Question Patterns（E1–E5） |
+| 提问范式 | 按 `./policies/response-posture.md` 第四节 Exploratory Question Patterns（E1–E5） |
 | 等待行为 | 有提问时，用户回答**全部**问题后才能进入摘要确认 |
-| 模糊回答 | 按 response-posture.md 第二节 Pushback Patterns 推回；**不**计入覆盖达成 |
+| 模糊回答 | 按 `./policies/response-posture.md` 第二节 Pushback Patterns 推回；**不**计入覆盖达成 |
 
 **3.0 自检**：原话 + 回答合计覆盖 ≥3 类、且无未处理的模糊回答？未达成 → 继续提问（只问缺口）。通过 → 输出澄清摘要并做摘要确认。
 
@@ -559,7 +559,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 
 重载：`draft_name`（`.polaris/tasks/` 下的 `draft-*`）、`intention.md` 是否已落盘及其**首行的 `task_id`**、
 `state.yaml`（顶层 `phase` + 分级三字段 `complexity_level` / `risk_level` / `current_tier` + `worktree.branch` / `worktree.status`）、
-该任务在游标里的 `task_id` / `worktree_path`、本技能停在哪个 Step。
+该任务在游标里的 `task_id` / `worktree_path`、本技能停在哪个 Step、
+以及 `policies/response-posture.md`（回复姿态随上下文丢失，必须重读，否则后续回复失去约束）。
 
 - **名称的恢复**：`task_id` 从 `intention.md` 首行读（4.2 已写入真值）；首行缺失或文件未落盘 → 回 **4.1** 重新确认名称
   （draft `state.yaml` 的 `worktree.branch` 若是 `<feature 前缀><kebab>` 形态，其后缀即上次确认的名字，可在 4.1 作为推荐名回显）

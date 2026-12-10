@@ -227,6 +227,9 @@ updateSkippedTransient:
 updateRegistryUnreachable:
   en: npm registry unreachable
   zh: 无法访问 npm registry
+updateAbortedRegistryUnreachable:
+  en: 'update aborted: cannot reach npm registry — check your network or registry settings'
+  zh: 已中止更新：无法访问 npm registry，请检查网络或 registry 配置
 updateRunManually:
   en: 'run manually:'
   zh: 请手动执行：
