@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}verify
 description: "验证 build 产出并落盘测试证据：编译检查、需求验收、合规审计、单元/集成/契约测试、覆盖率与代码评审、人工确认。当用户要求验证实现、跑测试、验收、审计实施产出、落盘测试证据时使用。不要用于：写代码（走 build）、交付与归档（走 ship）。"
-version: 0.13
+version: 0.14
 ---
 
 # Polaris 工作流 - 阶段：验证（verify）
@@ -39,7 +39,7 @@ version: 0.13
 | 代码评审报告（Step 15，可选） | `openspec/changes/<task_id>/code-review-report.md` |
 | 测试证据（Step 7 / 11–13） | `openspec/changes/<task_id>/` 下随验证报告记录：命令 + 退出码 + 输出摘要 + commit SHA |
 | 基线红名单快照（Step 7.3，可选） | `openspec/changes/<task_id>/baseline-tests.*` |
-| 构建 / 测试执行配置 | `.polaris/config.yaml` 的 `test:` 段（模板见 `templates/config.example.yaml`） |
+| 构建 / 测试执行配置 | `.polaris/config.yaml` 的 `test:` 段（**人工在任务开始前配置**；`test.commands.*` 有值直接用，模板见 `templates/config.example.yaml`） |
 | 命令探测脚本 | `$PLUGIN_ROOT/scripts/detect-test-command.mjs`（五槽：`build` / `unit` / `contract` / `integration` / `smoke`） |
 | Metrics | `.polaris/metrics/<timestamp>-metrics.json`（顶层） |
 | Constitution 规则 | `./policies/constitution-audit.md` |
@@ -197,7 +197,14 @@ stdout 为 `key: value` 行：`framework` / `command` / `evidence`（含 `文件
 排除   : e2e / integration 套件
 ```
 
-**人工确认点**：按 `./policies/decision-point.md` 暂停询问：两槽**一次展示、一次确认**，不逐个问。
+**命令来源优先级（先读后探）**：`test.commands.<slot>` **有值 → 直接用**（记 `runtime.verify.test_source=config`，不探测、不问）；**为空 → 才进探测回路**。config 是任务开始前人工维护的项目配置（H16：执行期只读）。
+
+**人工确认点**：按 `./policies/decision-point.md` 暂停询问：两槽**一次展示、一次确认**，不逐个问。确认时同时让用户选去向（H16 唯一例外口）：
+
+| 去向 | 动作 | 语义 |
+|------|------|------|
+| **固化到 config** | 写 `.polaris/config.yaml` 的 `test:` 段：`test.commands.<slot>` + `test.source=confirmed\|corrected` + `test.confirmed_at`；**worktree 模式写主仓**的 config.yaml（路径取 state `worktree.origin_repo`），本 worktree 不落副本——coding 链路唯一的跨仓写 | 用户批准把本次命令固化为项目配置，后续任务直接复用 |
+| **仅本任务生效** | 只写 state：`runtime.verify.build_command` / `test_command` + `runtime.verify.test_source=confirmed\|corrected`，config 保持不变 | 本次验证用完即弃，项目配置不动 |
 
 **修正按反馈类型分流**（不得一律重探）：
 
@@ -208,7 +215,7 @@ stdout 为 `key: value` 行：`framework` / `command` / `evidence`（含 `文件
 
 **收敛条件**：重探 ≤ **2 轮**；超限则请人工直接给命令，或记 `No-Verification`。不得伪造选项。
 
-**落盘**（`.polaris/config.yaml` 的 `test:` 段）：`test.commands.<slot>` + `test.source: probed|confirmed|corrected` + `test.confirmed_at`。
+**落盘**：按上方确认点的去向二选一——「固化到 config」写 `.polaris/config.yaml` 的 `test:` 段（`test.commands.<slot>` + `test.source: probed|confirmed|corrected` + `test.confirmed_at`；worktree 模式写主仓）；「仅本任务生效」只写 state（`runtime.verify.build_command` / `test_command` / `test_source`）。两条路都**必须**写 `runtime.verify.build_command` / `test_command`（本次实际执行的命令）。
 
 **可执行确认 4 项**：
 
@@ -520,7 +527,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 输出：`[polaris-flow 开发]验证 - 进入 Step 10: 按强度探测命令`
 
-探 `contract` / `integration` / `smoke` 三槽。**按 Step 9 的结果决定探哪些**：
+探 `contract` / `integration` / `smoke` 三槽。**按 Step 9 的结果决定探哪些**；命令来源与去向规则**同 Step 3**（config 有值直接用记 `test_source=config`；为空才探测，确认时选「固化到 config / 仅本任务」）：
 
 | 槽 | 探不探 | 触发条件 |
 |---|---|---|
@@ -892,8 +899,9 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set runtime.verify.verification_report=openspec/changes/<task_id>/verify-report.md \
   --set runtime.verify.codereview_status=<done|degraded_inline|skipped:off|skipped:no_independent_reviewer> \
   --set runtime.verify.codereview_report=openspec/changes/<task_id>/code-review-report.md \
-  --set runtime.verify.build_command=<探测/确认后的构建命令，如 "npm run build"> \
-  --set runtime.verify.test_command=<探测/确认后的单测命令，如 "mvn -B test"> \
+  --set runtime.verify.build_command=<本次实际执行的构建命令，如 "npm run build"> \
+  --set runtime.verify.test_command=<本次实际执行的单测命令，如 "mvn -B test"> \
+  --set runtime.verify.test_source=<config|confirmed|corrected> \
   --set runtime.verify.test_result=<passed|failed|no_verification> \
   --set runtime.verify.test_slots=<实际执行的槽位，逗号分隔，如 unit,contract,integration> \
   --set runtime.verify.semantics_review=<confirmed|skipped_by_user>
@@ -982,9 +990,9 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ## 上下文压缩恢复
 
-重载：`task_id`、`worktree_path`、**分级三字段 `complexity_level` / `risk_level` / `current_tier`**、`verify.*`（status / verify_mode / score_level / blocked / build_command / test_command / test_result / test_slots / semantics_review / risk_escalation_reason）、最新 metrics 文件、本 skill 停在哪一步、失败项清单（若有）、`test.*` 配置（`.polaris/config.yaml`）、`policies/response-posture.md`（回复姿态随上下文丢失，必须重读）。
+重载：`task_id`、`worktree_path`、**分级三字段 `complexity_level` / `risk_level` / `current_tier`**、`verify.*`（status / verify_mode / score_level / blocked / build_command / test_command / **test_source** / test_result / test_slots / semantics_review / risk_escalation_reason）、最新 metrics 文件、本 skill 停在哪一步、失败项清单（若有）、`test.*` 配置（`.polaris/config.yaml`，执行期只读）、`policies/response-posture.md`（回复姿态随上下文丢失，必须重读）。
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
-- 停在 Step 3 命令确认 → 从该回路续；`test.commands.build` / `commands.unit` 已有 confirmed 值则**直接读、勿重新探测**（否则会把用户否定的答案再探一遍）
+- 停在 Step 3 命令确认 → 从该回路续；`test.commands.build` / `commands.unit` **有值则直接读、勿重新探测**（否则会把用户否定的答案再探一遍）；「固化到 config / 仅本任务」的去向已选过则不重复问，未选则从去向选择续
 - 停在 Step 4 编译闸门 → 重跑闸门命令；**勿从 `state.yaml` 顶层读 `verify_mode`**（唯一来源是 `runtime.verify.verify_mode`）
 - 停在 Step 5 / 6 → 从该步续，勿重复已写入的 metrics（可追加新 timestamp 文件）
 - 停在 Step 7 → 勿重复已产生证据的轨；三级分叉的判定看**有无测试结果摘要**，不看退出码记忆

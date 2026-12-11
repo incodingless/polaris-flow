@@ -78,7 +78,7 @@ describe('draft-create / task-init / task-finalize', () => {
       path.join(root, '.polaris', 'tasks', 'feat-abc123', 'state.yaml'),
       'utf-8',
     );
-    expect(stateRaw).toContain('change_id: feat-abc123');
+    expect(stateRaw).toMatch(/change_id:\s*"?feat-abc123"?/);
     expect(stateRaw).toMatch(/phase:\s*specify/);
   });
 
@@ -106,7 +106,7 @@ describe('draft-create / task-init / task-finalize', () => {
     );
     expect(stateRaw).toMatch(/kind:\s*requirement/);
     expect(stateRaw).toMatch(/phase:\s*discovery/);
-    expect(stateRaw).toMatch(/status:\s*in_progress/);
+    expect(stateRaw).toMatch(/status:\s*"?in_progress"?/);
 
     const again = await runTaskInit(root, 'requirement', { taskId: 'refine-user-priv' });
     expect(again.exitCode).toBe(1);
@@ -136,7 +136,7 @@ describe('draft-create / task-init / task-finalize', () => {
     );
     expect(stateRaw).toMatch(/kind:\s*prototype/);
     expect(stateRaw).toMatch(/phase:\s*blueprint/);
-    expect(stateRaw).toMatch(/status:\s*in_progress/);
+    expect(stateRaw).toMatch(/status:\s*"?in_progress"?/);
 
     const again = await runTaskInit(root, 'prototype', { taskId: 'contract-review-proto' });
     expect(again.exitCode).toBe(1);

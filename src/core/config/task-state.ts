@@ -22,7 +22,7 @@
  */
 import { readFile, writeFile } from 'fs/promises';
 import path from 'path';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { parse as parseYaml, stringify as stringifyYaml, parseDocument, type Document } from 'yaml';
 
 import { fileExists, ensureDir } from '../../utils/file-system.js';
 import { getTaskDir, getTaskStatePath } from '../assets/polaris-paths.js';
@@ -158,9 +158,11 @@ export type TaskRuntimeVerifyState = {
   codereview_status?: string;
   /** 代码评审报告路径 */
   codereview_report?: string;
-  /** 构建/测试命令（探测或确认后回写） */
+  /** 本次实际执行的构建 / 测试命令 */
   build_command?: string;
   test_command?: string;
+  /** 命令来源：config（读自配置，H16 执行期只读）| confirmed | corrected（本任务确认 / 修正，未固化到 config） */
+  test_source?: string;
   /** 测试结果：passed | failed | no_verification */
   test_result?: string;
   /** 实际执行的测试槽位（逗号分隔，如 unit,contract,integration） */
@@ -759,19 +761,78 @@ export async function saveTaskState(
   await saveTaskStateToFile(getTaskStatePath(projectPath, taskId), state);
 }
 
-/** 对指定文件做读-合并-写；文件不存在时以 createDefault + partial 新建 */
+/**
+ * 把嵌套 partial 摊平成「叶子路径 → 值」列表。
+ * 数组与标量视为叶子；对象递归下钻。空对象无叶子（不产生写操作）。
+ */
+function flattenLeafPaths(
+  value: unknown,
+  prefix: string[] = [],
+  out: Array<{ path: string[]; value: unknown }> = [],
+): Array<{ path: string[]; value: unknown }> {
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      flattenLeafPaths(child, [...prefix, key], out);
+    }
+    return out;
+  }
+  out.push({ path: prefix, value });
+  return out;
+}
+
+/**
+ * 在保留注释的前提下，把 partial 合并进 state.yaml。
+ * 文件已存在时走 Document（keepSourceTokens）就地 setIn，注释与未涉及的字段原样保留；
+ * 文件不存在时沿用 createDefault + deepMerge（兜底，无模板注释可保留）。
+ */
+async function patchStatePreservingComments(
+  statePath: string,
+  partial: Partial<TaskState>,
+  defaults?: CreateDefaultTaskStateOptions,
+): Promise<TaskState> {
+  if (!(await fileExists(statePath))) {
+    const merged = deepMerge(
+      createDefaultTaskState(defaults) as Record<string, unknown>,
+      partial as Record<string, unknown>,
+    ) as TaskState;
+    await saveTaskStateToFile(statePath, merged);
+    return merged;
+  }
+
+  const raw = await readFile(statePath, 'utf-8');
+  let doc: Document;
+  try {
+    doc = parseDocument(raw, { keepSourceTokens: true });
+  } catch {
+    // 损坏文件交给 loadTaskState 的检测逻辑，这里退回「对象合并」路径，不掩盖错误
+    const existing = createDefaultTaskState(defaults);
+    const merged = deepMerge(
+      existing as Record<string, unknown>,
+      partial as Record<string, unknown>,
+    ) as TaskState;
+    await saveTaskStateToFile(statePath, merged);
+    return merged;
+  }
+
+  for (const { path: p, value } of flattenLeafPaths(partial)) {
+    if (p.length === 0) continue;
+    doc.setIn(p, value);
+  }
+  const text = String(doc);
+  await ensureDir(path.dirname(statePath));
+  await writeFile(statePath, text.endsWith('\n') ? text : `${text}\n`, 'utf-8');
+
+  // 返回归一化后的对象（与旧行为一致：调用方拿到的仍是深层合并结果）
+  return (await loadTaskStateFromFile(statePath)) as TaskState;
+}
+
+/** 对指定文件做读-合并-写；文件存在时保留注释，不存在时以 createDefault + partial 新建 */
 export async function patchTaskStateFile(
   statePath: string,
   partial: Partial<TaskState>,
   defaults?: CreateDefaultTaskStateOptions,
 ): Promise<TaskState> {
-  const existing = (await loadTaskStateFromFile(statePath)) ?? createDefaultTaskState(defaults);
-  const merged = deepMerge(
-    existing as Record<string, unknown>,
-    partial as Record<string, unknown>,
-  ) as TaskState;
-  await saveTaskStateToFile(statePath, merged);
-  return merged;
+  return patchStatePreservingComments(statePath, partial, defaults);
 }
 
 /** 按项目根 + taskId patch */

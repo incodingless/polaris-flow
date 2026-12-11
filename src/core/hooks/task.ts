@@ -132,7 +132,7 @@ function applyInitPatches(doc: Document, patches: TaskInitPatches, vars: InitPat
 
 /**
  * 按 kind 对应 state 模板写出任务 state.yaml。
- * 不保留模板注释；初始化补丁写在同一份文档上。
+ * 保留模板注释（init 落盘即带注释说明）；初始化补丁写在同一份文档上。
  */
 async function materializeStateFromTemplate(
   root: string,
@@ -148,7 +148,7 @@ async function materializeStateFromTemplate(
   }
   const now = localIso();
   await writeYamlFromTemplate(templateSrc, statePath, {
-    keepComments: false,
+    keepComments: true,
     transform: (doc) => {
       const parsed = doc.toJS();
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {

@@ -14,7 +14,7 @@
  */
 import path from 'path';
 
-import { t } from './i18n/index.js';
+import { t, tf } from './i18n/index.js';
 import { detectPlatforms, getBaseDir, hasSkills } from '../core/integrations/detect.js';
 import { installPolarisForPlatform, type PolarisAssetKind } from '../core/install.js';
 import { getAssetsDir, loadManifestConfig, readAssets } from '../core/assets/manifest.js';
@@ -53,6 +53,7 @@ import {
   type InstallScope,
   type Languages,
 } from '../core/config/polaris-project-config.js';
+import { resolveLinkedWorktreeMainRepo } from '../core/config/workflow-state.js';
 
 const OPENSPEC_PACKAGE = dependencyPackageName(requireDependency('openspec'));
 
@@ -336,6 +337,36 @@ export async function runUpdate(
   if (!json) {
     log(t(lang, 'updateTitle'));
     await printVersionInfo(log, (key) => t(lang, key));
+  }
+
+  // ---- 0. 执行位置门禁：worktree 里禁止 update ----
+  // worktree 是随任务建、随 ship 删的一次性目录；update 在这里执行会把资产装进
+  // 一次性副本（随 worktree 删除丢失，或被提交进 feature 分支造成版本漂移）。
+  // 技能与配置的唯一维护点是主仓 —— 资产提交在 develop 上，随 feature 分支流入
+  // 后续所有 worktree（worktree 容器设计裁定）。
+  const linkedMainRepo = resolveLinkedWorktreeMainRepo(projectPath);
+  if (linkedMainRepo) {
+    const blocked: UpdateResult = {
+      projectPath,
+      scope,
+      language,
+      plan,
+      program: null,
+      assets: [],
+      assetsSkipped: false,
+      deps: [],
+      depsSkipped: false,
+      statePath: null,
+    };
+
+    if (json) {
+      console.log(JSON.stringify(blocked, null, 2));
+      console.error(`  ${tf(lang, 'updateWorktreeBlocked', { mainRepo: linkedMainRepo })}`);
+    } else {
+      console.error(`\n  ${tf(lang, 'updateWorktreeBlocked', { mainRepo: linkedMainRepo })}`);
+    }
+    process.exitCode = 1;
+    return blocked;
   }
 
   // ---- 1. 程序本体（npm 包） ----

@@ -142,9 +142,11 @@ req_naming:
   prefix_pattern: "{DEPT}-{MODULE}"   # 仅 fixed 使用；占位符运行时求解
   conflict_policy: extend
 
-# 构建 / 测试执行配置（verify 阶段使用；命令由「探测 → 展示 → 人工确认」回路落盘，不靠手填）
+# 构建 / 测试执行配置（verify 阶段使用）
+# 本段是任务开始前**人工配置**的项目级配置，任务执行期只读（H16）。
+# 唯一程序写入口：verify 命令确认点（Step 3 / Step 10）经用户显式选择「固化到 config」后写入。
 test:
-  # 命令槽（探测 / 人工确认后落盘；留空 = 该槽不可用 → 对应步记 No-Verification）
+  # 命令槽（人工配置；留空 = 该槽不可用 → 对应步记 No-Verification，首次可在 verify 确认点显式固化）
   #   build       编译 / 构建闸门（verify Step 3；模式无关，不过即停）
   #   unit        单元测试（Step 6；总是跑）
   #   contract    契约测试（Step 10；有契约源才跑，静态校验无需真实环境）
@@ -156,7 +158,7 @@ test:
     contract: ""          # 例：npm run test:contract / pytest tests/contract
     integration: ""       # 例：mvn -B verify（Failsafe *IT.java）
     smoke: ""             # 例：make smoke（须自带环境准备）
-  # 来源标记（探测→确认回路的产物）
+  # 来源标记（仅程序固化时写入：确认回路 / 人工修正的来源记录；人工预配置可留空）
   source: probed          # probed | confirmed | corrected
   confirmed_at: ""
   # 超时（秒）：按框架默认表，可覆盖

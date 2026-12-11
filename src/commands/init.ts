@@ -38,6 +38,10 @@ import {
   type DependencyOutcome,
 } from '../core/deps/install-dependency.js';
 import {
+  installCodegraphMcpForTrae,
+  type CodegraphMcpTraeResult,
+} from '../core/integrations/codegraph.js';
+import {
   writeInstallState,
   type InstallSourceEntry,
   initPolarisConfig,
@@ -277,6 +281,15 @@ function logWorktreeContainer(
  */
 function hintGitFlowInit(log: Logger, lang: Languages): void {
   log(`\n  ${cyan('◆')}  ${t(lang, 'gitFlowHint')}`);
+}
+
+/**
+ * 提示用户在 Trae IDE 里启用项目级 MCP 与 CodeGraph（配置已由 init 写进 `.trae/mcp.json`）。
+ */
+function hintCodegraphTraeMcp(log: Logger, lang: Languages): void {
+  log(`\n  ${cyan('◆')}  ${t(lang, 'codegraphTraeMcpHint')}`);
+  log(`       ${t(lang, 'codegraphTraeMcpStep1')}`);
+  log(`       ${t(lang, 'codegraphTraeMcpStep2')}`);
 }
 
 /**
@@ -520,6 +533,23 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
     });
   }
 
+  // --- 1.1 CodeGraph 在 Trae 的项目级 MCP 配置 ---
+  // CodeGraph 自带的 `install` 不认 trae 目标，Trae 的 MCP 得由 Polaris 补写进 `.trae/mcp.json`。
+  // 只有装成 CodeGraph 且选中 Trae / Trae-CN 才做；失败只提示，不阻断 init。
+  let codegraphMcp: CodegraphMcpTraeResult | null = null;
+  if (acquireOutcomes.codegraph?.status === 'installed') {
+    codegraphMcp = await installCodegraphMcpForTrae(
+      projectPath,
+      plans.map((p) => p.platform),
+      scope,
+    );
+    if (codegraphMcp) {
+      log(
+        `  ${green('✓')}  Codegraph MCP ${dim('→')} ${dim(codegraphMcp.targetPath)} ${codegraphMcp.created ? `(${t(lang, 'mcpMergedCreated')})` : `(${t(lang, 'mcpMergedInto')})`}`,
+      );
+    }
+  }
+
   // --- 2. Polaris 资产分发（skills → commands → agents → rules → hooks）---
   const polarisNeeded = plans.some((plan) => plan.actions['polaris'] !== 'skip');
   let polarisGlobalStatus: InstallStatus = 'skipped';
@@ -670,6 +700,10 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
     displaySummary(platformResults, scope, lang);
     warnIfCompanionCliInUserDir(log, lang);
     log(t(lang, 'workingDirs'));
+    // CodeGraph 在 Trae 的项目级 MCP 配置已写入，引导用户在 IDE 里启用
+    if (codegraphMcp) {
+      hintCodegraphTraeMcp(log, lang);
+    }
     // 项目已纳入 git 才提示 git-flow 初始化：global 范围与 git 初始化失败时不提示
     if (gitInit.status === 'initialized' || gitInit.status === 'existing') {
       hintGitFlowInit(log, lang);
