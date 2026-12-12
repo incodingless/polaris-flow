@@ -1,5 +1,11 @@
 # Changelog
 
+## What's Changed [0.15.0] - 2026-12-11
+
+### Added
+
+- **`update` 新增 `--version <version>` 钉定程序本体版本**: 原来 `polaris update` 只能把 npm 包本体装到 `@latest`，无法回退到旧版或钉住某个版本（资产层走指纹、依赖层走版本比对，本就不吃版本号，只有程序本体层需要）。现 `update --version 1.7.0` 会把 `buildGlobalInstallInvocation` 的 `@latest` 换成 `@1.7.0`，并跳过「是否已有新版本」的 `latest > current` 比较（用户显式钉版，升 / 降 / 平全由安装器语义决定，不额外拦截）；不传 `--version` 时行为与之前完全一致（自动装 `@latest` + 版本比较）。仅作用于程序本体层，资产与依赖层不受影响
+
 ## What's Changed [0.14.0] - 2026-12-09
 
 ### Added

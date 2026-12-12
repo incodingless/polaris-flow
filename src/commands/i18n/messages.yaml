@@ -577,6 +577,9 @@ optForce:
 optPrune:
   en: remove stale files in Polaris-owned directories (skills, commands)
   zh: 清理 Polaris 独占目录中的陈旧文件（skills、commands）
+optVersion:
+  en: pin the Polaris program (npm package) to a specific version, e.g. 1.7.0
+  zh: 把程序本体（npm 包）钉到指定版本，如 1.7.0
 optLangUpdate:
   en: 'skill language: zh or en (default: from .polaris/config.yaml)'
   zh: '技能语言：zh 或 en（默认读 .polaris/config.yaml）'

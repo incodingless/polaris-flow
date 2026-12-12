@@ -76,12 +76,15 @@ export function isTransientRunnerInvocation(): boolean {
   return entry.includes('/_npx/');
 }
 
-/** 构造全局安装命令（显式带 registry，polaris-flow 是私有包，不能依赖机器默认 ~/.npmrc） */
-export function buildGlobalInstallInvocation(packageManager: PackageManager): {
-  command: string;
-  args: string[];
-} {
-  const spec = `${PACKAGE_NAME}@latest`;
+/** 构造全局安装命令（显式带 registry，polaris-flow 是私有包，不能依赖机器默认 ~/.npmrc）
+ * @param packageManager 包管理器
+ * @param version 指定要装的版本；缺省装 `@latest`
+ */
+export function buildGlobalInstallInvocation(
+  packageManager: PackageManager,
+  version?: string,
+): { command: string; args: string[] } {
+  const spec = `${PACKAGE_NAME}@${version ?? 'latest'}`;
   const registry = resolveNpmRegistry();
   const onWindows = process.platform === 'win32';
 
@@ -110,11 +113,12 @@ export function buildGlobalInstallInvocation(packageManager: PackageManager): {
 }
 
 /**
- * 把程序本体更新到最新版本。
+ * 把程序本体更新到最新版本（或指定版本）。
  * @param options.json 为 true 时捕获子进程输出，避免污染 JSON stdout
+ * @param options.version 钉定版本时跳过「是否已有新版本」比较，直接装指定版本
  */
 export async function updatePolarisProgram(
-  options: { json?: boolean } = {},
+  options: { json?: boolean; version?: string } = {},
 ): Promise<SelfUpdateResult> {
   const currentVersion = getCurrentVersion();
 
@@ -122,17 +126,22 @@ export async function updatePolarisProgram(
     return { status: 'skipped', currentVersion, latestVersion: null, reason: 'transient-runner' };
   }
 
-  const latestVersion = await getLatestVersion();
+  const packageManager = detectPackageManager();
+
+  // 显式指定版本：不查上游最新版，直接装目标版本（升级 / 回退均可，语义由用户钉死）
+  const targetVersion = options.version;
+  const latestVersion = targetVersion ?? (await getLatestVersion());
   if (latestVersion === null) {
     return { status: 'unreachable', currentVersion, latestVersion: null };
   }
 
-  if (compareVersions(latestVersion, currentVersion) <= 0) {
+  // 只有「自动到最新」走版本比较；钉版本时 compareVersions 也能拦住「装等于当前」的无效操作，
+  // 但用户既然显式给了版本，交由安装器处理更直接，这里不额外拦截
+  if (!targetVersion && compareVersions(latestVersion, currentVersion) <= 0) {
     return { status: 'up-to-date', currentVersion, latestVersion };
   }
 
-  const packageManager = detectPackageManager();
-  const { command, args } = buildGlobalInstallInvocation(packageManager);
+  const { command, args } = buildGlobalInstallInvocation(packageManager, targetVersion);
 
   try {
     execFileSync(command, args, {

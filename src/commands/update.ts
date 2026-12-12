@@ -66,6 +66,8 @@ export type UpdateOptions = {
   only?: string[];
   /** 跳过这些项 */
   skip?: string[];
+  /** 程序本体钉定版本（不含资产/依赖层，仅作用于 npm 包本体） */
+  version?: string;
   lang?: Languages;
   scope?: InstallScope;
   json?: boolean;
@@ -370,7 +372,9 @@ export async function runUpdate(
   }
 
   // ---- 1. 程序本体（npm 包） ----
-  const program = plan.program ? await updatePolarisProgram({ json }) : null;
+  const program = plan.program
+    ? await updatePolarisProgram({ json, version: options.version })
+    : null;
 
   // registry 不可达 = 无法确认「是否有新版本」，update 的前提失效：
   // 继续跑资产 / 依赖层只会产出半更新的状态，直接中止并以非零码退出
