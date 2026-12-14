@@ -22,7 +22,7 @@
  */
 import { readFile, writeFile } from 'fs/promises';
 import path from 'path';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { parse as parseYaml, stringify as stringifyYaml, parseDocument, type Document } from 'yaml';
 
 import { fileExists, ensureDir } from '../../utils/file-system.js';
 import { getTaskDir, getTaskStatePath } from '../assets/polaris-paths.js';
@@ -44,6 +44,28 @@ export type TaskWorktreeState = {
   origin_repo?: string;
   created_at?: string;
   status?: string;
+};
+
+/** 拆分待建子任务（父任务的 `pending_children`；建子任务的脚本消费后清空） */
+export type PendingChild = {
+  /** 子任务正式 id（拆分项 slug） */
+  task_id: string;
+  /**
+   * 需求性质：business | technical（**必填**）。
+   * 拆分项的性质决定子任务走哪套澄清 / 验收语义，缺失即阻断（`split-children` 校验），
+   * 不得靠 `init` 的默认 `business` 兜底 —— 技术项被静默做成业务任务，验收就等于没验。
+   */
+  requirement_type: string;
+  /** 建议档位：tweak | normal | strict */
+  mode?: string;
+  /** 依赖的前置子任务 id（只允许同一批拆分项；`split-children` 校验存在性、自引用与成环） */
+  depends_on?: string[];
+  /** 目标（供子任务 specify 澄清） */
+  goal?: string;
+  /** 非目标 */
+  non_goal?: string;
+  /** 验收场景 */
+  acceptance?: string;
 };
 
 /** runtime.specify（intention 路径合并到此；旧 clarify.path 兼容归一） */
@@ -136,9 +158,11 @@ export type TaskRuntimeVerifyState = {
   codereview_status?: string;
   /** 代码评审报告路径 */
   codereview_report?: string;
-  /** 构建/测试命令（探测或确认后回写） */
+  /** 本次实际执行的构建 / 测试命令 */
   build_command?: string;
   test_command?: string;
+  /** 命令来源：config（读自配置，H16 执行期只读）| confirmed | corrected（本任务确认 / 修正，未固化到 config） */
+  test_source?: string;
   /** 测试结果：passed | failed | no_verification */
   test_result?: string;
   /** 实际执行的测试槽位（逗号分隔，如 unit,contract,integration） */
@@ -218,11 +242,37 @@ export interface TaskState {
 
   /** 任务类型：coding（开发变更） */
   kind?: string;
-  /** 需求性质：business（业务型，用户可见功能）| technical（技术型，库/组件/中间件封装）。默认 business */
+  /**
+   * 需求性质：`business`（交付用户可见行为 / 能力）| `technical`（业务语义不变，改的是质量承诺
+   * / 可复用技术实体 / 工程结构）。默认 `business`。
+   *
+   * `technical` 内部另有形态三分（NFR / 建设 / 结构），**不落本字段** —— 形态由 `specify` 从澄清
+   * 摘要判定、`verify` 从产物复核，落 state 会造成两处真相。
+   */
   requirement_type?: string;
   change_id?: string;
   /** 旧字段兼容 */
   task_id?: string;
+  /**
+   * 父任务 id（子任务反向指向父）。**`'none'` = 无父（独立任务）**，不是缺省空值 ——
+   * 用哨兵值区分「确实无父」与「程序漏写」。拆分子任务的值为父任务 id。
+   */
+  parent_task_id?: string;
+  /**
+   * 拆分完成标记（父任务用）：`completed` = 已拆分为 N 个子任务、不再流转 plan，
+   * 随后归档后清理。非拆分任务缺省无此字段。
+   */
+  split_status?: string;
+  /** 待建子任务清单（父任务用）：`specify` 拆分裁决写入，建子任务的脚本消费后转为追踪清单 */
+  pending_children?: PendingChild[];
+  /**
+   * 子任务的前置依赖（子任务用）：`split-children` 从父任务 `pending_children[].depends_on` 抄写。
+   * **只允许引用同一批拆分的其他子任务 id**（跨任务依赖无完成判据，不在此字段表达）。
+   *
+   * 「依赖是否完成」的唯一判据 = 该依赖项**已不在父任务 `pending_children`**
+   * （`finish-child` 是唯一收缩点：子任务 ship 时才移除自己）。
+   */
+  depends_on?: string[];
   phase?: TaskPhase;
 
   /** 复杂度轴：specify Step 5.4 初判（trivial | standard | critical）；做多深 */
@@ -536,6 +586,7 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
     requirement_type: 'business',
     change_id: options.change_id ?? '',
     task_id: task_id,
+    parent_task_id: 'none',
     phase: options.phase ?? 'idle',
     complexity_level: '',
     risk_level: '',
@@ -710,19 +761,78 @@ export async function saveTaskState(
   await saveTaskStateToFile(getTaskStatePath(projectPath, taskId), state);
 }
 
-/** 对指定文件做读-合并-写；文件不存在时以 createDefault + partial 新建 */
+/**
+ * 把嵌套 partial 摊平成「叶子路径 → 值」列表。
+ * 数组与标量视为叶子；对象递归下钻。空对象无叶子（不产生写操作）。
+ */
+function flattenLeafPaths(
+  value: unknown,
+  prefix: string[] = [],
+  out: Array<{ path: string[]; value: unknown }> = [],
+): Array<{ path: string[]; value: unknown }> {
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      flattenLeafPaths(child, [...prefix, key], out);
+    }
+    return out;
+  }
+  out.push({ path: prefix, value });
+  return out;
+}
+
+/**
+ * 在保留注释的前提下，把 partial 合并进 state.yaml。
+ * 文件已存在时走 Document（keepSourceTokens）就地 setIn，注释与未涉及的字段原样保留；
+ * 文件不存在时沿用 createDefault + deepMerge（兜底，无模板注释可保留）。
+ */
+async function patchStatePreservingComments(
+  statePath: string,
+  partial: Partial<TaskState>,
+  defaults?: CreateDefaultTaskStateOptions,
+): Promise<TaskState> {
+  if (!(await fileExists(statePath))) {
+    const merged = deepMerge(
+      createDefaultTaskState(defaults) as Record<string, unknown>,
+      partial as Record<string, unknown>,
+    ) as TaskState;
+    await saveTaskStateToFile(statePath, merged);
+    return merged;
+  }
+
+  const raw = await readFile(statePath, 'utf-8');
+  let doc: Document;
+  try {
+    doc = parseDocument(raw, { keepSourceTokens: true });
+  } catch {
+    // 损坏文件交给 loadTaskState 的检测逻辑，这里退回「对象合并」路径，不掩盖错误
+    const existing = createDefaultTaskState(defaults);
+    const merged = deepMerge(
+      existing as Record<string, unknown>,
+      partial as Record<string, unknown>,
+    ) as TaskState;
+    await saveTaskStateToFile(statePath, merged);
+    return merged;
+  }
+
+  for (const { path: p, value } of flattenLeafPaths(partial)) {
+    if (p.length === 0) continue;
+    doc.setIn(p, value);
+  }
+  const text = String(doc);
+  await ensureDir(path.dirname(statePath));
+  await writeFile(statePath, text.endsWith('\n') ? text : `${text}\n`, 'utf-8');
+
+  // 返回归一化后的对象（与旧行为一致：调用方拿到的仍是深层合并结果）
+  return (await loadTaskStateFromFile(statePath)) as TaskState;
+}
+
+/** 对指定文件做读-合并-写；文件存在时保留注释，不存在时以 createDefault + partial 新建 */
 export async function patchTaskStateFile(
   statePath: string,
   partial: Partial<TaskState>,
   defaults?: CreateDefaultTaskStateOptions,
 ): Promise<TaskState> {
-  const existing = (await loadTaskStateFromFile(statePath)) ?? createDefaultTaskState(defaults);
-  const merged = deepMerge(
-    existing as Record<string, unknown>,
-    partial as Record<string, unknown>,
-  ) as TaskState;
-  await saveTaskStateToFile(statePath, merged);
-  return merged;
+  return patchStatePreservingComments(statePath, partial, defaults);
 }
 
 /** 按项目根 + taskId patch */

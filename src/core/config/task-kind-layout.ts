@@ -118,6 +118,7 @@ export const TASK_KIND_LAYOUTS: Record<WorkflowTaskKind, TaskKindLayout> = {
       requirement_type: 'business',
       change_id: '$taskId',
       task_id: '$taskId',
+      parent_task_id: 'none',
       phase: 'specify',
       main_repo_root: '$mainRepoRoot',
       worktree_dir: '$worktreeDir',

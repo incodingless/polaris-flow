@@ -1,11 +1,13 @@
 /**
  * 支持的 AI 编码平台定义（skillsDir、rules、hooks、skillsLayout、supportsSubagent）与平台/插件路径助手。
+ * 位置：src/core/platform/（平台相关知识统一放本目录；工具名登记在同目录 tools.ts）。
  * 对齐 OpenSpec AI_TOOLS 配置思路；不写盘，仅提供元数据与路径辅助函数。
  */
 import path from 'path';
 import os from 'os';
 import type { InstallScope } from '../assets/polaris-paths.js';
 import { POLARIS_PLUGIN_NAME } from '../config/polaris-constants.js';
+import { resolveSupportsSubagent } from './tools.js';
 
 /** polaris 插件根下的公共子目录名 */
 export const PLUGIN_SUBDIR_NAMES = [
@@ -85,6 +87,8 @@ export interface Platform {
   /**
    * 是否支持派发独立 subagent（与 platform-probe.md 能力列同源）。
    * false → SessionStart / probe 记 platform_degradation=inline。
+   * 运行时能力：工具映射表登记了 `dispatch_subagent` 时以注册表为准（D2 并入），
+   * 本字段只作工具映射表未登记该工具时的兜底。
    */
   supportsSubagent: boolean;
   /**
@@ -106,80 +110,7 @@ export interface Platform {
    * 落盘目录以 `contextDir` / `skillsDir` / `commandsDir` 为准；若与 OpenSpec 原生目录不同，init 后会迁入平台目录。
    */
   openspecToolId: string;
-  /**
-   * 规范工具名（资产 frontmatter，Trae 风格）→ 该平台实际工具名；未列出的名保持原样。
-   */
-  agentToolMap: Record<string, string>;
 }
-
-/**
- * Trae / Trae-CN：资产规范名
- * 工具名列表
- * Read	读取文件或目录。
- * Edit	编辑或删除文件。
- * Write 创建或覆写文件。
- * Delete	删除文件
- * Glob	按文件名模式搜索文件。
- * Grep	按内容正则搜索。
- * Bash	运行终端命令。
- * SearchCodebase	搜索代码库。
- * Skill 调用 Skill。
- * TodoWrite 管理任务清单。
- * WebFetch	抓取网页内容。
- * WebSearch	在网络上搜索。
- * LSP 通过 Language Server 检查语法问题。
- * MCP 限定调用某个 MCP Server 下的指定工具，需配合 mcpServers 字段一起使用，例如 mcp__github__get_issue（限定调用 GitHub MCP 中的 get_issue 工具）。
- */
-const TRAE_AGENT_TOOL_MAP: Record<string, string> = {
-  Read: 'Read',
-  Write: 'Write',
-  Delete: 'Delete',
-  Edit: 'Edit',
-  Glob: 'Glob',
-  Grep: 'Grep',
-  Bash: 'Bash',
-  Skill: 'Skill',
-  WebFetch: 'WebFetch',
-  WebSearch: 'WebSearch',
-  LSP: 'LSP',
-  MCP: 'MCP',
-  Ask: 'AskUserQuestion',
-};
-
-/** Claude Code agent tools allowlist 名 */
-const CLAUDE_AGENT_TOOL_MAP: Record<string, string> = {
-  Read: 'read',
-  Write: 'write',
-  Delete: 'delete',
-  Edit: 'edit',
-  Glob: 'glob',
-  Grep: 'grep',
-  Bash: 'bash',
-  Skill: 'use_skill',
-  TodoWrite: 'manage_todo',
-  WebFetch: 'web_fetch',
-  WebSearch: 'web_search',
-  LSP: '',
-  MCP: 'mcp_call',
-  Ask: 'ask_user_question',
-};
-
-/** Cursor agent tools allowlist 名 */
-const CURSOR_AGENT_TOOL_MAP: Record<string, string> = {
-  Read: 'Read',
-  Write: 'Write',
-  Delete: 'Delete',
-  Edit: 'Edit',
-  Glob: 'Glob',
-  Grep: 'Grep',
-  Bash: 'Bash',
-  Skill: 'Skill',
-  WebFetch: 'WebFetch',
-  WebSearch: 'WebSearch',
-  LSP: 'LSP',
-  MCP: 'MCP',
-  Ask: 'AskUserQuestion',
-};
 
 /** 返回平台技能布局，缺省为 nested */
 export function getSkillsLayout(platform: Platform): SkillsLayout {
@@ -321,7 +252,6 @@ export const PLATFORMS: Platform[] = [
     /** 相对用户主目录：本机已安装 Claude Code 时通常存在 */
     detectionPaths: ['.claude'],
     openspecToolId: 'claude',
-    agentToolMap: CLAUDE_AGENT_TOOL_MAP,
   },
   {
     id: 'cursor',
@@ -348,7 +278,6 @@ export const PLATFORMS: Platform[] = [
     hookFormat: 'claude-code',
     detectionPaths: ['.cursor'],
     openspecToolId: 'cursor',
-    agentToolMap: CURSOR_AGENT_TOOL_MAP,
   },
   {
     id: 'trae',
@@ -374,7 +303,6 @@ export const PLATFORMS: Platform[] = [
     hookFormat: 'claude-code',
     detectionPaths: ['.trae'],
     openspecToolId: 'trae',
-    agentToolMap: TRAE_AGENT_TOOL_MAP,
   },
   {
     id: 'trae-cn',
@@ -400,7 +328,6 @@ export const PLATFORMS: Platform[] = [
     hookFormat: 'trae',
     detectionPaths: ['.trae-cn'],
     openspecToolId: 'trae',
-    agentToolMap: TRAE_AGENT_TOOL_MAP,
   },
   {
     id: 'qoder',
@@ -425,7 +352,6 @@ export const PLATFORMS: Platform[] = [
     hookFormat: 'claude-code',
     detectionPaths: ['.qoder'],
     openspecToolId: 'qoder',
-    agentToolMap: {},
   },
 ];
 
@@ -439,8 +365,10 @@ export type SubagentCapability = {
 };
 
 /**
- * 按 platformId 从 PLATFORMS 解析是否支持 subagent 及退化结论。
- * 未登记 → unsupported；已登记且 supportsSubagent=false → inline；支持 → degradation=null。
+ * 按 platformId 解析是否支持 subagent 及退化结论。
+ * 支持情况优先由工具映射表的 `dispatch_subagent` 登记推导（D2 并入，`tools.ts`），
+ * 未登记该工具时回落到本平台的 `supportsSubagent` 字段。
+ * 未登记平台 → unsupported；不支持 → inline；支持 → degradation=null。
  */
 export function resolveSubagentCapability(platformId: string): SubagentCapability {
   const id = platformId.trim();
@@ -448,10 +376,11 @@ export function resolveSubagentCapability(platformId: string): SubagentCapabilit
     return { supportsSubagent: false, platformDegradation: 'unsupported' };
   }
   const platform = PLATFORMS.find((p) => p.id === id);
+  const supports = resolveSupportsSubagent(id, platform?.supportsSubagent ?? false);
   if (!platform) {
-    return { supportsSubagent: false, platformDegradation: 'unsupported' };
+    return { supportsSubagent: supports, platformDegradation: 'unsupported' };
   }
-  if (!platform.supportsSubagent) {
+  if (!supports) {
     return { supportsSubagent: false, platformDegradation: 'inline' };
   }
   return { supportsSubagent: true, platformDegradation: null };

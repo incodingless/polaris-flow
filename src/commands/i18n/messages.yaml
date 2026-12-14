@@ -227,6 +227,12 @@ updateSkippedTransient:
 updateRegistryUnreachable:
   en: npm registry unreachable
   zh: 无法访问 npm registry
+updateAbortedRegistryUnreachable:
+  en: 'update aborted: cannot reach npm registry — check your network or registry settings'
+  zh: 已中止更新：无法访问 npm registry，请检查网络或 registry 配置
+updateWorktreeBlocked:
+  en: 'update aborted: current directory is a git worktree (main repo: {mainRepo}). Run polaris update in the main repo so skills and config stay in one place'
+  zh: '已中止更新：当前目录是 worktree（主仓：{mainRepo}）。请切到主仓目录运行 polaris update，技能与配置只维护主仓一份'
 updateRunManually:
   en: 'run manually:'
   zh: 请手动执行：
@@ -307,6 +313,21 @@ gitFlowHint:
 companionCliInUserDir:
   en: 'Companion CLIs installed to the user directory (global npm prefix is not writable). To run openspec / codegraph directly, add it to PATH:'
   zh: 伴生 CLI 已装到用户目录（全局 npm 前缀不可写）。要直接运行 openspec / codegraph，把它加进 PATH：
+mcpMergedCreated:
+  en: created
+  zh: 新建
+mcpMergedInto:
+  en: merged
+  zh: 合并
+codegraphTraeMcpHint:
+  en: 'CodeGraph MCP for Trae has been written. Finish setup in the IDE:'
+  zh: 已为 Trae 写入 CodeGraph MCP 配置，请在 IDE 内完成启用：
+codegraphTraeMcpStep1:
+  en: '  1. Settings > MCP > enable "Project-level MCP"'
+  zh: '  1. 设置 > MCP：启用「项目级 MCP」'
+codegraphTraeMcpStep2:
+  en: '  2. Enable "codegraph" in the MCP list'
+  zh: '  2. 在 MCP 列表中启用 codegraph'
 depStatusUnreachable:
   en: unreachable
   zh: 无法确认上游版本
@@ -556,6 +577,12 @@ optForce:
 optPrune:
   en: remove stale files in Polaris-owned directories (skills, commands)
   zh: 清理 Polaris 独占目录中的陈旧文件（skills、commands）
+optVersion:
+  en: pin the Polaris program (npm package) to a specific version, e.g. 1.7.0
+  zh: 把程序本体（npm 包）钉到指定版本，如 1.7.0
+updateVersionNeedsProgram:
+  en: '--version only applies to the program layer; add framework/all or drop --only/--skip'
+  zh: --version 只作用于程序本体层；请包含 framework/all 范围，或去掉 --only/--skip
 optLangUpdate:
   en: 'skill language: zh or en (default: from .polaris/config.yaml)'
   zh: '技能语言：zh 或 en（默认读 .polaris/config.yaml）'

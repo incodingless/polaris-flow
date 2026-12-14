@@ -5,7 +5,7 @@
  */
 import { mkdir, readFile, writeFile } from 'fs/promises';
 import path from 'path';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { parse as parseYaml, stringify as stringifyYaml, parseDocument, type Document } from 'yaml';
 
 import {
   getTaskKindStatePath,
@@ -250,13 +250,54 @@ export async function loadStateObject(statePath: string): Promise<Record<string,
   }
 }
 
-/** 写回 YAML（稳定 stringify） */
+/**
+ * 把普通对象摊平成「叶子路径 → 值」列表（对象递归下钻，数组/标量视为叶子）。
+ */
+function flattenLeafPaths(
+  value: unknown,
+  prefix: string[] = [],
+  out: Array<{ path: string[]; value: unknown }> = [],
+): Array<{ path: string[]; value: unknown }> {
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      flattenLeafPaths(child, [...prefix, key], out);
+    }
+    return out;
+  }
+  out.push({ path: prefix, value });
+  return out;
+}
+
+/** 写回 YAML（保留原有注释；文件不存在时退化为普通序列化） */
 export async function saveStateObject(
   statePath: string,
   state: Record<string, unknown>,
 ): Promise<void> {
   await mkdir(path.dirname(statePath), { recursive: true });
-  const text = stringifyYaml(state, { lineWidth: 0 });
+
+  // 文件不存在（如 debug 族新建、set 新建）→ 无注释可保留，直接普通序列化
+  if (!(await fileExists(statePath))) {
+    const text = stringifyYaml(state, { lineWidth: 0 });
+    await writeFile(statePath, text.endsWith('\n') ? text : `${text}\n`, 'utf-8');
+    return;
+  }
+
+  const raw = await readFile(statePath, 'utf-8');
+  let doc: Document;
+  try {
+    doc = parseDocument(raw, { keepSourceTokens: true });
+  } catch {
+    // 原文损坏时退回普通序列化，不掩盖错误（读端的检测逻辑负责报）
+    const text = stringifyYaml(state, { lineWidth: 0 });
+    await writeFile(statePath, text.endsWith('\n') ? text : `${text}\n`, 'utf-8');
+    return;
+  }
+
+  for (const { path: p, value } of flattenLeafPaths(state)) {
+    if (p.length === 0) continue;
+    doc.setIn(p, value);
+  }
+  const text = String(doc);
   await writeFile(statePath, text.endsWith('\n') ? text : `${text}\n`, 'utf-8');
 }
 

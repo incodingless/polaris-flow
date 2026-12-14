@@ -40,7 +40,7 @@ function section(content: string, start: string, end: string): string {
 
 describe('coding 评审报告直接落盘契约', () => {
   it('plan / design / tasks 技能版本按 minor 升级', async () => {
-    const expectedVersions = { plan: '0.9', design: '0.5', tasks: '0.7' };
+    const expectedVersions = { plan: '0.10', design: '0.7', tasks: '0.9' };
 
     for (const [skill, relativePath] of Object.entries(skillPaths)) {
       const content = await readAsset(relativePath);
@@ -54,6 +54,9 @@ describe('coding 评审报告直接落盘契约', () => {
     const cases = [
       {
         skill: 'plan',
+        // plan 的目录准备已前移到 5.0 初始化报告目录小节，断言切片随之分开
+        prepStart: '#### 5.0 初始化报告目录',
+        prepEnd: '#### 5.1 机械终检',
         start: '#### 5.2 主审',
         end: '#### 5.3 同行评审',
         agent: 'openspec-artifact-review-agent',
@@ -62,6 +65,8 @@ describe('coding 评审报告直接落盘契约', () => {
       },
       {
         skill: 'design',
+        prepStart: '#### 5.1 主审',
+        prepEnd: '#### 5.2 Outside Voice',
         start: '#### 5.1 主审',
         end: '#### 5.2 Outside Voice',
         agent: 'detailed-design-review-agent',
@@ -70,6 +75,8 @@ describe('coding 评审报告直接落盘契约', () => {
       },
       {
         skill: 'tasks',
+        prepStart: '#### 7.1 主审',
+        prepEnd: '#### 7.2 Outside Voice',
         start: '#### 7.1 主审',
         end: '#### 7.2 Outside Voice',
         agent: 'tasks-review-agent',
@@ -82,10 +89,12 @@ describe('coding 评审报告直接落盘契约', () => {
       const content = await readAsset(skillPaths[testCase.skill]);
       const review = section(content, testCase.start, testCase.end);
 
-      expect(review.indexOf('mkdir -p'), `${testCase.skill} 缺少目录准备`).toBeGreaterThanOrEqual(
-        0,
-      );
-      expect(review.indexOf('mkdir -p')).toBeLessThan(review.indexOf('use_skill'));
+      // 目录准备断言落在 prep 切片；prep 与 review 重合时保留"先建目录后派发"的顺序断言
+      const prep = section(content, testCase.prepStart, testCase.prepEnd);
+      expect(prep, `${testCase.skill} 缺少目录准备`).toContain('mkdir -p');
+      if (testCase.prepStart === testCase.start) {
+        expect(prep.indexOf('mkdir -p')).toBeLessThan(prep.indexOf('load_skill'));
+      }
       expect(review).toContain(testCase.report);
       expect(review).toContain(`由 \`${testCase.agent}\` 直接写入完整报告`);
       expect(review).toContain('除写入 `output_path` 指定的评审报告外');
@@ -142,7 +151,7 @@ describe('coding 评审报告直接落盘契约', () => {
     const reviewLog = section(content, '### 4.3 追加', '### 4.4 修复');
 
     expect(dispatch.indexOf('mkdir -p')).toBeGreaterThanOrEqual(0);
-    expect(dispatch.indexOf('mkdir -p')).toBeLessThan(dispatch.indexOf('use_skill'));
+    expect(dispatch.indexOf('mkdir -p')).toBeLessThan(dispatch.indexOf('load_skill'));
     expect(dispatch).toContain('`task_type`: `doc_review`');
     expect(dispatch).toContain(
       'output_path: openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md',

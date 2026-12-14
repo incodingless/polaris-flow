@@ -115,9 +115,4 @@ assets/tmp/
 assets/**/evals/.work/
 **/.proto-verify.*
 
-# 全局 gitignore 忽略所有 README.md，这里显式反向放行本仓需要的两份
-!dashboard/docs/README.md
-!/README.md
-
-
 docs/releases/安装手册-Windows.pdf

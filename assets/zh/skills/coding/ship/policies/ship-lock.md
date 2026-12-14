@@ -43,7 +43,7 @@ if [ -e "$LOCK_FILE" ]; then
   fi
 
   # >= 30min：视为可能 stale，交还用户判断
-  ask_followup_question:
+  ask_user:
     标题: "ship.lock 可能已 stale（持有 ${lock_age}s ≥ 30min）"
     内容: |
       锁文件: $LOCK_FILE

@@ -6,7 +6,7 @@
  * 3. 公共内容 adapters/policies/templates 随 skills 步骤落入 polaris
  */
 import path from 'path';
-import { getCommandLayout, getPlatformSkillsDir, type Platform } from './domain/platforms.js';
+import { getCommandLayout, getPlatformSkillsDir, type Platform } from './platform/platforms.js';
 import { type InstallScope, type Languages } from './config/polaris-project-config.js';
 
 import {
@@ -140,6 +140,7 @@ export async function installPolarisForPlatform(
         platform.skillsLayout,
         overwrite,
         asset,
+        platform.id,
       )
     : emptyStats();
 
@@ -166,6 +167,7 @@ export async function installPolarisForPlatform(
         overwrite,
         asset,
         platform.skillsLayout,
+        platform.id,
         getCommandLayout(platform),
       )
     : emptyStats();

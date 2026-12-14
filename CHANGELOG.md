@@ -1,5 +1,88 @@
 # Changelog
 
+## What's Changed [0.16.0] - 2026-12-14
+
+### Changed
+
+- **agent 模型改为「角色占位符 + 按平台解析」，源文件不再写死具体模型名**: 原 `assets/<lang>/agents/*.md` 的 frontmatter `model:` 写死某个平台的模型名（如 `GLM5.2` / `DeepSeek-V4-Flash`），且安装期按**目录分组**（`parseAgentAssetPath` 把平铺文件一律判作 `review` 组）解析，导致同一模型名在其它平台失效、生成/挑战类 agent 被错配成 review 模型。现改为：源文件 `model:` 写通用占位符 `{{MODEL:<role>}}`（role ∈ propose / code / review / challenger），安装期 `copyPolarisAgents` 按平台 id 调 `resolveAgentModel` 展开为实际模型名；`parseAgentAssetPath` 的目录分组逻辑退役，角色改由占位符显式声明，不再依赖文件名 / 目录位置。
+- **`model` 配置改为「各平台显式声明」，无跨平台默认模型名**: 因相同模型在各平台的 ID 不同，模型名天然是平台私有的，不存在「跨平台全局默认模型名」。`model` 只保留 `platforms.<平台id>.<槽位>`（key 与顶层 `platforms` 数组的 id 一致）；某平台某槽位未声明 → 解析为 `inherit`（跟随宿主当前模型）。顶层四槽位与 `default` 兜底已移除（保留 `default` 会诱导用户塞进主平台模型名，重蹈「claude 拿到 trae-cn 模型名」覆辙）。`resolveAgentModel(config, role, platformId?)` 与 `resolveReviewAgentModel(config, platformId?)` 均按纯平台层解析。
+
+### Fixed
+
+- **`flattenKebabKeys` 误伤平台 id**: 该函数无差别递归把 key 里的 `-` 转 `_`，导致 `model.platforms.trae-cn` 被转成 `trae_cn`、与 `PLATFORMS[].id`（仍带横杠）对不上。现对 `platforms` 键的子键（平台 id，数据值而非 kebab 命名字段）原样保留不转。
+
+## What's Changed [0.15.0] - 2026-12-11
+
+### Changed
+
+- **`specify` 4.2 分支准备区分 `feature/*` 与其它分支，feature 上按单选给出「当前分支开发」与建议分支名**: 原 4.2 的 `a` 表格把 `feature/*` 与 `hotfix/*` 混在「其它分支」一行，feature 分支上既不区分「在当前分支开发」也不显式给出建议新建分支名。现把 `feature/*` 单独拆一行（`CUR` 匹配 `gitflow.prefix.feature` 前缀），按 `decision-point.md` 单选询问两个选项——① 在当前分支开发（采用 `<CUR>`）② 新建 `<feature 前缀><task_id>`（建议）；`hotfix/*` 等其它分支保持原「是否采用 / 新建」逻辑不变（coding 工作流是功能开发主线，feature 才是本命分支，hotfix 属 Debug 工作流）。
+
+### Added
+
+- **`update` 新增 `--version <version>` 钉定程序本体版本**: 原来 `polaris update` 只能把 npm 包本体装到 `@latest`，无法回退到旧版或钉住某个版本（资产层走指纹、依赖层走版本比对，本就不吃版本号，只有程序本体层需要）。现 `update --version 1.7.0` 会把 `buildGlobalInstallInvocation` 的 `@latest` 换成 `@1.7.0`，并跳过「是否已有新版本」的 `latest > current` 比较（用户显式钉版，升 / 降 / 平全由安装器语义决定，不额外拦截）；不传 `--version` 时行为与之前完全一致（自动装 `@latest` + 版本比较）。`--version` 只作用于程序本体层，当范围里不含 program（如 `--only deps` / `--skip framework`）时会显式报错拒绝，避免用户误以为版本已钉住
+
+## What's Changed [0.14.0] - 2026-12-09
+
+### Added
+
+- **`init` 为 Trae / Trae-CN 补写 CodeGraph 项目级 MCP 配置**: CodeGraph 自带的 `codegraph install` 认不到 Trae 目标（其 target 列表无 Trae / Trae-CN），Trae 的项目级 MCP 读项目根 `.trae/mcp.json`，此前装上 CodeGraph 后 Trae 里仍是裸的 agent、没有 CodeGraph 工具。现在 CodeGraph 装成且选中 Trae / Trae-CN 时，`init` 把 `assets/shared/mcps/mcp.json`（CodeGraph 的 `serve --mcp` 声明）合并进 `.trae/mcp.json`——不存在则新建、存在则只合并 `mcpServers.codegraph`（其余 server 条目原样保留）。仅 project 范围执行（项目级 MCP 与 global 无项目根语义不符），Trae / Trae-CN 同文件去重只写一次。init 结束后输出引导提示：设置 > MCP ①启用「项目级 MCP」②在 MCP 列表启用 codegraph
+- **`intake` 需求准入改为「六步判定 + 成分扫描」，混合需求产出成分清单而非单标签**: 原准入（`requirement-admission.md`）是「命中即止」的单值判定，一份输入只能落一个性质；「做会员等级功能，顺手把权限判断抽成公共组件」这类需求在入口被强行归作一类，技术项随后散进普通任务、验收时被业务场景当作验收证据（等于没验）。现改为六步按序判定（缺陷 → 有无交付物 → 指标 / 实体 → 结构（重构）→ 行为），命中后**回扫原文识别第二类诉求**，输出成分清单（`# 需求性质初判`：逐项标注 B / T / R 成分、归类、`requirement_type`）。混合成分的拆分决策明确划归 `specify` 的拆分预检 S6 —— `intake` 不拆任务、不改档。`intake` Step 3 与 `hard-stops.md` H15 同步（三态 → 五态，补「技术需求」与「重构」）
+- **准入判据改为「交付物四类 + 五态判定」，重构升为独立态并指向 M12 通道**: 原判据的交付物只有「可复用技术实体」与「量化指标」两种，`原地重构` 一律落「非开发输入」——但 `task-split-precheck.md` 又给重构留了「既有场景全量回归」的验收证据，自相矛盾；跨模块的工程结构调整（目录重组 / 模块边界重划 / 分层 / 依赖方向调整 / 大类拆分）因此无处落地。现交付物四类（行为 / 承诺值 / 技术实体 / 工程结构），判定表由四态扩为**五态**：功能开发、技术需求（NFR / 建设）、**重构**（工程结构）、缺陷修复、非开发输入；并把原先独立的「判定信号」表**并入同一张表**（对象 / 谓语 / 处置三列），消除两表对同一态的两套措辞（重构态此前两处分别写「业务语义不变 + 交付工程结构变化」与「工程结构…行为不变」，技术需求的两条判据也被写了两遍）。**重构态优先走 Polaris 已有的重构入口 M12（`polaris:coding:refactor`）** —— 该技能当前尚未提供（`commands/flow.md` M12 标注未就绪），未就绪期间按 `technical`（结构形态）由 coding 流程承接，产物与验收要求不变（结构变更清单 + 既有场景全量等价回归 + 规格基线零变化）。重构态与缺陷态同构：都是独立态、都**不落 `requirement_type`**（仍为 `technical`）—— 它回答「走哪条链」，不改变性质。重构按**是否需要一次独立的等价回归签收**分流：随手小步（单文件、无独立回归）→ 非开发输入不立项；跨模块重整 → 重构态。**值集不变**（`requirement_type` 仍两值，不引入 `nfr` / `restructure` 枚举），形态由 `specify` / `verify` 从澄清摘要与产物判定、**不落 `state.yaml`**（避免两处真相）
+- **`specify` 技术澄清与验收按形态分派（NFR 指标 / 建设契约 / 结构等价）**: `technical-clarify.md` 此前只有「契约验收 + 消费方验收」两行，NFR（如「首页加载压到 800ms」）套进去会被逼着写一个不存在的 API 契约，结构重整则无验收位置。现 §一验收行改按形态取用；§二探索问题补「指标」方向（基线 / 目标值 / 复测工具 / 劣化边界）；§三 `tweak` 档 L1/L2 按三形态分表；§四验收模板三分 —— NFR（基线 → 目标 → 复测方式 → 回归守卫；写不出基线与测量方法的退回追问，不得落成「更快 / 更稳」）、建设（契约 + 消费方接入无回归）、结构（结构变更清单逐项核对 + 既有场景全量等价回归 + 规格基线零变化），混合形态两类都写
+- **`split-children` 强制拆分项性质必填，缺失即整批阻断**: 原实现只在 `pending_children[].requirement_type` 存在时才写入，缺失就静默保留 `init` 的默认 `business` —— 技术项一旦漏填会被做成业务任务，技术侧整套语义（`technical-clarify` 的契约 / 指标澄清、`verify` 的契约与消费方兼容性验收、`ship` 的技术发布物）全部不触发，退回「技术项被业务场景当作验收证据」。现 `PendingChild.requirement_type` 改为必填，`split-children` 在**建第一个子任务之前**全量校验（`business` / `technical` 之外一律 `exit 2`，并指名是第几项），整批打回、不留半成品子任务
+- **任务拆分改造：父子任务 + 拆分接力（新增 `split-children` / `finish-child`）**: 混合需求拆分为 N 个后，此前 `task-split-precheck.md` §5 要求「每个拆分项走一遍 specify 创建独立 change」，但执行层没有建任务能力、draft 态在途禁止并行新建，该「批量拆分模式」不可执行。现改为父子任务模型：`specify` 拆分裁决后把**全部 N 个拆分项**写入父任务 `state.yaml` 的 `pending_children`（父任务为**纯容器**，不承接子需求、不建 feature 分支、跳过 3.2–3.4 深度澄清），`specify` 5.5.0 拆分出口调新增命令 `split-children`（`src/core/hooks/split-children.ts` + `scripts/split-children.mjs`，与 `task-finalize` 同构的薄包装）逐个建成**正式子任务**——复用 `init` 的 `mode:'direct'` 路径（`InitOptions.direct` 显式开关，`resolveInitIdentity` 支持 `usesDraft=true` 的 coding 直建）、跳过 draft、不碰 `draft-create` 的单 draft 锁、不碰 `task-entry` 路由原语，各写 `parent_task_id` / `workflow.mode` / `requirement_type`。父任务建成子任务后 `split_status=completed`、phase 停在 specify、**`pending_children` 不清空**（转为「未完成子任务追踪清单」）；归档由**最后一个子任务 ship** 触发——新增命令 `finish-child`（`src/core/hooks/finish-child.ts` + `scripts/finish-child.mjs`），子任务 ship 时从父 `pending_children` 移除自己，父已无剩余则 `intention.md` 归档到 `.polaris/archive/<父id>/` + `ship-cleanup` 清父任务（state.yaml 不归档、与工作目录模式同口径）。新增 `task-state` 顶层字段 `parent_task_id`（`'none'` = 无父，哨兵值区分「无父」与「漏写」）/ `split_status` / `pending_children`（全部可选、增量、不套骨架，存量任务读端兜底）
+
+### Changed
+
+- **`verify` 的测试命令落盘改为「config 人工预配置 + 确认点显式固化」二分（H16）**: 原 Step 3 / Step 10 的「探测 → 展示 → 人工确认」回路无条件把 `test:` 段写进 `.polaris/config.yaml`——项目级静态配置在任务执行中被程序改写，与 config 的定位冲突（worktree 场景还会在一次性目录里落副本，随 worktree 删除丢失）。现 config 的 `test:` 段定性为**人工在任务开始前配置**的项目配置，任务执行期只读；verify 命令来源改为「先读后探」：`test.commands.<slot>` 有值直接用（记 `runtime.verify.test_source=config`），为空才探测，人工确认时让用户二选一——**固化到 config**（写 `test.commands.*` + `test.source` + `test.confirmed_at`，worktree 模式写主仓 config，是 coding 链路唯一跨仓写）或**仅本任务生效**（只写 state）。新增 Hard Stop **H16**（任务执行期禁止改 config.yaml，唯一例外 = 确认点显式固化；`timeout` / `flaky_policy` / `no_framework_policy` / `baseline` 等策略字段无例外）；state 新增增量字段 `runtime.verify.test_source`（config | confirmed | corrected）。`config.example.yaml` 注释同步改为人工维护口径；上下文压缩恢复段与重载清单补 `test_source`。skill version：verify 0.13 → 0.14
+- **`update` 在 worktree 内执行时阻断并提示回主仓**: worktree 是随任务建、随 ship 删的一次性目录，`polaris update` 在其中执行会把技能、命令等资产装进一次性副本——随 `worktree-commit-remove` 整树删除而丢失，或被提交进 feature 分支形成两份漂移的副本。现 `runUpdate` 入口新增执行位置门禁：经 `resolveLinkedWorktreeMainRepo`（新增，`src/core/config/workflow-state.ts`，复用 `git worktree list` 首行恒为主仓的固定输出顺序）判定当前目录是链接 worktree 时整条命令拒绝执行、exit 1，并报出主仓路径引导用户切过去。技能与配置的唯一维护点是主仓：资产提交在 develop 上，随 feature 分支流入后续所有 worktree。显式传主仓路径不受影响（门禁按写入目标判定，不按 cwd）。测试覆盖三种情形（非 git 目录 / 主仓 / 链接 worktree），见 `test/ts/update-worktree-guard.test.ts`
+- **`specify` 拆分预检补 S6「按性质切」，不拆分时强制记录技术项验收方式**: S1–S5 全部切在 capability / 模块 / 里程碑 / 规模 / 风险隔离上，技术改造既不构成 capability 也不占独立模块，判不出来 ⇒ 混合需求被判「保持单 change」，技术项被淹没。现补 S6：四类验收证据（业务场景 / 量化指标 / 结构等价回归 / 实体消费方）混有二类及以上即命中；命中且成分强耦合时推荐「单 change + 技术项前置批次」而非拆 change（拆 change 只能串行，draft 态在途禁止并行新建）。「可跳过预检」加一条拦截（无混合成分才可跳），否则 S6 在跳过路径上失效。候选拆分项加「性质 / 验收证据」字段（5 → 6 字段）；不拆分时 `intention.md` 强制记录「性质成分 / 技术项验收方式 / 技术项实施顺序」。skill version：specify 0.9 → 0.10、intake 0.6 → 0.7
+- **`specify` 拆分预检 §5/§6/§7 重写为「拆分落地」，5.5 加 5.5.0 拆分出口**: 原 §5「批量拆分模式」循环建 change 不可执行，改为「父任务纯容器 + 全部 N 项写 `pending_children`」（父任务跳过 3.2–3.4、4.2 不建分支）；§6 拆分决策记录拆 / 不拆两种结论；§7 断点恢复按落盘产物（`pending_children` / 拆分决策节）判断停在哪一步。`specify` 5.5 新增 **5.5.0 拆分出口**（检测 `pending_children` 非空 → 调 `split-children` 建子任务 + 父任务标 `split_status=completed` → 自动衔接回 `intake`，短路判档 / 工作位置 / 推进；**父任务不归档**，归档由最后一个子任务 ship 触发）；`auto-transition.md` 加「拆分出口」例外（父任务 `phase` 停在 specify、无下一阶段，不走 `state next` 常规衔接）。`workflow-entry` 的 dispatch row 加 `parent_task_id` / `split_status` 字段，供 `intake` Step 1 候选标注「（子任务，父：<id>）」与「（已拆分，等待子任务）」，后者**不转交 specify**。`ship` Step 7.1 在 `ship-cleanup` 清理自己**之前**先调 `finish-child`。skill version：specify 0.10 → 0.11、intake 0.7 → 0.8
+
+- **`specify` 候选拆分项把 `requirement_type` 与「验收证据」拆成两个字段**: 原候选清单的「性质 / 验收证据」是混写的一行（`technical` 指标 / 结构等价 / 实体+消费方），而子任务的 `state.yaml` 只认 `business` / `technical` 两个值 —— 混写会落成「技术需求（NFR）」这类非法值。现候选清单 6 → 7 字段：`requirement_type`（必填、二值）+ `验收证据`（单列描述 NFR / 建设 / 结构三形态）；§5.1 表标注必填并写明阻断口径。skill version：specify 0.11 → 0.12
+- **`verify` / `tasks` 承接「混合单 change」的技术成分**: 强耦合混合需求按 S6 降级为单 change 后，任务级 `requirement_type=business`，而 `verify` 的契约 / 兼容性验收原只认 `technical` ⇒ 技术成分没有签收位置（S6 与 §6 记录形同虚设）。现 `verify` 的 `contract` 槽触发条件加「含技术成分的混合单 change」，技术成分清单的**唯一来源** = `intention.md` §任务范围 →「拆分决策」的 `性质成分` / `技术项验收方式`，Step 17 报告须逐项记录技术成分验收结论；`tasks` 5.2 要求技术项独立成顶层任务、独占最早批、并被依赖它的业务任务在 `Consumes` 里显式引用（复用既有依赖拓扑，不新增批次机制）。skill version：verify 0.10 → 0.11、tasks 0.7 → 0.8
+
+- **`intake` 入口判档写明「混合成分不进 `tweak`」，消除「tweak 档无拆分入口」的伪缺口**: `specify` 3.1 拆分预检跳过 `tweak` 档，此前被读作漏洞（混合需求落 tweak 就拆不了）。实际不成立：混合成分 = 两类及以上验收证据 ⇒ 交付物必然多于一处、通常跨模块 ⇒ 幅度已在「面」及以上 ⇒ 入口只能落 `critical`，不可能落 `trivial`；技术成分若小到随手小步则按 §七.3 不立项、不构成混合。现把这条推理写进 `entry-tiering.md` §三，并明确「L1 发现需拆分 = 入口判低了 → 出口升档、不补跑 3.1」的处置口径。skill version：intake 0.8 → 0.9
+
+- **启用拆分任务的跨子任务依赖 `depends_on`，未完成前置的任务不得转交**: 原 `depends_on` 是「首期不启用」的预留字段 —— 拆出的技术型子任务若被业务型子任务依赖，执行顺序只能靠人盯着，`intake` 逐个转交时可能先把业务项推起来，业务项就建在还没实现的接口上。现打通三段：`split-children` 校验依赖（只允许引用同一批拆分项、禁自引用、禁成环、禁重复 `task_id`，违反即整批 `exit 2`）并把 `depends_on` 落进子任务 `state.yaml`；`workflow-entry` 的 dispatch row 新增 `depends_on` / `blocked_by`，`blocked_by` = `depends_on` ∩ 父任务未完成 `pending_children`（**不新增完成标记**：`finish-child` 从父清单移除自己即代表完成，依赖随之自动解锁）；`intake` 候选行标注「（依赖未完成：<ids>）」并**禁止转交**，上游指定 `task_id` 时同样拦截。`task-split-precheck.md` 明确「顺序约束只认 `depends_on`，不认『推荐执行顺序』这类文字」；skill version：specify 0.12 → 0.13、intake 0.9 → 0.10
+
+- **平台相关知识迁入 `src/core/platform/`，新增统一工具注册表 `tools.ts`（统一工具批 1）**: 各宿主的工具名此前散在三处——`Platform.agentToolMap` 的三张映射表、会话注入用的询问工具表、技能正文里写死的 `use_skill(` 与「宿主原生 Task」——没有一处是「统一工具」，Cursor 的三个名字还写错了（询问工具实测是 `AskQuestion`、命令是 `Shell`、编辑是 `StrReplace`）。现 `platforms.ts` 从 `src/core/domain/` 迁到 `src/core/platform/`（42 处 import 同步），新增 `src/core/platform/tools.ts`：13 个 Polaris 统一工具名（沿用 `task-type-mapping.md` 既有的 `read_file` 一列）× 五个宿主的调用名与调用方式（直接 / 延迟 / 不可用 / 未登记），Trae、Cursor 两张映射表直接内联在代码里，是各宿主工具名的唯一真相（代码不引用任何参考文档）。WorkBuddy / CodeBuddy 暂不纳入。本批只建表与迁移；技能正文的占位符展开留批 2
+- **agent 源文件 `tools:` 改写统一工具名，安装期翻译不再静默丢弃**: 源文件原先写宿主风格名（`Read`、`SearchCodebase`…），翻译时映射表里没有的名字被直接丢掉——4 个评审 agent 声明的 `SearchCodebase`、`LS` 在所有平台落盘时都消失，没有任何提示。现源文件只写 `read_file` / `search_codebase` 这类统一名：写了未登记的名字安装直接报错；宿主没登记的工具显式丢弃并打印告警（指名哪个 agent 丢了哪些工具）。**各平台落盘的白名单内容与之前一致**——白名单写法整体沿用旧映射表、尚未实测，核实后再切到与调用名一致
+- **subagent 探测缓存里的 `tools` 归一为统一工具名**: SessionStart 写出的 `$SUBAGENT_PROBE_CACHE` 原样带 frontmatter 里的宿主名（`Read`、`Grep`），而 `task-type-mapping.md` 的能力推断与派发判定用的是 `read_file` 这类统一名，两边对不上。现缓存里的 `tools` 按宿主反查归一；技能自己扫盘得到的宿主名，输出前按安装时展开的归一表（`{{TOOL_MAP}}`）换成统一名
+- **agents 的 update 指纹输入改为工具适配表投影**: 指纹不再取 `agentToolMap`，改取「统一工具 → 白名单写法」的全量投影；升级后首次 `polaris update` 会判定 agents 指纹变化并重新落盘（内容不变）
+- **技能、命令、policy 里的工具调用改为安装期展开（统一工具批 2）**: 源文件只写统一工具名 + `{{TOOL:x}}`，安装器按宿主展开成「本宿主怎么调」，共四种说法：直接调用 / 延迟工具（带出该宿主先查再调的两个工具名）/ 本宿主不提供 / 宿主未登记。例：Trae 上询问工具展开为 `AskUserQuestion`，直接调用；qoder 展开为「本宿主不提供，走文本降级模式」。**Claude Code 尚未登记工具映射**，该宿主上全部展开成「宿主未登记：按宿主自带工具清单对应，调用失败再降级」，不再给出具体工具名，等补清单后登记。新增 `assets/zh/adapters/tool-registration.md` 说明写法
+- **询问工具名改为「会话注入优先 + 安装期展开兜底」两条通道**: 询问是高频动作，工具名优先读会话注入的 `ASK_TOOL_NAME`（SessionStart 按同一张工具映射表注入，Cursor 上为 `AskQuestion`）；取不到时（变量缺失或为空）再读安装时展开进正文的 `{{TOOL:ask_user}}`。两者出自同一张表，不再有 `ASK_TOOL_NAME_BY_HOST` 单独维护。无 hook 的宿主（qoder）也能靠展开结果拿到结论。**「没有登记信息」与「宿主没有」分开**：只有明确登记为宿主没有，才允许不发出调用就降级
+- **安装期 lint 新增两条**: 技能 / 顶层 policy / 命令的源文件里写死宿主工具写法（`use_skill(`、`AskUserQuestion`、`AgentTool`、「宿主原生 Task」等），或 `{{TOOL:x}}` 用了没登记的名字 → 阻断安装，与跨技能 `../` 引用走同一条路径
+- **技能里的宿主工具写法全部替换**: 19 处 `use_skill(...)` 改为调用统一工具 `load_skill`；派发说明改为统一工具 `dispatch_subagent`；4 处 `ask_followup_question` 改为 `ask_user`；`hard-stops.md` 两处幽灵占位符 `{{SKILL_NAME_PREFIX}}` 一并修正。`dispatch-execute.md` 的 D-0 只认 `read_file`，扫盘得到的宿主名由 `subagent-probe` 按归一表换回统一名。涉及 `coding:build` 0.9 / `design` 0.7 / `plan` 0.10 / `ship` 0.6 / `tasks` 0.9 / `verify` 0.13 / `debug:patch` / `prd:refine` 0.8 / `prototype:review` 1.6.0 / `testing:refine` 0.3 / `subagent-dispatch` / `subagent-probe`
+- **skills / commands 的 update 指纹加入工具展开结果**: 同一份源在不同宿主的映射表下落盘内容不同；升级后首次 `polaris update` 会重新落盘技能与命令
+- **`supportsSubagent` 并入工具映射表（统一工具批 3，D2 落定）**: 平台是否支持派发子智能体改由工具映射表 `dispatch_subagent` 的登记推导——登记为直接/延迟 → 支持；明确不可用 → 不支持（inline）；未登记该工具 → 回落到 `Platform.supportsSubagent` 兜底。`platforms.ts` 的 `resolveSubagentCapability` 改读注册表，`Platform.supportsSubagent` 降为兜底字段；`platform-probe.md` 的能力列同源说明改指 `tools.ts`。同一事实不再两处维护
+- **`state.yaml` 全程保留注释**: `init` 从模板落盘时 `materializeStateFromTemplate` 原用 `keepComments: false`，写出的 `state.yaml` 丢失模板里全部 `#` 说明；更何况后续 `finalize` / 技能写 state 走 `parseYaml`（丢注释）→ 改对象 → `stringifyYaml`（纯对象、无注释），注释即便 init 留住了也会在第一次 patch 时被抹光。现三处改为在 YAML `Document` 层（`parseDocument(keepSourceTokens: true)` + `setIn`）就地改叶子，注释与未涉及的字段原样保留：① `materializeStateFromTemplate` 改 `keepComments: true`；② `task-state.ts` 的 `patchTaskStateFile` 改为「文件存在 → Document 层就地 setIn 叶子、不存在 → 沿用 createDefault 兜底」；③ `task-state-entry.ts` 的 `saveStateObject` 改为「文件存在 → Document 层全量 setIn 叶子、不存在 → 退化为普通序列化」。注意连带效应：旧实现用 `stringifyYaml(plain)` 恰好产出**无引号**值，现保留原节点 style，模板里带引号的字段（如 `status: ""` → `status: "in_progress"`）会保持双引号——YAML 语义等价，相关测试断言已按实际放宽
+
+### Tests
+
+- **state.yaml 注释保留链路**: `task-init` / `task-finalize`（`hooks-rest`）的断言按「引号随模板保留」放宽——`change_id` / `status` 由纯值匹配改为容忍可选引号；`kind` / `phase` 本为 plain 标量，保持严格匹配不变
+- **拆分项性质校验**: `split-children` 补两例 —— 拆分项缺 `requirement_type` / 非法值（`NFR`）→ `exit 2`，且**一个子任务都不建**、父任务不打 `split_status`
+- **拆分依赖校验与解锁**: `split-children` 补四例 —— `depends_on` 落盘（无依赖写 `[]`）、引用批次外任务 / 自引用 / 成环 / `task_id` 重复均 `exit 2` 且整批不建；`workflow-entry` 补一例 —— `blocked_by` 取 `depends_on` ∩ 父 `pending_children`，依赖项 ship 后自动清空
+- **统一工具注册表**（新增 `tool-registry`）: 四态解析与延迟登记的完整性；`src` 下的代码不得引用 `docs/references`（防回归）；Trae / Cursor 的关键名字（`AskQuestion` / `StrReplace`，`Task` 延迟且机制不同于 Trae）；未纳入的宿主一律「未登记」；白名单沿用值优先于调用名；指纹输入按宿主不同；agent 源文件 `tools:` 只含统一工具名
+- **agent 安装**（`agents-install`）: 源名不是统一工具名 → 抛错；宿主未登记的工具进丢弃清单；qoder 全部丢弃；落盘 `tools:` 行逐平台锁定（claude `glob, grep, read, write`、trae-cn `Glob, Grep, Read, Write`）；丢弃告警指名 agent 与工具
+- **工具用法展开**（`tool-registry`）: 四种展开结果；延迟工具在 Trae 与 Cursor 带出不同的「先查再调」名字；`{{TOOL_MAP}}` 归一表；未登记名字抛错；lint 探测不误伤更长的标识符与通用英文词
+- **安装期 lint 与落盘结果**（`skills-install`）: 写死宿主工具写法、未登记占位符、顶层 policy 与命令也在范围内各有正反用例；真实安装后 Trae 的技能与命令不残留 `{{TOOL` / `ASK_TOOL_NAME` / `use_skill(`，qoder 展开成降级说法
+- **subagent 能力并入注册表**（`subagent-capability`）: `resolveSupportsSubagent` 由 `dispatch_subagent` 推导（登记派发工具 → 支持；明确不可用 → 不支持；未登记 → 回落兜底值）
+- **指纹与版本**（`update-fingerprint` / `coding-review-output-contract` / `coding-build-dispatch-contract`）: 布局相同的两个宿主因映射表不同而 skills 指纹不同；plan / design / tasks / build 的版本断言随 bump 同步；`session-start-paths` / `ask-question-policy` 改为断言展开结果与「不再注入」
+- **探测归一**（`scan-agents`）: 宿主名反查为统一工具名，认不出的原样保留
+- **版本断言同步**（`coding-review-output-contract`）: `design` 的版本断言 0.5 → 0.6，与已提交的 `design` 0.6 对齐（此前全量跑有 1 例假失败）
+
+### Removed
+
+- **准入准则删除「增量累积预警」**: 原稿「同一模块连续 3~5 次小优化 → 提示可能为技术债」在 `intake` 无数据源（只读在途任务列表，不读提交历史），硬写会让 AI 编造计数。移出准入，改由 `retro` 的度量项承担（它有跨任务全局 metrics）
+- **会话注入的询问工具名 `ASK_TOOL_NAME`**: 改从 `tools.ts` 的工具映射表单点解析（`resolveAskToolName`），`ASK_TOOL_NAME_BY_HOST` 从 `platforms.ts` 删除；询问是高频动作，技能优先读该变量，取不到再读安装时展开的说明。映射表里没有/没登记询问工具的宿主（qoder / claude）注入空串
+
+### Tests
+
+- 资产相关测试子集全绿：`skills-install` / `manifest` / `state-next` / `phase-validation` / `task-kind-phases` / `prd-skill-next-phase-guard` / `session-start`
+- 任务拆分新增 `split-children` 单测 3 例（父拆 3 → 建 3 个正式子任务、父子关系 / 档位 / 性质正确、父 `pending_children` 保留作追踪清单；空清单无副作用；父 state 读不到 exit 2）、`finish-child` 单测 3 例（独立任务跳过 / 有兄弟只移除自己 / 最后一个归档父）；`task-state` 补三字段读写用例（含 `parent_task_id` 默认 `'none'`）
+- `coding-review-output-contract` 契约测试 plan 的目录准备断言切片从「5.2 主审」同步到「5.0 初始化报告目录」（与 `plan/SKILL.md` 目录准备前移为独立 5.0 小节、一次性建 reviews/logs 目录的重构对齐），全量测试通过
+
 ## What's Changed [0.13.0] - 2026-12-07
 
 ### Added
@@ -15,6 +98,10 @@
 - **`plan` 5.2 的行数判定改用命令统计，不再预读四件套**: 判定「一次性 vs 分段主审」前要先算 materials 合计行数，原写法只说「先算」没给手段，实际执行就是把 proposal / specs / design / tasks / intention / review-log 全读一遍 —— 为**选派发方式**先把上下文灌满，与本步「防溢出」的目的正好相反。现明确用 `cat ... | wc -l`（`specs` 只计非空文件、缺失文件跳过、`|| true` 兜住 `set -e` / `pipefail`），只把行数写进回显，并明文禁止为此 `read_file` 任何产物。同一版本不重复升 skill version（plan 已在本版本升到 0.8）
 - **`plan` 5.1 机械终检改为派发 `plan-mechanical-check-agent`，主代理不再读产物正文**: 终检名为「机械」，此前除 `tasks-lint` 外全部由主代理把 `proposal.md` / `design.md` / `intention.md` 读进上下文后自行判断 —— 生成侧搬到子代理后，这里是父会话第一次重新持有产物全文的地方；其中「生成前已读模板」一项在 `per_batch` 下已失效（读模板的是 `openspec-artifact-generate-agent`，主代理无从核对）。现整步派发给新增 agent（`assets/zh/agents/review/`，`tools: Read, Write, Bash, Grep, Glob`，model 取 `model.review` 槽位）：可用命令判定的项（四件套存在且非空、proposal 四要素关键词、design 必含节与两张前置结论表非空、`### 5.1` 对比矩阵 ≥2 方案 × 5 维、`### 4.11` 风险关键词、`### 4.12` 映射表非空、design 节名与节序遵循模板、`tasks-lint`）全部改为命令并以输出为证据；必须看内容的项（不突破 intention 前提 / 下游约束、无代码级细节、推荐依据、风险三项有实质内容、每个组件有业务映射）由 subagent 只读 `design.md` 判定。失效的「已读模板」一项改为核对**结果**：`design.md` 的节名与节序是否遵循 `design-template.md`（允许末尾追加新节，与模板强制规则第 2 条一致）。主代理只做派发、`sed` 取报告首部速览块（`<!-- final-check-glance:start/end -->`，14 个条目行）、按 `result` 处置；速览块缺失、超限或 `change_id` 不符判本次无效，重派一次仍无效则阻断。宿主无 subagent 或 agent 未安装时，主代理按同一清单 inline 执行并标注。终检清单的唯一来源是 agent 定义，SKILL 不复制
 - **`update --prune` 覆盖 agents，按历史记录判定归属**: 此前 prune 只清 skills / commands，理由是 agents 目录与用户自有 agent 共用、无法判定归属 —— 代价是 agent 改名（`openspec-review-agent` → `openspec-ov-review-agent`、`design-review-agent` → `detailed-design-review-agent` 等）后旧文件永久残留，且 `--prune` 报告里看不出。现 `.polaris/install-state.json` 增加 `agents` 字段（platformId → 上次落盘的 agent 文件名，init 与 update 都写），`--prune` 只删「记录过但本次清单里没有」的文件；老项目没有该记录，另设一张 `LEGACY_AGENT_NAMES` 一次性迁移名单（`plan-reviewer` / `plan-review-agent` / `plan-mechanical-check-agent` / `openspec-review-agent` / `design-review-agent`）—— 只对这批 Polaris 专有名字判归属，用户自建 agent 与目录内其它文件（含非 `.md`）一律不碰。改名后第二轮回退由记录差集处理，名单只增不删、下个 major 可整表移除
+
+- **`response-posture.md` 改为 `coding` 族流程级约束：`design` / `verify` 新增，`specify` 从 Step 3 上移**: 该 policy 首部自称约束「设计阶段」、要求「每轮回复自检」，但实际只有 `specify` 在 3.0 子流程前引用一句 —— `design` / `verify` 命中数为 0（design 的 3.1 追问、4.2 专项预检、5 主审报告呈现全无约束；verify 的 7.2 红名单确认、15 评审呈现、16 人工验证说明同样无约束），`specify` 自己的 4.1 / 4.2 命名与分支确认、5.5 判档、7 出口汇报也落在字面约束外。现三个技能统一把引用提升为**流程级前置**（`## 流程` 标题下、Step 0 之上），措辞写「每一次面向用户的回复」，并逐一点名该技能的挂点 —— 挂在某个 Step 下等于技能自己把范围改小，policy 自称的「阶段级」随之失效。三处「上下文压缩恢复」的重载清单同步补 `policies/response-posture.md`（姿态内容随压缩丢失，不重读则后续回复失去约束，位置放哪都救不了）。`response-posture.md` §首部的引用描述改为不带位置的表述（「被 `coding` 族技能在流程入口引用」），避免每加一个技能就要改一次。skill version：specify 0.13 → 0.14、design 0.5 → 0.6、verify 0.11 → 0.12
+
+- **`response-posture.md` 覆盖 `build` / `intake`，补齐 coding 族的两个关键提问点**: 上一条只覆盖 specify / design / verify，`build` 与 `intake` 仍是 0 引用，而这两个恰是最容易失手的环节 —— `intake` Step 2 的判档提问写成「你觉得该用哪个档」会把档位判低（判低后整条链路按 `tweak` 走，plan / design 全跳），`build` 在 apply 受阻时用「基本完成」掩盖未完成项则把问题推给 verify。现两者统一加**流程级前置**引用并各带一条针对性禁令：`intake` = 判档提问必须给出 AI 的档位倾向与依据；`build` = 受阻报告必须写「哪一步、什么证据、缺什么」。`intake` 无独立的压缩恢复段，重读要求写在前置块内；`build` 的「上下文压缩恢复」重载清单补 `policies/response-posture.md`。skill version：intake 0.10 → 0.11、build 0.7 → 0.8
 
 ### Fixed
 

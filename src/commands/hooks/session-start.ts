@@ -22,7 +22,8 @@ import {
   getSkillsLayout,
   resolveCompressionAction,
   resolveSubagentCapability,
-} from '../../core/domain/platforms.js';
+} from '../../core/platform/platforms.js';
+import { resolveAskToolName } from '../../core/platform/tools.js';
 import { createHookIo, writeTtyLine } from '../../core/hooks/hook-io.js';
 import { runSessionStart, type SessionStartPaths } from '../../core/hooks/session-start.js';
 import {
@@ -49,6 +50,11 @@ export type SessionRuntimePaths = {
   PLATFORM_DEGRADATION: '' | 'inline' | 'unsupported';
   /** 宿主形态：'ide' | 'cli' | ''（空串 = 未声明） */
   HOST_FORM: 'ide' | 'cli' | '';
+  /**
+   * 本宿主的结构化询问工具名（如 `AskUserQuestion`）；空串 = 该宿主不提供或未登记。
+   * 询问是高频动作，技能优先读本变量；取不到时改读安装时展开进技能正文的说明。
+   */
+  ASK_TOOL_NAME: string;
   /**
    * 本平台本形态的上下文压缩操作描述（给用户看的提示语片段）。
    * 形态未知时返回两种形态的合并描述；平台未登记时为空串。
@@ -81,6 +87,7 @@ export function toSessionRuntimeEnv(paths: SessionStartPaths): SessionRuntimePat
     SUPPORTS_SUBAGENT: cap.supportsSubagent ? 'true' : 'false',
     PLATFORM_DEGRADATION: cap.platformDegradation ?? '',
     HOST_FORM: paths.hostForm ?? '',
+    ASK_TOOL_NAME: resolveAskToolName(paths.platformId),
     CONTEXT_COMPRESSION_ACTION: resolveCompressionAction(paths.platformId, paths.hostForm),
     SUBAGENT_PROBE_CACHE: getSubagentProbeCachePath(paths.repoRoot),
   };
@@ -96,7 +103,7 @@ export function formatSessionPathContext(
   const count = extras?.agentsCount ?? 0;
   const ids = (extras?.agentIds ?? []).join(',') || '(none)';
   return [
-    '=== polaris-flow ready ===',
+    //'=== polaris-flow ready ===',
     'Polaris runtime paths for this session (use these absolute paths in skills/shell):',
     `REPO_ROOT=${paths.REPO_ROOT}`,
     `PLATFORM_ID=${paths.PLATFORM_ID}`,
@@ -107,17 +114,25 @@ export function formatSessionPathContext(
     `SUPPORTS_SUBAGENT=${paths.SUPPORTS_SUBAGENT}`,
     `PLATFORM_DEGRADATION=${paths.PLATFORM_DEGRADATION}`,
     `HOST_FORM=${paths.HOST_FORM}`,
+    `ASK_TOOL_NAME=${paths.ASK_TOOL_NAME}`,
     `CONTEXT_COMPRESSION_ACTION=${paths.CONTEXT_COMPRESSION_ACTION}`,
     `SUBAGENT_PROBE_CACHE=${paths.SUBAGENT_PROBE_CACHE}`,
     `subagent_agents_summary=count=${count}; ids=${ids}`,
-    'Do not expand <repo_root> / <platform> placeholders.',
-    'Path resolution rules:',
-    '- Shell scripts and plugin common files (scripts/templates/hooks/scorers): use $PLUGIN_ROOT absolute paths.',
-    "- A relative ./xxx referenced inside a SKILL.md resolves against that SKILL.md's own directory:",
-    `  - SKILLS_LAYOUT=flat: skill dir = \${SKILLS_ROOT}/<skill-name>; <skill-name> equals the frontmatter "name" of that SKILL.md.`,
-    '  - SKILLS_LAYOUT=nested: skill dir = $PLUGIN_ROOT/<family>/<skill-name> (top-level skills omit <family>).',
-    '  Example (flat): name=polaris-coding-intake, ./policies/decision-point.md → ${SKILLS_ROOT}/polaris-coding-intake/policies/decision-point.md',
-    'Subagent: full agents list is in SUBAGENT_PROBE_CACHE (JSON). subagent-probe should prefer that cache when PLATFORM_ID matches, then apply task_type/subagent_id filters. If SUPPORTS_SUBAGENT=true and PLATFORM_DEGRADATION is empty and this step needs only the default general agent (no subagent_id / no task_type prefilter), orchestrators may skip subagent-probe and dispatch with agent=null. inline/unsupported → degrade without probe.',
+    `Placeholders: never expand <repo_root> / <platform>.`,
+    `Path resolution:`,
+    `- Shell scripts & plugin common files (scripts/templates/hooks/scorers): always use $PLUGIN_ROOT absolute paths.`,
+    `- Relative ./xxx in a SKILL.md resolves against that SKILL.md's own skill dir:`,
+    `- SKILLS_LAYOUT=flat: \${SKILLS_ROOT}/<skill-name>   (<skill-name> = frontmatter "name" of that SKILL.md)`,
+    `- SKILLS_LAYOUT=nested: $PLUGIN_ROOT/<family>/<skill-name>   (top-level skills: omit <family>)`,
+
+    //'Do not expand <repo_root> / <platform> placeholders.',
+    //'Path resolution rules:',
+    //'- Shell scripts and plugin common files (scripts/templates/hooks/scorers): use $PLUGIN_ROOT absolute paths.',
+    //"- A relative ./xxx referenced inside a SKILL.md resolves against that SKILL.md's own directory:",
+    //`  - SKILLS_LAYOUT=flat: skill dir = \${SKILLS_ROOT}/<skill-name>; <skill-name> equals the frontmatter "name" of that SKILL.md.`,
+    //'  - SKILLS_LAYOUT=nested: skill dir = $PLUGIN_ROOT/<family>/<skill-name> (top-level skills omit <family>).',
+    //'  Example (flat): name=polaris-coding-intake, ./policies/decision-point.md → ${SKILLS_ROOT}/polaris-coding-intake/policies/decision-point.md',
+    //'Subagent: full agents list is in SUBAGENT_PROBE_CACHE (JSON). subagent-probe should prefer that cache when PLATFORM_ID matches, then apply task_type/subagent_id filters. If SUPPORTS_SUBAGENT=true and PLATFORM_DEGRADATION is empty and this step needs only the default general agent (no subagent_id / no task_type prefilter), orchestrators may skip subagent-probe and dispatch with agent=null. inline/unsupported → degrade without probe.',
   ].join('\n');
 }
 

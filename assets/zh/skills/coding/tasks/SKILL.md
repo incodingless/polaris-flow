@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}tasks
 description: "把已锁定的需求/设计拆解为可执行任务清单 tasks.md（含 TDD 标注）。当用户要求写实施计划、拆解任务、细化 tasks.md 时使用。不要用于：澄清需求（走 specify）、生成提案四件套（走 plan）、写代码（走 build）。"
-version: 0.7
+version: 0.9
 ---
 
 # Polaris 工作流 - 阶段：任务规划（tasks）
@@ -252,6 +252,7 @@ read_file ./templates/tasks-template.md
 - 模块边界与依赖方向（与 detailed-design（若有）+ 高层 design.md 一致）
 - 哪些任务 TDD、哪些非 TDD——**必须服从 Step 3 的 `tdd_policy`**（见下表）；用户声明的例外优先于默认规则
 - **执行批次**：按依赖拓扑分层（Consumes 为空 → 最早批）+ 文件关联聚类，把顶层任务归入 `## N.` 批次；单批顶层任务 **≤ 8**，超限按依赖序拆成两个连续批次；TDD 任务的用例清单 + 五步**整体归本批、不跨批**
+- **混合单 change 的技术项**（`intention.md` §任务范围 →「拆分决策」的 `性质成分` 有 `technical` 项，而任务级 `requirement_type=business`）：技术项必须是**独立的顶层任务、独占最早批**，且每个依赖它的业务任务在 `Consumes` 里**显式引用**该项 —— 「技术项先做」由 Consumes 拓扑保证，不靠批次注释或口头约定
 
 | `tdd_policy` | 标注规则 |
 |--------------|----------|
@@ -355,7 +356,7 @@ LINT_EXIT=$?
    mkdir -p "$REPO_ROOT/openspec/changes/$task_id/reviews"
    ```
 
-   调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 工具判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=tasks-review-agent` 的项）、`task_spec`：
+   调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 工具判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=tasks-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
    - `task_description`:
@@ -393,7 +394,7 @@ LINT_EXIT=$?
 2. 按复杂度给出建议，decision-point：**A 启动** / **B 跳过**（AI 不得代决）。
 3. 用户选 A → 填充本 skill 的 `prompts/main-review-summary.tmpl.md`，派发 `openspec-ov-review-agent`。
 
-   调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
+   调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
    - `task_description`: 填充后的 `prompts/main-review-summary.tmpl.md`（`Change` / `Stage` / `PrimaryReport` + 主审 findings 五类摘录；摘录从刚落盘的 `reviews/tasks-review-report.md` 提取，**不含**用户对 findings 的采纳决策）

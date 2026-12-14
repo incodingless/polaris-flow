@@ -24,7 +24,7 @@ node "$PLUGIN_ROOT/scripts/harness-sync.mjs" <worktree_path> <origin_repo> <chan
 |---|---|---|
 | `0` | 全部成功 | `harness_sync = "synced"`;读 stdout JSON 输出状态行 |
 | `1` | 部分失败 | `harness_sync = "partial_failure"`;stderr 有失败项,ship 继续第二步（移除 worktree） |
-| `2` | archive 冲突(目录已存在) | 弹 `ask_followup_question` 三选项 → 重新调用脚本(带 `--overwrite` / `--suffix` / `--skip`) |
+| `2` | archive 冲突(目录已存在) | 用 `ask_user` 弹三选项 → 重新调用脚本(带 `--overwrite` / `--suffix` / `--skip`) |
 | `3` | worktree `.polaris/` 不存在 | `harness_sync = "skipped_no_source"`;跳到第二步 |
 
 ## stdout JSON 格式

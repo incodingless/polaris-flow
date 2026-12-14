@@ -9,7 +9,7 @@ import { parse as parseYaml } from 'yaml';
 
 import { initPolarisConfig } from '../../src/core/install.js';
 import { getWorktreeRoot } from '../../src/core/assets/polaris-paths.js';
-import { PLATFORMS } from '../../src/core/domain/platforms.js';
+import { PLATFORMS } from '../../src/core/platform/platforms.js';
 
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;
 

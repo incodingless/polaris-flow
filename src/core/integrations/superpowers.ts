@@ -14,7 +14,7 @@ import {
 } from '../deps/registry.js';
 import { resolveInstallChannelConfig } from '../install/channels.js';
 import { getBaseDir } from './detect.js';
-import { PLATFORMS } from '../domain/platforms.js';
+import { PLATFORMS } from '../platform/platforms.js';
 import { printCommandErrorDetails } from '../command-error.js';
 import type { InstallScope } from '../config/polaris-project-config.js';
 import { execFileSync } from 'child_process';

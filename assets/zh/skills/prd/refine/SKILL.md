@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}prd{{SKN_SPR}}refine
 description: 基于已确认的PRD初稿与需求基线（Baseline），严格遵循prd-template.md标准模板生成正式产品需求终稿。支持L2级代码验证（数据模型/接口契约与真实代码对齐）、基线-终稿双向追溯、7维度完整评审与可测性检查、人工评审支撑包输出。适用于企业级B端系统的正式需求文档交付场景。触发场景：(1) 用户提供PRD初稿并要求生成终稿；(2) 用户提到"PRD终稿"、"需求文档定稿"、"基于初稿补全终稿"；(3) 需要将初稿扩展为含数据模型、状态流转、非功能需求的完整交付文档。
-version: 0.7
+version: 0.8
 ---
 # 编写产品需求-编写PRD终稿
 
@@ -302,7 +302,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase --repo-root "$REPO_
 
 **能力结论优先**：若 SessionStart 已注入 `PLATFORM_DEGRADATION=inline|unsupported` → **不派发**（4.1 与 4.2 直接按下方表降级 inline），**不涉及 probe**。若注入为支持（`SUPPORTS_SUBAGENT=true` 且 degradation 空）或**缺注入**，因本入口需要 `task_type: doc_review` 预筛 → **必须**调用 probe（H10 硬约束：**不可**因「只要通用 Agent」「已有注入」或「已有缓存」而跳过）。probe 应优先读 `$SUBAGENT_PROBE_CACHE`（勿假定 additionalContext 含全量 agents）。
 
-**探测方式**：调用 `use_skill("polaris{{SKN_SPR}}subagent-probe")`，传入：
+**探测方式**：调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-probe`，传入：
 
 - `platform`：SessionStart 注入的 `PLATFORM_ID`，或从项目配置读取
 - `task_type`：`doc_review`（4.1 与 4.2 同类型，共用 `matched_agents` 预筛结果）
@@ -425,7 +425,7 @@ subagent-dispatch 返回后，主 agent 按 `result.status` 处理：
 
 **探测共享**：4.1 与 4.2 共用 Step 4.0 的**一次** probe 结果，不重复扫描。
 
-**并行派发**：4.1 与 4.2 的两次 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 调用可在同一轮并行发起——即使两者使用同一个通用 agent（dispatch 无状态，同一 agent 派发两次互不干扰）；agents 为空时两者均传 `agent=null` + hint=default_subagent，同样可并行。互不依赖。
+**并行派发**：4.1 与 4.2 的两次派发（都用统一工具 `load_skill` 加载 `polaris{{SKN_SPR}}subagent-dispatch`，{{TOOL:load_skill}}）可在同一轮并行发起——即使两者使用同一个通用 agent（dispatch 无状态，同一 agent 派发两次互不干扰）；agents 为空时两者均传 `agent=null` + hint=default_subagent，同样可并行。互不依赖。
 
 **并行约束**：
 

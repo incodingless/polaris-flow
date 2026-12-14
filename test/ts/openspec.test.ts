@@ -14,7 +14,7 @@ import {
   relocateOpenSpecToPlatformDirs,
   resolveOpenSpecCliAction,
 } from '../../src/core/integrations/openspec.js';
-import { PLATFORMS } from '../../src/core/domain/platforms.js';
+import { PLATFORMS } from '../../src/core/platform/platforms.js';
 
 /**
  * 三条获取通道全部换成桩：npm 通道按参数判定失败，git / 本地目录通道直接返回失败。

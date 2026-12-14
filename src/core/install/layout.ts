@@ -15,7 +15,7 @@ import {
   type InstallScope,
 } from '../assets/polaris-paths.js';
 import { type Languages } from '../config/polaris-project-config.js';
-import { getCommandLayout, getPlatformContextDir, type Platform } from '../domain/platforms.js';
+import { getCommandLayout, getPlatformContextDir, type Platform } from '../platform/platforms.js';
 
 import { POLARIS_COMMAND_PREFIX, POLARIS_PLUGIN_NAME } from '../config/polaris-constants.js';
 

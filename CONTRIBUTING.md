@@ -200,7 +200,7 @@ src/
 
 ## Adding a New Platform
 
-1. Add an entry to `PLATFORMS` in `src/core/platforms.ts`.
+1. Add an entry to `PLATFORMS` in `src/core/platform/platforms.ts`.
 2. Add the mapping to `SKILLS_AGENT_MAP` in `src/core/superpowers.ts` if it
    differs.
 3. Add or update tests that cover detection, installation paths, and generated

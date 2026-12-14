@@ -14,7 +14,7 @@ import { realpathSync } from 'fs';
 import path from 'path';
 import { readFile, writeFile } from 'fs/promises';
 
-import { getCommandLayout, type Platform } from '../domain/platforms.js';
+import { getCommandLayout, type Platform } from '../platform/platforms.js';
 import { POLARIS_COMMAND_PREFIX, POLARIS_PLUGIN_NAME } from '../config/polaris-constants.js';
 
 /** 托管块首行标记前缀；其后是平台目录名，一个平台目录对应一个托管块 */
