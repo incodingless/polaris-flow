@@ -2,7 +2,7 @@
 name: tasks-review-agent
 description: 任务规划主审智能体。对 OpenSpec 四件套（含细 tasks.md）+ detailed-design 按固定标准做独立工程评审，输出可判定的状态与问题。仅写评审报告，不修改评审对象，不执行命令，不与用户对话。
 tools: read_file, write_file, search_codebase, grep, glob, list_dir
-model: DeepSeek-V4-Flash
+model: {{MODEL:review}}
 enabled: true
 enabledAutoRun: false
 ---

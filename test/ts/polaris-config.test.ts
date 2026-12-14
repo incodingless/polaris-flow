@@ -66,7 +66,7 @@ describe('polaris-project-config', () => {
       language: 'zh',
       'plugin-root': '.claude/skills/polaris',
       'context-compression': 'beta',
-      model: { review: 'R1', challenger: 'C1' },
+      model: { platforms: { claude: { review: 'R1', challenger: 'C1' } } },
       constitution: { path: 'custom/constitution.md', required: true },
     });
     expect(normalized.plugin_root).toBe('.claude/skills/polaris');
@@ -84,8 +84,10 @@ describe('polaris-project-config', () => {
         'language: "zh"',
         'plugin-root: ".claude/skills/polaris"',
         'model:',
-        '  review: DeepSeek',
-        '  challenger: GLM',
+        '  platforms:',
+        '    claude:',
+        '      review: DeepSeek',
+        '      challenger: GLM',
         'constitution:',
         '  path: openspec/memory/constitution.md',
         '',
@@ -95,7 +97,7 @@ describe('polaris-project-config', () => {
 
     const loaded = await loadPolarisConfig(tmpDir);
     expect(loaded?.plugin_root).toBe('.claude/skills/polaris');
-    expect(resolveReviewAgentModel(loaded)).toBe('GLM');
+    expect(resolveReviewAgentModel(loaded, 'claude')).toBe('GLM');
   });
 
   it('patchPolarisConfig 不丢未改字段', async () => {
@@ -113,28 +115,31 @@ describe('polaris-project-config', () => {
 
     const patched = await patchPolarisConfig(tmpDir, {
       phase: 'build',
-      model: { review: 'R2' },
+      model: { platforms: { claude: { review: 'R2' } } },
     });
     expect(patched.phase).toBe('build');
     expect(patched.plugin_root).toBe('.claude/skills/polaris');
-    expect(patched.model?.review).toBe('R2');
+    expect(patched.model?.platforms?.claude?.review).toBe('R2');
   });
 
-  it('resolveReviewAgentModel 优先级正确', () => {
+  it('resolveReviewAgentModel 优先级正确（challenger → review → inherit，纯平台层）', () => {
+    const base = { language: 'zh' } as never;
+    // challenger 命中
     expect(
-      resolveReviewAgentModel({
-        language: 'zh',
-        challenger: { model: 'A' },
-        model: { challenger: 'B', review: 'C' },
-      } as never),
-    ).toBe('A');
-    expect(
-      resolveReviewAgentModel({
-        language: 'zh',
-        model: { challenger: 'B', review: 'C' },
-      } as never),
+      resolveReviewAgentModel(
+        { ...base, model: { platforms: { claude: { challenger: 'B', review: 'C' } } } } as never,
+        'claude',
+      ),
     ).toBe('B');
-    expect(resolveReviewAgentModel({ language: 'zh', model: { review: 'C' } } as never)).toBe('C');
-    expect(resolveReviewAgentModel(null)).toBe('inherit');
+    // 仅 review
+    expect(
+      resolveReviewAgentModel({ ...base, model: { platforms: { claude: { review: 'C' } } } } as never, 'claude'),
+    ).toBe('C');
+    // 都未声明 → inherit
+    expect(
+      resolveReviewAgentModel({ ...base, model: { platforms: {} } } as never, 'claude'),
+    ).toBe('inherit');
+    // config 缺失 → inherit
+    expect(resolveReviewAgentModel(null, 'claude')).toBe('inherit');
   });
 });

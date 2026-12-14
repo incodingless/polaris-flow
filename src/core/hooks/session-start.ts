@@ -378,7 +378,7 @@ export async function runSessionStart(
   }
   // 宿主形态：显式声明优先；未声明 → null，消费方降级为双形式提示（探测增强见批 6）
   paths.hostForm = normalizeHostForm(config.host_form);
-  const model = resolveReviewAgentModel(config);
+  const model = resolveReviewAgentModel(config, platformId);
   await runWarn(() => syncReviewAgents(io, projectPath, platform, model));
 
   if (failCount > 0 || warnCount > 0) {

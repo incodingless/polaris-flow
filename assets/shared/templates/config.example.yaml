@@ -49,15 +49,31 @@ layout:
     refactoring: "refactoring"
 
 # 模型配置
+# 模型名天然是平台私有的（相同模型在各平台的 ID 不同），不存在跨平台默认模型名。
+# 每个平台在 platforms.<平台id> 下显式声明所需槽位；某槽位未声明 → inherit（跟随宿主当前模型）。
 model:
-  # 提案模型
-  propose: GLM5.3
-  # 编码模型
-  code: Doubao-Seed-2.1-Pro
-  # 审查模型
-  review: DeepSeek-V4-Flash
-  # 挑战模型
-  challenger: DeepSeek-V4-Pro
+  platforms:
+    claude:
+      propose: claude-sonnet-4
+      code: claude-sonnet-4
+      review: claude-haiku-4
+      challenger: claude-opus-4
+    cursor:
+      propose: grok
+      code: grok
+      review: grok
+      challenger: grok
+    trae-cn:
+      propose: glm-5.3
+      code: qwen-3.8-flash
+      review: DeepSeek-V4-Flash
+      challenger: DeepSeek-V4-Pro
+    trae:
+      propose: glm-5.3
+      code: qwen-3.8-flash
+      review: DeepSeek-V4-Flash
+      challenger: DeepSeek-V4-Pro
+
 
 ####################
 # 运行配置 

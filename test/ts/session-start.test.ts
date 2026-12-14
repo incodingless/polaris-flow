@@ -46,8 +46,6 @@ async function makeProject(opts?: {
   pluginRoot?: string;
   withConfig?: boolean;
   withPolarisDir?: boolean;
-  challengerModel?: string;
-  reviewModel?: string;
 }): Promise<string> {
   const tmp = await import('fs/promises').then((fs) =>
     fs.mkdtemp(path.join(os.tmpdir(), 'polaris-session-start-')),
@@ -70,12 +68,6 @@ async function makeProject(opts?: {
       'context_compression: off',
       'review_mode: off',
     ];
-    if (opts?.challengerModel !== undefined) {
-      lines.push('challenger:', `  model: ${opts.challengerModel}`);
-    }
-    if (opts?.reviewModel !== undefined) {
-      lines.push('model:', `  review: ${opts.reviewModel}`);
-    }
     await writeFile(path.join(tmp, '.polaris', 'config.yaml'), `${lines.join('\n')}\n`, 'utf-8');
   }
   return tmp;
@@ -101,14 +93,19 @@ describe('hook-io', () => {
 });
 
 describe('resolveReviewAgentModel', () => {
-  it('优先 challenger.model，其次 model.challenger / model.review，否则 inherit', () => {
-    expect(resolveReviewAgentModel({ challenger: { model: 'A' }, model: { review: 'B' } })).toBe(
-      'A',
-    );
-    expect(resolveReviewAgentModel({ model: { challenger: 'X', review: 'B' } })).toBe('X');
-    expect(resolveReviewAgentModel({ model: { review: 'B' } })).toBe('B');
-    expect(resolveReviewAgentModel({})).toBe('inherit');
-    expect(resolveReviewAgentModel(null)).toBe('inherit');
+  it('纯平台层：challenger → review → inherit，无跨平台默认', () => {
+    expect(
+      resolveReviewAgentModel(
+        { model: { platforms: { claude: { challenger: 'A', review: 'B' } } } } as never,
+        'claude',
+      ),
+    ).toBe('A');
+    expect(
+      resolveReviewAgentModel({ model: { platforms: { claude: { review: 'B' } } } } as never, 'claude'),
+    ).toBe('B');
+    expect(resolveReviewAgentModel({ model: { platforms: {} } } as never, 'claude')).toBe('inherit');
+    expect(resolveReviewAgentModel({}, 'claude')).toBe('inherit');
+    expect(resolveReviewAgentModel(null, 'claude')).toBe('inherit');
   });
 });
 
@@ -221,7 +218,7 @@ describe('runSessionStart', () => {
   });
 
   it('注入 review agent model', async () => {
-    const tmp = await makeProject({ platform: 'claude', challengerModel: 'test-model' });
+    const tmp = await makeProject({ platform: 'claude' });
     await mkdir(path.join(tmp, '.claude', 'agents'), { recursive: true });
     const agentPath = path.join(tmp, '.claude', 'agents', 'plan-reviewer.md');
     await writeFile(agentPath, '---\nname: plan-reviewer\nmodel: inherit\n---\nbody\n', 'utf-8');

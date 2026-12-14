@@ -26,9 +26,9 @@ description: Polaris Flow 总入口。按会话注入的询问工具名发问，
 
 ## 发问方式
 
-询问统一用 Polaris 统一工具 `ask_user`。工具名**按顺序取，取到即用**，**本命令不维护平台表**：
+询问统一用 Polaris 统一工具的询问能力。`ask_user` 是逻辑标识、**不是直接调用的名字**；工具名**按顺序取，取到即用**，**本命令不维护平台表**：
 
-1. **优先取会话注入的 `ASK_TOOL_NAME`**（会话上下文「polaris-flow ready」块；上下文被压缩时读 `.polaris/.cache/runtime-env` 的同名行）。
+1. **优先取会话注入的 `ASK_TOOL_NAME`**（会话上下文里形如 `ASK_TOOL_NAME=<工具名>` 的一行；上下文被压缩时读 `.polaris/.cache/runtime-env` 的同名行）。
 2. **取不到时**（没有该变量，或为空），用安装器展开进下面这一行的说明：
    - 询问工具：{{TOOL:ask_user}}
    - 「本宿主不提供」→ **直接走文本降级模式**

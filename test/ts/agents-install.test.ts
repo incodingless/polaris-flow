@@ -86,14 +86,21 @@ body uses Read still
 
 describe('copyPolarisAgents / installPolarisForPlatform agent rewrite', () => {
   it(
-    'claude 落盘：tools 映射 + model.review 来自 config',
+    'claude 落盘：tools 映射 + model 来自 platforms.claude.review',
     { timeout: INSTALL_TIMEOUT },
     async () => {
       const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-agents-claude-'));
       await mkdir(path.join(tmpDir, '.polaris'), { recursive: true });
       await writeFile(
         getPolarisConfigPath(tmpDir),
-        ['language: zh', 'model:', '  review: Test-Review-Model', ''].join('\n'),
+        [
+          'language: zh',
+          'model:',
+          '  platforms:',
+          '    claude:',
+          '      review: Test-Review-Model',
+          '',
+        ].join('\n'),
         'utf-8',
       );
 
@@ -113,14 +120,22 @@ describe('copyPolarisAgents / installPolarisForPlatform agent rewrite', () => {
   );
 
   it(
-    'trae-cn：落盘到 contextDir agents，model.review 来自 config',
+    'trae-cn：落盘到 contextDir agents，占位符按角色解析（review→review、ov→challenger）',
     { timeout: INSTALL_TIMEOUT },
     async () => {
       const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-agents-trae-cn-'));
       await mkdir(path.join(tmpDir, '.polaris'), { recursive: true });
       await writeFile(
         getPolarisConfigPath(tmpDir),
-        ['language: zh', 'model:', '  review: Review-Only-Model', ''].join('\n'),
+        [
+          'language: zh',
+          'model:',
+          '  platforms:',
+          '    trae-cn:',
+          '      review: Review-Only-Model',
+          '      challenger: Challenger-Model',
+          '',
+        ].join('\n'),
         'utf-8',
       );
 
@@ -131,7 +146,8 @@ describe('copyPolarisAgents / installPolarisForPlatform agent rewrite', () => {
         path.join(tmpDir, '.trae/agents/openspec-ov-review-agent.md'),
         'utf-8',
       );
-      expect(text).toMatch(/^model: Review-Only-Model$/m);
+      // ov-review 源占位符 = {{MODEL:challenger}} → 展开为 challenger 槽，而非 review
+      expect(text).toMatch(/^model: Challenger-Model$/m);
       expect(text).toMatch(/^tools: Glob, Grep, Read, Write$/m);
 
       const generate = await readFile(
@@ -139,6 +155,82 @@ describe('copyPolarisAgents / installPolarisForPlatform agent rewrite', () => {
         'utf-8',
       );
       expect(generate).toMatch(/^tools: Bash, Edit, Glob, Grep, Read, Write$/m);
+    },
+  );
+
+  it(
+    '平台未声明该槽位时落 inherit，而非跨平台默认模型名',
+    { timeout: INSTALL_TIMEOUT },
+    async () => {
+      const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-agents-inherit-'));
+      await mkdir(path.join(tmpDir, '.polaris'), { recursive: true });
+      await writeFile(
+        getPolarisConfigPath(tmpDir),
+        [
+          'language: zh',
+          'model:',
+          '  platforms:',
+          '    trae-cn:',
+          '      propose: Propose-Model',
+          '',
+        ].join('\n'),
+        'utf-8',
+      );
+
+      await installPolarisForPlatform(tmpDir, traeCn, true, 'zh', 'project');
+
+      // generate 源占位符 = {{MODEL:propose}} → 命中 platforms.trae-cn.propose
+      const generate = await readFile(
+        path.join(tmpDir, '.trae/agents/openspec-artifact-generate-agent.md'),
+        'utf-8',
+      );
+      expect(generate).toMatch(/^model: Propose-Model$/m);
+
+      // ov-review 源占位符 = {{MODEL:challenger}} → trae-cn 未声明 challenger → inherit
+      const ovReview = await readFile(
+        path.join(tmpDir, '.trae/agents/openspec-ov-review-agent.md'),
+        'utf-8',
+      );
+      expect(ovReview).toMatch(/^model: inherit$/m);
+    },
+  );
+
+  it(
+    '不同平台声明按各自 id 解析，互不影响（覆盖层优先）',
+    { timeout: INSTALL_TIMEOUT },
+    async () => {
+      const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-agents-per-platform-'));
+      await mkdir(path.join(tmpDir, '.polaris'), { recursive: true });
+      await writeFile(
+        getPolarisConfigPath(tmpDir),
+        [
+          'language: zh',
+          'model:',
+          '  platforms:',
+          '    claude:',
+          '      review: Claude-Review',
+          '    trae-cn:',
+          '      review: TraeCn-Review',
+          '',
+        ].join('\n'),
+        'utf-8',
+      );
+
+      // 分别装到两个平台，各自解析出自己的 review 模型
+      await installPolarisForPlatform(tmpDir, traeCn, true, 'zh', 'project');
+      await installPolarisForPlatform(tmpDir, claude, true, 'zh', 'project');
+
+      const traeReview = await readFile(
+        path.join(tmpDir, '.trae/agents/openspec-artifact-review-agent.md'),
+        'utf-8',
+      );
+      expect(traeReview).toMatch(/^model: TraeCn-Review$/m);
+
+      const claudeReview = await readFile(
+        path.join(tmpDir, '.claude/agents/openspec-artifact-review-agent.md'),
+        'utf-8',
+      );
+      expect(claudeReview).toMatch(/^model: Claude-Review$/m);
     },
   );
 

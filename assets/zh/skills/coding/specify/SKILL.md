@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}specify
 description: "把用户需求经澄清与确认后落地为 intention.md。当用户要求澄清需求、理清「要做什么」、把一句话需求展开成结构化需求文档时使用。不要用于：生成提案四件套（走 plan）、写实施计划（走 tasks）、写代码（走 build）。"
-version: 0.14
+version: 0.15
 ---
 # Polaris 工作流 - 阶段1：澄清
 
@@ -239,7 +239,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get --state-path "<该行 state
 | ---- | ---- |
 | `$DEVELOP`，或它的生产分支（`git config --get gitflow.branch.master`） | **新建**功能分支（`gitflow.prefix.feature` 前缀 + `task_id`），起点 `$DEVELOP`。按 `./policies/decision-point.md` 问一次「将基于 `$DEVELOP` 创建 `<feature 前缀><task_id>` 作为本任务分支」，确认后才建 |
 | **被在途任务占用**（a-0 判定） | **强制新建**：不提供「采用当前分支」选项，创建前同样问一次确认 |
-| 其它分支（`feature/*`、`hotfix/*` 等） | 按 `./policies/decision-point.md` 问：「主目录当前在 `<CUR>`，本任务是否采用它作为功能分支？」—— 是 ⇒ **采用** `<CUR>`；否 ⇒ **新建**（否掉「采用」即视为确认新建，不再问） |
+| `feature/*` 分支（`CUR` 匹配 `gitflow.prefix.feature` 前缀） | 按 `./policies/decision-point.md` **单选询问**（选项一并给出，供用户单选）：① **在当前分支开发**——采用 `<CUR>`；② **新建** `<feature 前缀><task_id>`（建议）——新建功能分支。用户选 ① ⇒ 采用 `<CUR>`；选 ② ⇒ 新建。选「当前分支开发」即视为确认采用，不再追问 |
+| 其它分支（`hotfix/*` 等） | 按 `./policies/decision-point.md` 问：「主目录当前在 `<CUR>`，本任务是否采用它作为功能分支？」—— 是 ⇒ **采用** `<CUR>`；否 ⇒ **新建**（否掉「采用」即视为确认新建，不再问） |
 
 **b. 执行**（顺序固定：**先写状态、后动 git** —— 反过来则「分支建了、状态没写」时中断，恢复后无从判断这个分支归谁）
 

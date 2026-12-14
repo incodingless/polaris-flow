@@ -86,7 +86,7 @@ describe('询问策略降级纪律', () => {
   it('ask-question-react：宿主不提供 = 直接降级且不计违规；宿主未登记 = 先对应再调用', async () => {
     const policy = await readAsset(askPolicyPath);
 
-    expect(policy).toContain('两步都取不到工具名，且第 2 步展开的是「本宿主不提供」，不发出调用');
+    expect(policy).toContain('按「询问工具」的顺序取不到工具名，且展开的是「本宿主不提供」，不发出调用');
     // 「未发出调用就降级 = 违规」只约束有工具的场景
     expect(policy).toContain('有工具却未发出调用就降级 = 违规');
     // 没有登记信息不等于宿主没有：必须先按宿主工具清单对应

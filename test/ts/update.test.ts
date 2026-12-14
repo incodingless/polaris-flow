@@ -240,6 +240,14 @@ describe('runUpdate', () => {
     ).rejects.toThrow(/不能同时使用/);
   });
 
+  it('--version 指定版本但范围不含程序本体时拒绝', async () => {
+    const projectPath = await mkdtemp(path.join(os.tmpdir(), 'polaris-update-ver-'));
+    // --only deps 不含 program，--version 无处落脚，应显式拒绝而非静默忽略
+    await expect(
+      runUpdate(projectPath, { only: ['deps'], version: '1.7.0', json: true }),
+    ).rejects.toThrow(/只作用于程序本体/);
+  });
+
   it('npm registry 不可达：中止更新、置退出码 1、不写 lock', async () => {
     const projectPath = await makeInstalledProject();
     const savedExitCode = process.exitCode;

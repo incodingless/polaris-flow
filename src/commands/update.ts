@@ -336,6 +336,12 @@ export async function runUpdate(
   const scope = resolveScope(options.scope, config?.scope);
   const lang = language;
 
+  // --version 只作用于程序本体层，但范围里不含 program（如 --only deps）时它无落点，
+  // 静默忽略会让用户以为版本已钉住；这里显式报错拒绝，避免误操作
+  if (options.version && !plan.program) {
+    throw new Error(t(lang, 'updateVersionNeedsProgram'));
+  }
+
   if (!json) {
     log(t(lang, 'updateTitle'));
     await printVersionInfo(log, (key) => t(lang, key));

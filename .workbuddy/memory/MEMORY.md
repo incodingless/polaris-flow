@@ -7,6 +7,7 @@
 - 命令前缀 `psfl` 与技能插件名 `polaris` 刻意解耦；改命令前缀必须先拆分。
 - 引用形态仅两种：技能名 `polaris{{SKN_SPR}}coding{{SKN_SPR}}verify`（无斜杠）；命令名 `/psfl{{CMD_SPR}}coding{{CMD_SPR}}tweak`。技能资产不得反向引用命令；正文「转交 / 回退到某技能」属流程描述，不机械清理。
 - 占位符只在 skills / commands 域展开：`install/skills.ts` 只替换 `{{SKN_SPR}}`；`{{CMD_SPR}}` 只在命令域。
+- agent 模型占位符 `{{MODEL:<role>}}`（role ∈ propose/code/review/challenger）只在 agents 域（`install/agents.ts`）展开；做法 B-严格：模型名平台私有，`model.platforms.<平台id>.<槽位>` 显式声明，未声明 → `inherit`，无全局槽位 / `default` 兜底。
 
 ## 平台目录与工具注册表（`src/core/platform/`）
 - 平台相关知识统一放 `src/core/platform/`：`platforms.ts`（安装布局，12-10 从 `domain/` 迁入）+ `tools.ts`（各宿主工具映射表，**内联、唯一真相**）。方案 = `docs/specs/2026-12-10-unified-tool-dispatch-design.md`。

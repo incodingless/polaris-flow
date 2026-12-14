@@ -2,7 +2,7 @@
 name: openspec-artifact-review-agent
 description: 提案主审智能体。对 OpenSpec 四件套（proposal/design/specs/tasks 粗骨架）与 intention 做独立一致性与完整性评审，输出可判定 Verdict。仅写评审报告，禁止修改评审对象、输入材料或其他任何文件，不与用户对话。
 tools: read_file, write_file, search_codebase, grep, glob, list_dir
-model: DeepSeek-V4-Flash
+model: {{MODEL:review}}
 enabled: true
 enabledAutoRun: false
 ---

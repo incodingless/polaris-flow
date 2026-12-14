@@ -1,10 +1,25 @@
 # Changelog
 
+## What's Changed [0.16.0] - 2026-12-14
+
+### Changed
+
+- **agent 模型改为「角色占位符 + 按平台解析」，源文件不再写死具体模型名**: 原 `assets/<lang>/agents/*.md` 的 frontmatter `model:` 写死某个平台的模型名（如 `GLM5.2` / `DeepSeek-V4-Flash`），且安装期按**目录分组**（`parseAgentAssetPath` 把平铺文件一律判作 `review` 组）解析，导致同一模型名在其它平台失效、生成/挑战类 agent 被错配成 review 模型。现改为：源文件 `model:` 写通用占位符 `{{MODEL:<role>}}`（role ∈ propose / code / review / challenger），安装期 `copyPolarisAgents` 按平台 id 调 `resolveAgentModel` 展开为实际模型名；`parseAgentAssetPath` 的目录分组逻辑退役，角色改由占位符显式声明，不再依赖文件名 / 目录位置。
+- **`model` 配置改为「各平台显式声明」，无跨平台默认模型名**: 因相同模型在各平台的 ID 不同，模型名天然是平台私有的，不存在「跨平台全局默认模型名」。`model` 只保留 `platforms.<平台id>.<槽位>`（key 与顶层 `platforms` 数组的 id 一致）；某平台某槽位未声明 → 解析为 `inherit`（跟随宿主当前模型）。顶层四槽位与 `default` 兜底已移除（保留 `default` 会诱导用户塞进主平台模型名，重蹈「claude 拿到 trae-cn 模型名」覆辙）。`resolveAgentModel(config, role, platformId?)` 与 `resolveReviewAgentModel(config, platformId?)` 均按纯平台层解析。
+
+### Fixed
+
+- **`flattenKebabKeys` 误伤平台 id**: 该函数无差别递归把 key 里的 `-` 转 `_`，导致 `model.platforms.trae-cn` 被转成 `trae_cn`、与 `PLATFORMS[].id`（仍带横杠）对不上。现对 `platforms` 键的子键（平台 id，数据值而非 kebab 命名字段）原样保留不转。
+
 ## What's Changed [0.15.0] - 2026-12-11
+
+### Changed
+
+- **`specify` 4.2 分支准备区分 `feature/*` 与其它分支，feature 上按单选给出「当前分支开发」与建议分支名**: 原 4.2 的 `a` 表格把 `feature/*` 与 `hotfix/*` 混在「其它分支」一行，feature 分支上既不区分「在当前分支开发」也不显式给出建议新建分支名。现把 `feature/*` 单独拆一行（`CUR` 匹配 `gitflow.prefix.feature` 前缀），按 `decision-point.md` 单选询问两个选项——① 在当前分支开发（采用 `<CUR>`）② 新建 `<feature 前缀><task_id>`（建议）；`hotfix/*` 等其它分支保持原「是否采用 / 新建」逻辑不变（coding 工作流是功能开发主线，feature 才是本命分支，hotfix 属 Debug 工作流）。
 
 ### Added
 
-- **`update` 新增 `--version <version>` 钉定程序本体版本**: 原来 `polaris update` 只能把 npm 包本体装到 `@latest`，无法回退到旧版或钉住某个版本（资产层走指纹、依赖层走版本比对，本就不吃版本号，只有程序本体层需要）。现 `update --version 1.7.0` 会把 `buildGlobalInstallInvocation` 的 `@latest` 换成 `@1.7.0`，并跳过「是否已有新版本」的 `latest > current` 比较（用户显式钉版，升 / 降 / 平全由安装器语义决定，不额外拦截）；不传 `--version` 时行为与之前完全一致（自动装 `@latest` + 版本比较）。仅作用于程序本体层，资产与依赖层不受影响
+- **`update` 新增 `--version <version>` 钉定程序本体版本**: 原来 `polaris update` 只能把 npm 包本体装到 `@latest`，无法回退到旧版或钉住某个版本（资产层走指纹、依赖层走版本比对，本就不吃版本号，只有程序本体层需要）。现 `update --version 1.7.0` 会把 `buildGlobalInstallInvocation` 的 `@latest` 换成 `@1.7.0`，并跳过「是否已有新版本」的 `latest > current` 比较（用户显式钉版，升 / 降 / 平全由安装器语义决定，不额外拦截）；不传 `--version` 时行为与之前完全一致（自动装 `@latest` + 版本比较）。`--version` 只作用于程序本体层，当范围里不含 program（如 `--only deps` / `--skip framework`）时会显式报错拒绝，避免用户误以为版本已钉住
 
 ## What's Changed [0.14.0] - 2026-12-09
 

@@ -580,6 +580,9 @@ optPrune:
 optVersion:
   en: pin the Polaris program (npm package) to a specific version, e.g. 1.7.0
   zh: 把程序本体（npm 包）钉到指定版本，如 1.7.0
+updateVersionNeedsProgram:
+  en: '--version only applies to the program layer; add framework/all or drop --only/--skip'
+  zh: --version 只作用于程序本体层；请包含 framework/all 范围，或去掉 --only/--skip
 optLangUpdate:
   en: 'skill language: zh or en (default: from .polaris/config.yaml)'
   zh: '技能语言：zh 或 en（默认读 .polaris/config.yaml）'
