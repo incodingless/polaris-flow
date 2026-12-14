@@ -28,7 +28,7 @@ import {
   getPlatformContextDir,
   getCommandLayout,
   type Platform,
-} from '../core/domain/platforms.js';
+} from '../core/platform/platforms.js';
 import { getPolarisDir, getPolarisHomeDir, getWorktreeRoot } from '../core/assets/polaris-paths.js';
 import { removePolarisHooksForPlatform } from '../core/install/hooks.js';
 import { removePolarisUnignoreBlocks } from '../core/install/root-gitignore.js';

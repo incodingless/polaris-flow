@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}design
 description: "把 plan 阶段的高层 design.md 深化为可实施的详细技术设计（detailed-design.md）并完成评审。当用户要求深化设计、细化技术方案、产出详细设计文档时使用。不要用于：生成高层方案（走 plan）、拆实施任务（走 tasks）、写代码（走 build）。"
-version: 0.5
+version: 0.7
 ---
 
 # Polaris 工作流 - 阶段：深度设计（design）
@@ -45,6 +45,8 @@ version: 0.5
 > **专项命名**：禁止叫 `design.md`；例：领域模型 → `domain-model-design.md`。不建 `design/` 子目录。
 
 ## 流程（按顺序执行；任一步未完成不得进入下一步）
+
+> **回复姿态（全程生效）**：本 skill 每一次面向用户的回复都按 `./policies/response-posture.md` 执行 —— 行为对照表、Pushback Patterns 推回、回复前自检。范围包括但不限于：3.1 的追问、3.3 的方案取舍展示、4.2 的专项预检决策、5 的主审报告呈现、6 的出口汇报；禁止软问、禁止只复述用户说法、禁止回避已知冲突。
 
 ### Step 0：设置产物语言
 
@@ -178,7 +180,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
    mkdir -p "$REPO_ROOT/openspec/changes/$task_id/reviews"
    ```
 
-   调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 工具判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=detailed-design-review-agent` 的项）、`task_spec`：
+   调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 工具判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=detailed-design-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
    - `task_description`: 对 detailed-design 与各专项设计做独立评审，并按 `specialty-precheck.md` 比对「预检结论 vs 实际落盘」；评审标准在 `detailed-design-review-agent` 定义内（frontmatter 已载入）。
@@ -206,7 +208,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
 2. 按复杂度给出建议，decision-point：**A 启动** / **B 跳过**（AI 不得代决）。
 3. 用户选 A → 填充 `./templates/outside-voice-prompt.tmpl.md`，派发 `openspec-ov-review-agent`。
 
-   调用 `use_skill("polaris{{SKN_SPR}}subagent-dispatch")` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
+   调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
    - `task_description`: 填充后的 `./templates/outside-voice-prompt.tmpl.md`（`Change` / `Stage` / `PrimaryReport` + 主审 findings 摘录；摘录从刚落盘的 `reviews/design-review-report.md` 提取，**不含**用户对 findings 的采纳决策）
@@ -269,7 +271,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 ## 上下文压缩恢复
 
 重载：`task_id`、`brainstorm-summary.md` / `detailed-design.md` / `specialty-precheck.md` / `*-design.md`（若有）的落盘状态、
-`reviews/design-review-report.md`、`reviews/openspec-review-report.md`（若有）、本 skill 停在哪一步。
+`reviews/design-review-report.md`、`reviews/openspec-review-report.md`（若有）、本 skill 停在哪一步，
+以及 `policies/response-posture.md`（回复姿态随上下文丢失，必须重读，否则后续回复失去约束）。
 
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 **Step 3.3** → 从决策点续；**不得**因为「`brainstorm-summary.md` 已写」自行判定为已确认

@@ -7,14 +7,15 @@
  * 指纹 = `该类别会写出的源文件内容` + `影响落盘结果的改写输入`（布局、平台映射、config 的模型槽位）。
  * 前者保证资产改了能生效，后者保证改平台布局或 config 后重装能产出不同内容。
  *
- * 指纹按平台计算：同一份源在 nested / flat 布局、不同 agentToolMap 下产出的落盘内容不同。
+ * 指纹按平台计算：同一份源在 nested / flat 布局、不同的工具映射表（白名单写法与 `{{TOOL:x}}` 展开文案）下产出的落盘内容不同。
  */
 import { createHash } from 'crypto';
 import { readFile } from 'fs/promises';
 
 import { fileExists } from '../../utils/file-system.js';
 import type { AssetFile, Assets } from '../assets/manifest.js';
-import { getCommandLayout, type Platform } from '../domain/platforms.js';
+import { getCommandLayout, type Platform } from '../platform/platforms.js';
+import { agentToolsFingerprintInput, toolUsageFingerprintInput } from '../platform/tools.js';
 import type { InstallScope, ProjectPolarisConfig } from '../config/polaris-project-config.js';
 import { getHooksJsonSrc } from '../install/hooks.js';
 import { shouldSkipSkillShortPath } from '../install/skills.js';
@@ -119,13 +120,15 @@ export async function computeAssetFingerprints(
   return {
     skills: await hashAssetFiles(collectSkillsStepFiles(assets), {
       skillsLayout: platform.skillsLayout,
+      toolUsage: toolUsageFingerprintInput(platform.id),
     }),
     commands: await hashAssetFiles(collectLangDirFiles(assets, ['commands']), {
       skillsLayout: platform.skillsLayout,
       commandLayout: getCommandLayout(platform),
+      toolUsage: toolUsageFingerprintInput(platform.id),
     }),
     agents: await hashAssetFiles(collectLangDirFiles(assets, ['agents']), {
-      agentToolMap: platform.agentToolMap,
+      agentTools: agentToolsFingerprintInput(platform.id),
       model: config?.model ?? null,
       challenger: configWithChallenger?.challenger ?? null,
     }),

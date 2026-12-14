@@ -3,7 +3,7 @@
  *
  * 安装流水线：
  * 1. 按 nested/flat 复制技能目录（源为 family/skill 或顶层叶技能）
- * 2. 替换 {{SKN_SPR}}（nested → `:` ；flat → `-`）
+ * 2. 替换 {{SKN_SPR}}（nested → `:` ；flat → `-`），并按宿主展开 `{{TOOL:x}}`
  * 3. 将语言包顶层 policies 注入每个叶技能的 policies/（同名按 overwrite 覆盖）
  *
  * 附带技能（第三方工具）不在此处处理：见 `core/integrations/bundled-skills.ts`。
@@ -11,7 +11,13 @@
 import path from 'path';
 import { readFile, writeFile } from 'fs/promises';
 
-import type { SkillsLayout } from '../domain/platforms.js';
+import type { SkillsLayout } from '../platform/platforms.js';
+import {
+  expandToolUsage,
+  findHostToolLiterals,
+  findUnknownToolPlaceholders,
+  type HostContext,
+} from '../platform/tools.js';
 import {
   ensureDir,
   fileExists,
@@ -27,6 +33,9 @@ import type { CopyStats } from './types.js';
 
 /** 技能资产中的名称分隔符占位符 */
 export const SKILL_NAME_PREFIX_PLACEHOLDER = '{{SKN_SPR}}';
+
+/** 安装期 lint 覆盖的顶层目录：与技能同域展开 `{{TOOL:x}}` 的 policy 与命令源文件 */
+const TOOL_LINT_LANG_DIRS = ['policies', 'commands'];
 
 /**
  * 匹配技能文本中的 `../` 相对引用（如 `../specify/x.md`、`../../../../policies/y.md`）。
@@ -148,15 +157,19 @@ function resolveSkillDestPath(
 }
 
 /**
- * 写出文本文件：覆盖策略 + {{SKN_SPR}} 替换。
+ * 写出文本文件：覆盖策略 + {{SKN_SPR}} 替换 + 按宿主展开 {{TOOL:x}}。
  */
-async function writePrefixedTextJob(job: CopyJob, prefix: string): Promise<CopyResult> {
+async function writePrefixedTextJob(
+  job: CopyJob,
+  prefix: string,
+  ctx: HostContext,
+): Promise<CopyResult> {
   const existed = await fileExists(job.dest);
   if (existed && !job.overwrite) {
     return { job, result: 'skipped' };
   }
   const raw = await readFile(job.src, 'utf-8');
-  const rewritten = applySkillNamePrefix(raw, prefix);
+  const rewritten = expandToolUsage(applySkillNamePrefix(raw, prefix), ctx);
   await ensureDir(path.dirname(job.dest));
   await writeFile(job.dest, rewritten, 'utf-8');
   return { job, result: 'copied' };
@@ -203,7 +216,7 @@ function makeYamlTemplateCopyJob(
 }
 
 /**
- * 构造带分隔符替换的拷贝任务。
+ * 构造带分隔符替换与工具用法展开的拷贝任务。
  */
 function makePrefixedCopyJob(
   label: string,
@@ -211,6 +224,7 @@ function makePrefixedCopyJob(
   dest: string,
   overwrite: boolean,
   prefix: string,
+  ctx: HostContext,
 ): CopyJob {
   const job: CopyJob = {
     label,
@@ -219,7 +233,7 @@ function makePrefixedCopyJob(
     type: 'file',
     overwrite,
   };
-  job.write = () => writePrefixedTextJob(job, prefix);
+  job.write = () => writePrefixedTextJob(job, prefix, ctx);
   return job;
 }
 
@@ -279,39 +293,63 @@ function resolveSkillAssetLocation(
 }
 
 /**
- * 扫描技能资产，找出「逃出技能自身目录」的 `../` 相对引用与幽灵占位符 {{SKILL_NAME_PREFIX}}。
+ * 扫描技能资产，找出四类违规：逃出技能自身目录的 `../` 相对引用、幽灵占位符
+ * {{SKILL_NAME_PREFIX}}、写死的宿主工具写法、`{{TOOL:x}}` 用了未登记的名字。
  *
  * 背景：flat 安装布局把每个叶技能平铺为独立目录（如 `polaris-coding-tweak/`），
  * 源文件里的跨技能 `../specify/...`、跨层 `../../../../policies/...` 相对路径在 flat 下必然断裂。
- * 正确做法是技能名引用（`use_skill` / `/命令`）或技能内自包含路径（`./policies/`、`./templates/`）。
- * 安装器只替换 `{{SKN_SPR}}`，不重写 `../` 与 `{{SKILL_NAME_PREFIX}}`，因此源资产扫描等价于产物扫描。
+ * 正确做法是加载技能或 `/命令`，或技能内自包含路径（`./policies/`、`./templates/`）。
+ * 安装器只替换 `{{SKN_SPR}}` 与 `{{TOOL:x}}`，不重写 `../` 与 `{{SKILL_NAME_PREFIX}}`，因此源资产扫描等价于产物扫描。
+ *
+ * 宿主工具写法的两条 lint 还覆盖顶层 `policies/` 与 `commands/`：它们和技能同域展开 `{{TOOL:x}}`。
  */
 export async function findSkillAssetRefViolations(assets: Assets): Promise<string[]> {
   const targets: {
     file: Assets['langDirAssets'][number]['files'][number];
-    location: { skillRootRel: string; fileDirRel: string };
+    location: { skillRootRel: string; fileDirRel: string } | null;
   }[] = [];
-  for (const skillAsset of assets.langDirAssets.filter((a) => a.dir === 'skills')) {
-    for (const file of skillAsset.files) {
-      const location = resolveSkillAssetLocation(file.shortPath);
-      if (location) {
+  const pushTargets = (dirs: string[], withLocation: boolean): void => {
+    for (const asset of assets.langDirAssets.filter((a) => dirs.includes(a.dir))) {
+      for (const file of asset.files) {
+        const location = withLocation ? resolveSkillAssetLocation(file.shortPath) : null;
+        if (withLocation && !location) {
+          continue;
+        }
+        if (!file.shortPath.replace(/\\/g, '/').endsWith('.md')) {
+          continue;
+        }
         targets.push({ file, location });
       }
     }
-  }
+  };
+  pushTargets(['skills'], true);
+  pushTargets(TOOL_LINT_LANG_DIRS, false);
 
   // 并发读取全部技能文件（源文件量约几十到上百个，串行读在慢盘上会明显拖慢安装）。
   const contents = await Promise.all(targets.map(({ file }) => readFile(file.fullPath, 'utf-8')));
 
   const violations: string[] = [];
   for (let i = 0; i < targets.length; i++) {
-    const { file, location } = targets[i];
+    const { file } = targets[i];
     const content = contents[i];
 
     if (content.includes(GHOST_SKILL_NAME_PLACEHOLDER)) {
       violations.push(`${file.shortPath}: 残留幽灵占位符 {{SKILL_NAME_PREFIX}}`);
     }
 
+    for (const literal of findHostToolLiterals(content)) {
+      violations.push(
+        `${file.shortPath}: 写死宿主工具写法 \`${literal}\`（改用统一工具名 + \`{{TOOL:x}}\` 占位符）`,
+      );
+    }
+    for (const placeholder of findUnknownToolPlaceholders(content)) {
+      violations.push(`${file.shortPath}: \`${placeholder}\` 不是已登记的统一工具名`);
+    }
+
+    const { location } = targets[i];
+    if (!location) {
+      continue;
+    }
     const { skillRootRel, fileDirRel } = location;
     for (const ref of content.match(CROSS_SKILL_PARENT_REF_RE) ?? []) {
       const resolved = path.posix.normalize(path.posix.join(fileDirRel, ref));
@@ -326,13 +364,13 @@ export async function findSkillAssetRefViolations(assets: Assets): Promise<strin
 }
 
 /**
- * 校验技能资产无跨技能 `../` 引用与幽灵占位符；命中即抛错，阻断安装。
+ * 校验技能资产无跨技能 `../` 引用、无幽灵占位符、无写死的宿主工具写法；命中即抛错，阻断安装。
  */
 export async function validateSkillAssetsNoCrossSkillParentRefs(assets: Assets): Promise<void> {
   const violations = await findSkillAssetRefViolations(assets);
   if (violations.length > 0) {
     throw new Error(
-      `技能资产校验失败：发现 ${violations.length} 处跨技能 ../ 引用或幽灵占位符，禁止安装。\n` +
+      `技能资产校验失败：发现 ${violations.length} 处违规（跨技能 ../ 引用 / 幽灵占位符 / 写死宿主工具写法），禁止安装。\n` +
         violations.map((v) => `  - ${v}`).join('\n'),
     );
   }
@@ -340,6 +378,7 @@ export async function validateSkillAssetsNoCrossSkillParentRefs(assets: Assets):
 
 /**
  * 拷贝 Polaris skills 与包内公共内容到指定平台。
+ * @param platformId 宿主 id（`PLATFORMS[].id`），决定 `{{TOOL:x}}` 展开成什么
  * @returns 拷贝计数与落盘文件清单（清单含未改写的既有文件，供 update 清理陈旧产物）
  */
 export async function copyPolarisSkillsForPlatform(
@@ -348,12 +387,14 @@ export async function copyPolarisSkillsForPlatform(
   skillsLayout: SkillsLayout,
   overwrite: boolean,
   assets: Assets,
+  platformId: string,
 ): Promise<CopyStats> {
-  // 构建期校验：命中跨技能 ../ 引用或幽灵占位符即阻断安装（防回归）。
+  // 构建期校验：命中跨技能 ../ 引用、幽灵占位符或写死的宿主工具写法即阻断安装（防回归）。
   await validateSkillAssetsNoCrossSkillParentRefs(assets);
 
   const jobs: CopyJob[] = [];
   const prefix = resolveSkillNamePrefix(skillsLayout);
+  const toolCtx: HostContext = { platformId };
 
   // Step 0：插件根公共内容
   const sharedDirs = assets.sharedAssets.filter((asset) =>
@@ -402,7 +443,9 @@ export async function copyPolarisSkillsForPlatform(
         );
         continue;
       }
-      jobs.push(makePrefixedCopyJob(contentDir.dir, file.fullPath, dest, overwrite, prefix));
+      jobs.push(
+        makePrefixedCopyJob(contentDir.dir, file.fullPath, dest, overwrite, prefix, toolCtx),
+      );
     }
   }
 
@@ -422,7 +465,7 @@ export async function copyPolarisSkillsForPlatform(
       if (!dest) {
         continue;
       }
-      jobs.push(makePrefixedCopyJob('skill', skillFile.fullPath, dest, overwrite, prefix));
+      jobs.push(makePrefixedCopyJob('skill', skillFile.fullPath, dest, overwrite, prefix, toolCtx));
     }
   }
 
@@ -447,6 +490,7 @@ export async function copyPolarisSkillsForPlatform(
             path.join(skillRoot, 'policies', policyFile.shortPath),
             overwrite,
             prefix,
+            toolCtx,
           ),
         );
       }

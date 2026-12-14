@@ -79,7 +79,7 @@ LANG_EXIT=$?
 
 - 顺序固定：写复现用例（**红**）→ 写修复（**绿**）→ 补边界用例
 - **生产通道（channel=hotfix）**：修复内容额外含三件——数据脚本（幂等自审 + 可回滚 + 前置校验）、埋点（异常路径全链路 + TraceId + 关键上下文）、特性开关（默认关闭 + 可灰度）；三者与 `diagnose` 的改动点清单一致，超范围即夹带
-- 复杂缺陷可派发 subagent（**仅用户显式要求时**）：派发前**必须**先 `use_skill("polaris{{SKN_SPR}}subagent-probe")`（传 `platform`）并等待返回（H10，不设跳过分支）；返回 `degradation=inline|unsupported` → 回退 inline 执行。默认 inline 按 `tasks.md` 逐项执行
+- 复杂缺陷可派发 subagent（**仅用户显式要求时**）：派发前**必须**先调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-probe`（传 `platform`）并等待返回（H10，不设跳过分支）；返回 `degradation=inline|unsupported` → 回退 inline 执行。默认 inline 按 `tasks.md` 逐项执行
 
 #### 1.2 补边界用例
 

@@ -15,7 +15,7 @@ import {
   buildPolarisUnignoreBlock,
   removePolarisUnignoreBlocks,
 } from '../../src/core/install/root-gitignore.js';
-import { PLATFORMS } from '../../src/core/domain/platforms.js';
+import { PLATFORMS } from '../../src/core/platform/platforms.js';
 
 const trae = PLATFORMS.find((p) => p.id === 'trae')!;
 const cursor = PLATFORMS.find((p) => p.id === 'cursor')!;

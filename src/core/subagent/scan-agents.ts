@@ -5,7 +5,8 @@
 import { readdir, readFile, stat } from 'fs/promises';
 import path from 'path';
 
-import { resolveSubagentCapability, type PlatformDegradation } from '../domain/platforms.js';
+import { resolveSubagentCapability, type PlatformDegradation } from '../platform/platforms.js';
+import { normalizeAgentToolNames } from '../platform/tools.js';
 
 /** probe 输出中的单个 agent 条目 */
 export type SubagentAgentEntry = {
@@ -137,10 +138,12 @@ async function listMarkdownFilesRecursive(dirAbs: string): Promise<string[]> {
 
 /**
  * 扫描单个相对目录，返回目录型 agent；path 相对 repo 根（正斜杠），同 path 由调用方去重。
+ * `tools` 归一为 Polaris 统一工具名（按该宿主的白名单写法与调用名反查），调用方只需判 `read_file` 这类统一名。
  */
 async function scanDirectoryAgents(
   repoRoot: string,
   relativeDir: string,
+  platformId: string,
 ): Promise<SubagentAgentEntry[]> {
   const absDir = path.join(repoRoot, relativeDir);
   const files = await listMarkdownFilesRecursive(absDir);
@@ -160,7 +163,7 @@ async function scanDirectoryAgents(
       id: path.basename(absFile, '.md'),
       path: rel,
       description: parsed.description,
-      tools: parsed.tools,
+      tools: normalizeAgentToolNames(platformId, parsed.tools),
       task_types: parsed.task_types,
       source: 'directory',
       selected: false,
@@ -183,7 +186,7 @@ export async function scanSubagents(
   const seen = new Set<string>();
   const agents: SubagentAgentEntry[] = [];
   for (const relDir of getSubagentScanRelativeDirs(platformId)) {
-    for (const agent of await scanDirectoryAgents(repoRoot, relDir)) {
+    for (const agent of await scanDirectoryAgents(repoRoot, relDir, platformId)) {
       const key = agent.path ?? agent.id;
       if (seen.has(key)) continue;
       seen.add(key);

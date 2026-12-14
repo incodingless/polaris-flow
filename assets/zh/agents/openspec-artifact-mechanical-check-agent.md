@@ -1,8 +1,8 @@
 ---
 name: openspec-artifact-mechanical-check-agent
 description: plan 阶段机械终检 subagent。对已落盘的 OpenSpec 四件套执行 plan Step 5.1 终检：可用命令判定的项跑命令并保留输出作证据，语义项只读 design.md 判断，把结果写入终检报告并只回报结论；不修改任何产物、不与用户对话。
-tools: Read, Write, Bash, Grep, Glob
-model: GLM5.2
+tools: read_file, write_file, execute_command, grep, glob
+model: {{MODEL:propose}}
 enabled: true
 enabledAutoRun: false
 ---

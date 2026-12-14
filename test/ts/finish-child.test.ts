@@ -1,0 +1,112 @@
+/**
+ * `finish-child` 单测 —— 子任务 ship 收尾时的父任务联动。
+ *
+ * 覆盖：
+ *   1. 独立任务（parent_task_id=none）→ 跳过
+ *   2. 父还有兄弟 → 只移除自己、不归档父
+ *   3. 最后一个子任务 → 归档父任务（intention.md 归档 + 父清出游标）
+ */
+import { execFileSync } from 'child_process';
+import { mkdir, mkdtemp, readFile, writeFile } from 'fs/promises';
+import os from 'os';
+import path from 'path';
+import { describe, expect, it } from 'vitest';
+
+import {
+  createDefaultTaskState,
+  loadTaskState,
+  saveTaskState,
+} from '../../src/core/config/task-state.js';
+import { loadWorkflowState } from '../../src/core/config/workflow-state.js';
+import { finishChildTask } from '../../src/core/hooks/finish-child.js';
+import { runWorkflowEntry } from '../../src/core/hooks/workflow-entry.js';
+
+async function tmpRepo(): Promise<string> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'polaris-finish-child-'));
+  await mkdir(path.join(dir, '.polaris'), { recursive: true });
+  await writeFile(
+    path.join(dir, '.polaris', 'config.yaml'),
+    "lang: zh\nplatform: claude\nplugin_root: '.claude/skills/polaris'\n",
+    'utf-8',
+  );
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  return dir;
+}
+
+async function register(root: string, taskId: string): Promise<void> {
+  await runWorkflowEntry({
+    op: 'append-active',
+    skill: 'specify',
+    kind: 'coding',
+    repoRoot: root,
+    taskId,
+    startedAt: new Date().toISOString(),
+  });
+}
+
+describe('finishChildTask', () => {
+  it('独立任务（parent_task_id=none）→ 跳过', async () => {
+    const root = await tmpRepo();
+    const solo = createDefaultTaskState({ change_id: 'solo', phase: 'ship' });
+    await saveTaskState(root, 'solo', solo);
+
+    const result = await finishChildTask(root, 'solo');
+    expect(result.exitCode).toBe(0);
+    expect(result.archived_parent).toBe(false);
+  });
+
+  it('父还有兄弟 → 只移除自己、不归档父', async () => {
+    const root = await tmpRepo();
+    const parent = createDefaultTaskState({ change_id: 'p', phase: 'specify' });
+    parent.split_status = 'completed';
+    parent.pending_children = [{ task_id: 'c1' }, { task_id: 'c2' }, { task_id: 'c3' }];
+    await saveTaskState(root, 'p', parent);
+    await register(root, 'p');
+
+    const c1 = createDefaultTaskState({ change_id: 'c1', phase: 'ship' });
+    c1.parent_task_id = 'p';
+    await saveTaskState(root, 'c1', c1);
+    await register(root, 'c1');
+
+    const result = await finishChildTask(root, 'c1');
+    expect(result.exitCode).toBe(0);
+    expect(result.archived_parent).toBe(false);
+
+    const reloaded = await loadTaskState(root, 'p');
+    expect(reloaded?.pending_children).toHaveLength(2);
+    expect(reloaded?.pending_children?.map((c) => c.task_id)).not.toContain('c1');
+
+    const wf = await loadWorkflowState(root);
+    expect(wf.coding_tasks.map((e) => e.task_id)).toContain('p');
+  });
+
+  it('最后一个子任务 → 归档父任务', async () => {
+    const root = await tmpRepo();
+    const parent = createDefaultTaskState({ change_id: 'p', phase: 'specify' });
+    parent.split_status = 'completed';
+    parent.pending_children = [{ task_id: 'c1' }];
+    await saveTaskState(root, 'p', parent);
+    await register(root, 'p');
+    await writeFile(path.join(root, '.polaris', 'tasks', 'p', 'intention.md'), '拆分决策', 'utf-8');
+
+    const c1 = createDefaultTaskState({ change_id: 'c1', phase: 'ship' });
+    c1.parent_task_id = 'p';
+    await saveTaskState(root, 'c1', c1);
+    await register(root, 'c1');
+
+    const result = await finishChildTask(root, 'c1');
+    expect(result.exitCode).toBe(0);
+    expect(result.archived_parent).toBe(true);
+
+    // 父清出游标
+    const wf = await loadWorkflowState(root);
+    expect(wf.coding_tasks.map((e) => e.task_id)).not.toContain('p');
+
+    // intention.md 归档
+    const archived = await readFile(
+      path.join(root, '.polaris', 'archive', 'p', 'intention.md'),
+      'utf-8',
+    );
+    expect(archived).toBe('拆分决策');
+  });
+});

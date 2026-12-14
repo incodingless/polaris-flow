@@ -48,6 +48,18 @@ polaris-flow state next <change-name>
 
 约定只有一条：**`state.yaml` 的 `phase` = 接下来要执行的阶段 ⇒ 同名映射**（`phase` 是 `build` 就跑 `build` 技能）。例外（入口阶段、旁路阶段、技能名与阶段码未对齐的族）登记在阶段表的`skill` 字段上，不在本文件里另立清单。
 
+### 拆分出口（`specify` 专属例外）
+
+拆分父任务在 `specify` 出口**不走 `state next` 的常规衔接**：它的 `phase` 停在 `specify`
+（不 complete-phase、不推进 plan），`state.yaml` 有 `pending_children` 且 `split_status=completed`。
+出口动作固定为：
+
+1. `specify` 调独立脚本建子任务 + 父任务归档后清理（清游标 + state 进 archive + 删目录）；
+2. **直接加载 `intake`**（带父 task_id），由它在途列表里逐个转交子任务。
+
+这与「阶段出口回 intake」一致（子任务仍需 intake 转交），只是父任务没有「下一阶段」，
+故不套 `state next` 的 manual / auto 分支，也不输出层级 C 提示语。
+
 ### manual 模式
 
 `auto_transition` 任一为 `off` / `false`，或都未声明（出厂默认）。
@@ -82,7 +94,7 @@ polaris-flow state next <change-name>
 | Qoder | 点击 Smart Context Control 的**「压缩当前会话」按钮**（用量 >40% 才可用；对话早期与生成中禁用） | 输入 `/compact` | — | 「新建会话」New Chat |
 
 **提示语里写什么**：不查上表，直接用 SessionStart 注入的 `CONTEXT_COMPRESSION_ACTION`。
-它由 `src/core/domain/platforms.ts` 的 `compressionAction` 按下面规则生成：
+它由 `src/core/platform/platforms.ts` 的 `compressionAction` 按下面规则生成：
 
 - 宿主形态只认 `.polaris/config.yaml` 的 `host-form`（`ide` / `cli`）；未声明 = 未知，不猜。
 - 形态已知 → 取该形态的动作；未知 → 两种形态的描述用「；或 」合并（两侧相同时只留一条）；
@@ -134,7 +146,7 @@ polaris-flow state next <change-name>
 
 - **衔接模式**：手动转交。
 - **下一步**：<SKILL> 阶段。
-- **操作**：新开会话，从入口技能 <mode> 进入，intake 会转交到 <SKILL> 阶段。
+- **操作**：新开会话，从入口技能 <mode> 进入 或者输入命令 /psfl{{CMD_SPR}}coding{{CMD_SPR}}resume，intake 会转交到 <SKILL> 阶段。
 ```
 
 **自动转交（`NEXT: auto`）**：

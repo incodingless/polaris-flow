@@ -131,6 +131,7 @@ export function registerUserCommands(program: Command, lang: Languages): void {
     .option('--skip <items>', t(lang, 'optSkip'), splitList)
     .option('--force', t(lang, 'optForce'))
     .option('--prune', t(lang, 'optPrune'))
+    .option('--version <version>', t(lang, 'optVersion'))
     .option('--lang <lang>', t(lang, 'optLangUpdate'))
     .option('--scope <scope>', t(lang, 'optScopeUpdate'))
     .option('--json', t(lang, 'optJson'))
@@ -147,6 +148,7 @@ export function registerUserCommands(program: Command, lang: Languages): void {
           skip: options.skip,
           force: options.force,
           prune: options.prune,
+          version: options.version,
           lang: options.lang,
           scope: options.scope,
           json: options.json,

@@ -9,7 +9,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { fileExists, ensureDir } from '../../utils/file-system.js';
 import { localIso } from '../../utils/time.js';
 import { getPolarisConfigPath, getPolarisDir, type InstallScope } from '../assets/polaris-paths.js';
-import { HarnessType, Platform, HostForm } from '../domain/platforms.js';
+import { HarnessType, Platform, HostForm } from '../platform/platforms.js';
 import os from 'os';
 
 export { getPolarisConfigPath } from '../assets/polaris-paths.js';
@@ -80,7 +80,7 @@ export type ProjectPolarisConfig = {
   review_mode?: ReviewMode;
   build_mode?: BuildMode;
   models?: PolarisModelSlots;
-  model?: { propose: string; code: string; review: string; challenger: string; default: string };
+  model?: PolarisModelConfig;
   scorer?: PolarisScorerConfig;
   thresholds?: PolarisThresholds;
   triage?: PolarisTriageConfig;
@@ -89,12 +89,26 @@ export type ProjectPolarisConfig = {
   constitution?: PolarisConstitutionConfig;
 };
 
-/** 模型槽位配置 */
+/** 模型槽位配置（四角色） */
 export type PolarisModelSlots = {
   propose?: string;
   code?: string;
   review?: string;
   challenger?: string;
+};
+
+/** 模型槽位名（四值，唯一合法 role） */
+export type PolarisModelRole = keyof PolarisModelSlots;
+
+/**
+ * 模型配置（做法 B-严格）：模型名天然是平台私有的，不存在「跨平台全局默认模型名」。
+ * 每个平台在 `platforms.<platformId>` 下**显式声明**所需槽位；某平台某槽位未声明时
+ * 解析为 `inherit`（跟随宿主当前模型）。无 `default` 兜底 —— 保留 default 会诱导用户
+ * 把主平台模型名塞进去，重蹈「claude 拿到 trae-cn 模型名」覆辙。
+ */
+export type PolarisModelConfig = {
+  /** 平台映射：key = platforms 中的平台 id（与 PLATFORMS[].id 对齐），值只声明该平台启用的槽位 */
+  platforms?: Record<string, Partial<PolarisModelSlots>>;
 };
 
 /** 评分权重等 */
@@ -223,6 +237,9 @@ export function normalizePolarisConfig(raw: Record<string, unknown>): ProjectPol
 
 /**
  * 递归把对象键从 kebab-case 转为 snake_case（已是 snake/camel 则保留）。
+ *
+ * 例外：`platforms` 键的**子键**不转 —— 那层是平台 id（如 `trae-cn`），是数据值而非 kebab 命名的字段；
+ * 转了会导致 `model.platforms.trae-cn` 与 `PLATFORMS[].id`（仍带横杠）对不上。
  */
 function flattenKebabKeys(value: unknown): unknown {
   if (Array.isArray(value)) {
@@ -233,6 +250,11 @@ function flattenKebabKeys(value: unknown): unknown {
   }
   const out: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    if (key === 'platforms') {
+      // 平台 id 层：原样保留（平台 id 如 `trae-cn` 是数据值，横杠不能转）
+      out[key] = child;
+      continue;
+    }
     const normalized = key.includes('-') ? key.replace(/-/g, '_') : key;
     out[normalized] = flattenKebabKeys(child);
   }
@@ -344,42 +366,65 @@ export async function patchPolarisConfig(
 /**
  * 解析 agent 模型
  * <pre>
- * # 模型配置
+ * # 模型配置（做法 B-严格：各平台显式声明，无跨平台默认）
  * ```yaml
  * model:
- *   propose: GLM5.2
- *   code: Doubao-Seed-2.1-Pro
- *   review: DeepSeek-V4-Flash
- *   challenger: DeepSeek-V4-Pro
- *   default: GLM5.2
+ *   platforms:
+ *     trae-cn:
+ *       propose: GLM5.3
+ *       code: Doubao-Seed-2.1-Pro
+ *       review: DeepSeek-V4-Flash
+ *       challenger: DeepSeek-V4-Pro
+ *     claude:
+ *       propose: claude-sonnet-4
+ *       code: claude-sonnet-4
+ *       review: claude-haiku-4
+ *       challenger: claude-opus-4
  * ```
  * </pre>
+ * 解析优先级：`platforms.<platformId>.<role>` → `inherit`（跟随宿主当前模型）。
+ * `role` 非法、或缺省平台、或该平台未声明该槽位，一律 `inherit`。
  * @param config 配置
- * @param type 模型类型
+ * @param role 模型角色（propose | code | review | challenger）
+ * @param platformId 平台 id（对应 config.platforms 中的 id）
  * @returns 模型名
  */
 export function resolveAgentModel(
   config: ProjectPolarisConfig | null | undefined,
-  type: string,
+  role: string,
+  platformId?: string | null | undefined,
 ): string {
-  const defaultModel = config?.model?.default?.trim();
-  const model = config?.model?.[type as keyof typeof config.model]?.trim();
-  return model ?? defaultModel ?? 'inherit';
+  const model = config?.model;
+
+  // role 非法 → inherit
+  const isKnownRole =
+    role === 'propose' || role === 'code' || role === 'review' || role === 'challenger';
+  if (!isKnownRole) {
+    return 'inherit';
+  }
+
+  // 无平台 → inherit（模型名平台私有，缺平台无从解析）
+  const pid = platformId?.trim();
+  if (!pid) {
+    return 'inherit';
+  }
+
+  const slot = role as PolarisModelRole;
+  const platformModel = model?.platforms?.[pid]?.[slot]?.trim();
+  return platformModel ?? 'inherit';
 }
 
 /**
- * 评审 agent 注入用 model：顶层 challenger.model → model.challenger → model.review → inherit。
+ * 评审 agent 注入用 model：`platforms.<platformId>.challenger` → `platforms.<platformId>.review`
+ * → `inherit`。供 SessionStart 给 review agent 注入。
  */
-export function resolveReviewAgentModel(config: ProjectPolarisConfig | null | undefined): string {
-  const raw = config as
-    (ProjectPolarisConfig & { challenger?: { model?: string } }) | null | undefined;
-  const topChallenger = raw?.challenger?.model?.trim();
-  if (topChallenger) return topChallenger;
-  const slotChallenger = config?.model?.challenger?.trim();
-  if (slotChallenger) return slotChallenger;
-  const review = config?.model?.review?.trim();
-  if (review) return review;
-  return 'inherit';
+export function resolveReviewAgentModel(
+  config: ProjectPolarisConfig | null | undefined,
+  platformId?: string | null | undefined,
+): string {
+  const slotChallenger = resolveAgentModel(config, 'challenger', platformId);
+  if (slotChallenger && slotChallenger !== 'inherit') return slotChallenger;
+  return resolveAgentModel(config, 'review', platformId);
 }
 
 /** 返回宪法相对/绝对路径；缺省 openspec/memory/constitution.md */

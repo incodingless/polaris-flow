@@ -18,7 +18,7 @@ import { resolveCliExecutable } from './deps/npm.js';
 import { compareVersions, extractSemver } from './deps/version.js';
 import { isConcreteVersion } from './update/dep-version.js';
 import { getInstallStatePath, readInstallState } from './install/install-state.js';
-import { PLATFORMS, getPlatformSkillsDir } from './domain/platforms.js';
+import { PLATFORMS, getPlatformSkillsDir } from './platform/platforms.js';
 import type { InstallScope } from './config/polaris-project-config.js';
 import type { Languages } from './config/polaris-project-config.js';
 

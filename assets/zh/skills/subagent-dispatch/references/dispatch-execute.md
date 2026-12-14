@@ -31,12 +31,12 @@
 选定 `agent` 后、构造 prompt 前，按下列顺序判定派发方式：
 
 1. 取 `agent.tools` 数组（由 subagent-probe 扫描 agent frontmatter `tools:` 行返回）
-2. 若数组含 `read_file` 或 `Read`（任一即可）→ **路径引用型** → 走 Step D-1
-3. 若数组**不含**上述任一 → 候选「内容注入型」，**但必须先过 D-0.1 体积闸门**
+2. 若数组含 `read_file`→ **路径引用型** → 走 Step D-1
+3. 若数组**不含** `read_file` → 候选「内容注入型」，**但必须先过 D-0.1 体积闸门**
 
 #### D-0.1 体积闸门
 
-D-2 会让**主代理先 Read 全文**，这是对父会话上下文最贵的操作。因此它只允许用于小材料：
+D-2 会让**主代理先读取全文**，这是对父会话上下文最贵的操作。因此它只允许用于小材料：
 
 - **闸门**：`materials` 各文件**合计 ≤ 300 行**。
 - **超闸门** → **禁止注入**，改走二选一：
@@ -86,7 +86,7 @@ subagent 按 `task-type-mapping.md` 的任务类型 → 所需工具推断自读
 
 ### Step D-2：内容注入型（工具不可用 **且** 材料过 D-0.1 闸门时）
 
-主代理在派发前先 `Read` `materials` 数组中每个路径的全文，按统一格式拼入 prompt 的 `Materials:` 段；subagent 不需读文件能力即可执行。
+主代理在派发前先读取 `materials` 数组中每个路径的全文，按统一格式拼入 prompt 的 `Materials:` 段；subagent 不需读文件能力即可执行。
 
 **Materials 拼接格式**：
 
@@ -214,7 +214,7 @@ You are executing commands. Run the specified commands. Write the exact command 
 
 不指定 agent 文件、不绑 path，直接派发宿主默认 subagent。默认 subagent 无已知工具声明 → 按 **D-0.1 体积闸门**判定：
 
-- `materials` 合计 ≤ 300 行 → 走 D-2 内容注入型（主代理 Read 后注入）；
+- `materials` 合计 ≤ 300 行 → 走 D-2 内容注入型（主代理读取后注入）；
 - **超闸门** → 不注入，直接降级 `inline`（主代理自己读 → 立刻写入产出路径 → 只报路径 → 标注 `inline`）。
 
 > **这是最主要的闸门**：多数编排步骤都用 `agent=null`（**probe 仍须先执行** —— H10 禁止跳过 probe；缓存由 probe 优先读取），
@@ -226,7 +226,7 @@ You are executing commands. Run the specified commands. Write the exact command 
 
 主代理在自己会话内执行 task_spec，**不派发**任何 subagent：
 
-1. 按 `task_type` 与 `task_description` 直接执行（如 doc_review → 主代理 Read materials 后产出评审报告）
+1. 按 `task_type` 与 `task_description` 直接执行（如 doc_review → 主代理读取 materials 后产出评审报告）
 2. **产出先落盘**：写入 `task_spec.constraints.output_path`（未指定时写入任务目录下的约定路径），再把**该路径**填入 `result.artifact_path`；`dispatch.status=degraded_inline`、`dispatch.dispatch_mode=inline`
 3. `dispatch.reason` 标注 inline 原因（如调用方 specialized 模式专用 agent 未命中，用户确认 inline）
 4. **回复正文不贴原文**，并标注边界 `inline`

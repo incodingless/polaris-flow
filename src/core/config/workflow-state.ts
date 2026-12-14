@@ -278,6 +278,22 @@ export function resolveMainRepo(cwd: string): string | null {
   return gitRoot;
 }
 
+/**
+ * 当前目录位于链接 worktree 时返回主仓根路径；主仓本身或非 git 目录返回 null。
+ *
+ * `git worktree list` 的首行恒为主仓（git 的固定输出顺序），故 `resolveMainRepo`
+ * 已能给出主仓路径；本函数只补一个判定：主仓 ≠ 当前 git 根 ⇒ 当前在链接 worktree 里。
+ * 供 update 这类「资产只维护主仓一份」的命令做执行位置门禁。
+ */
+export function resolveLinkedWorktreeMainRepo(cwd: string): string | null {
+  const gitRoot = resolveGitRoot(cwd);
+  if (!gitRoot) {
+    return null;
+  }
+  const mainRepo = resolveMainRepo(cwd);
+  return mainRepo && mainRepo !== gitRoot ? mainRepo : null;
+}
+
 /** 从任意 cwd 加载工作流状态（含主仓解析） */
 export async function loadWorkflowFromCwd(cwd: string): Promise<{
   mainRepo: string | null;

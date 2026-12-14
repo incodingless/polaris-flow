@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { AssetFile, Assets } from '../../src/core/assets/manifest.js';
 import type { ProjectPolarisConfig } from '../../src/core/config/polaris-project-config.js';
-import { PLATFORMS } from '../../src/core/domain/platforms.js';
+import { PLATFORMS } from '../../src/core/platform/platforms.js';
 import { computeAssetFingerprints } from '../../src/core/update/fingerprint.js';
 
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;
@@ -135,19 +135,30 @@ describe('computeAssetFingerprints', () => {
 
     expect(flat.skills).not.toBe(nested.skills);
     expect(flat.commands).not.toBe(nested.commands);
-    // agents 另受 agentToolMap 影响：claude 与 trae 的平台工具名映射不同
+    // agents 另受工具映射表影响：claude 与 trae 的白名单写法不同
     expect(flat.agents).not.toBe(nested.agents);
   });
 
-  it('commandLayout 影响 commands 而不影响 skills（Cursor 命令扁平）', async () => {
+  it('commandLayout 影响 commands（Cursor 命令扁平）', async () => {
     const cursor = PLATFORMS.find((p) => p.id === 'cursor')!;
     const assets = await buildAssets(baseSpec());
     // cursor 与 claude 同为 nested skills，仅 commandLayout 不同
     const cursorResult = await computeAssetFingerprints(assets, cursor, null, 'project');
     const claudeResult = await computeAssetFingerprints(assets, claude, null, 'project');
 
-    expect(cursorResult.skills).toBe(claudeResult.skills);
     expect(cursorResult.commands).not.toBe(claudeResult.commands);
+  });
+
+  it('工具映射表参与 skills 指纹：布局相同的两个宿主，映射不同则指纹不同', async () => {
+    const cursor = PLATFORMS.find((p) => p.id === 'cursor')!;
+    const assets = await buildAssets(baseSpec());
+    expect(cursor.skillsLayout).toBe(claude.skillsLayout);
+
+    const onClaude = await computeAssetFingerprints(assets, claude, null, 'project');
+    const onCursor = await computeAssetFingerprints(assets, cursor, null, 'project');
+
+    // 同一份源、同一布局，只有 {{TOOL:x}} / {{TOOL_MAP}} 的展开结果不同
+    expect(onCursor.skills).not.toBe(onClaude.skills);
   });
 
   it('config 的模型槽位影响 agents 指纹，不影响 skills', async () => {
@@ -223,12 +234,7 @@ describe('computeAssetFingerprints', () => {
   });
 
   it('空资产不抛错，各类别给出稳定指纹', async () => {
-    const result = await computeAssetFingerprints(
-      await buildAssets({}),
-      claude,
-      null,
-      'project',
-    );
+    const result = await computeAssetFingerprints(await buildAssets({}), claude, null, 'project');
     for (const kind of ['skills', 'commands', 'agents', 'rules', 'hooks'] as const) {
       expect(result[kind]).toMatch(/^[0-9a-f]{16}$/);
     }

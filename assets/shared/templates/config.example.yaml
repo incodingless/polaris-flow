@@ -49,15 +49,31 @@ layout:
     refactoring: "refactoring"
 
 # 模型配置
+# 模型名天然是平台私有的（相同模型在各平台的 ID 不同），不存在跨平台默认模型名。
+# 每个平台在 platforms.<平台id> 下显式声明所需槽位；某槽位未声明 → inherit（跟随宿主当前模型）。
 model:
-  # 提案模型
-  propose: GLM5.3
-  # 编码模型
-  code: Doubao-Seed-2.1-Pro
-  # 审查模型
-  review: DeepSeek-V4-Flash
-  # 挑战模型
-  challenger: DeepSeek-V4-Pro
+  platforms:
+    claude:
+      propose: claude-sonnet-4
+      code: claude-sonnet-4
+      review: claude-haiku-4
+      challenger: claude-opus-4
+    cursor:
+      propose: grok
+      code: grok
+      review: grok
+      challenger: grok
+    trae-cn:
+      propose: glm-5.3
+      code: qwen-3.8-flash
+      review: DeepSeek-V4-Flash
+      challenger: DeepSeek-V4-Pro
+    trae:
+      propose: glm-5.3
+      code: qwen-3.8-flash
+      review: DeepSeek-V4-Flash
+      challenger: DeepSeek-V4-Pro
+
 
 ####################
 # 运行配置 
@@ -142,9 +158,11 @@ req_naming:
   prefix_pattern: "{DEPT}-{MODULE}"   # 仅 fixed 使用；占位符运行时求解
   conflict_policy: extend
 
-# 构建 / 测试执行配置（verify 阶段使用；命令由「探测 → 展示 → 人工确认」回路落盘，不靠手填）
+# 构建 / 测试执行配置（verify 阶段使用）
+# 本段是任务开始前**人工配置**的项目级配置，任务执行期只读（H16）。
+# 唯一程序写入口：verify 命令确认点（Step 3 / Step 10）经用户显式选择「固化到 config」后写入。
 test:
-  # 命令槽（探测 / 人工确认后落盘；留空 = 该槽不可用 → 对应步记 No-Verification）
+  # 命令槽（人工配置；留空 = 该槽不可用 → 对应步记 No-Verification，首次可在 verify 确认点显式固化）
   #   build       编译 / 构建闸门（verify Step 3；模式无关，不过即停）
   #   unit        单元测试（Step 6；总是跑）
   #   contract    契约测试（Step 10；有契约源才跑，静态校验无需真实环境）
@@ -156,7 +174,7 @@ test:
     contract: ""          # 例：npm run test:contract / pytest tests/contract
     integration: ""       # 例：mvn -B verify（Failsafe *IT.java）
     smoke: ""             # 例：make smoke（须自带环境准备）
-  # 来源标记（探测→确认回路的产物）
+  # 来源标记（仅程序固化时写入：确认回路 / 人工修正的来源记录；人工预配置可留空）
   source: probed          # probed | confirmed | corrected
   confirmed_at: ""
   # 超时（秒）：按框架默认表，可覆盖

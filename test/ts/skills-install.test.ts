@@ -22,7 +22,7 @@ import {
   type GithubCopyDependency,
 } from '../../src/core/deps/registry.js';
 import { parseSkillAssetPath } from '../../src/core/assets/layout.js';
-import { PLATFORMS } from '../../src/core/domain/platforms.js';
+import { PLATFORMS } from '../../src/core/platform/platforms.js';
 
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;
 const trae = PLATFORMS.find((p) => p.id === 'trae')!;
@@ -252,6 +252,7 @@ describe('copyPolarisSkillsForPlatform', () => {
       'nested',
       true,
       asset,
+      'claude',
     );
 
     await access(path.join(tmpDir, '.claude/skills/polaris/coding/specify/SKILL.md'));
@@ -272,6 +273,80 @@ describe('copyPolarisSkillsForPlatform', () => {
       access(path.join(tmpDir, '.claude/agents/tasks-review-agent.md')),
     ).rejects.toThrow();
   });
+
+  it(
+    '{{TOOL:x}} 与 {{TOOL_MAP}} 按宿主展开，落盘后不残留占位符',
+    { timeout: INSTALL_TIMEOUT },
+    async () => {
+      const readAll = async (dir: string): Promise<{ full: string; text: string }[]> => {
+        const { readdir } = await import('node:fs/promises');
+        const walk = async (current: string): Promise<{ full: string; text: string }[]> =>
+          (
+            await Promise.all(
+              (await readdir(current, { withFileTypes: true })).map(async (entry) => {
+                const full = path.join(current, entry.name);
+                if (entry.isDirectory()) {
+                  return walk(full);
+                }
+                return entry.name.endsWith('.md')
+                  ? [{ full, text: await readFile(full, 'utf-8') }]
+                  : [];
+              }),
+            )
+          ).flat();
+        return walk(dir);
+      };
+
+      // trae：流程工具都有登记，直接调用
+      const traeDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-tool-trae-'));
+      await installPolarisForPlatform(traeDir, trae, true, 'zh', 'project');
+      const traeFlow = await readFile(path.join(traeDir, '.trae/commands/psfl/flow.md'), 'utf-8');
+      expect(traeFlow).toContain('询问工具：`AskUserQuestion`，直接调用');
+      const traeVerify = await readFile(
+        path.join(traeDir, '.trae/skills/polaris-coding-verify/SKILL.md'),
+        'utf-8',
+      );
+      expect(traeVerify).toContain('`Skill`，直接调用');
+      expect(traeVerify).toContain('`Agent`，直接调用');
+      const traeProbe = await readFile(
+        path.join(traeDir, '.trae/skills/polaris-subagent-probe/references/platform-probe.md'),
+        'utf-8',
+      );
+      expect(traeProbe).toContain('`Read`→`read_file`');
+      // adapters/ 是维护者文档，里面举例时会原样写出宿主工具名，不在断言范围内
+      const installed = (await readAll(path.join(traeDir, '.trae/skills'))).filter(
+        ({ full }) => !full.includes(`${path.sep}adapters${path.sep}`),
+      );
+      expect(installed.length).toBeGreaterThan(50);
+      for (const { text } of [...installed, { full: traeFlow, text: traeFlow }]) {
+        expect(text).not.toContain('{{TOOL');
+        expect(text).not.toContain('use_skill(');
+      }
+      // 询问工具两条通道并存：会话注入的变量名 + 安装时展开的兜底说明
+      const traeAskPolicy = await readFile(
+        path.join(traeDir, '.trae/skills/polaris-coding-verify/policies/ask-question-react.md'),
+        'utf-8',
+      );
+      expect(traeAskPolicy.indexOf('`ASK_TOOL_NAME`')).toBeLessThan(
+        traeAskPolicy.indexOf('`AskUserQuestion`，直接调用'),
+      );
+
+      // qoder：询问与派发明确不可用，展开成降级说法
+      const qoderDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-tool-qoder-'));
+      await installPolarisForPlatform(
+        qoderDir,
+        PLATFORMS.find((p) => p.id === 'qoder')!,
+        true,
+        'zh',
+        'project',
+      );
+      const qoderFlow = await readFile(
+        path.join(qoderDir, '.qoder/commands/psfl/flow.md'),
+        'utf-8',
+      );
+      expect(qoderFlow).toContain('询问工具：本宿主不提供，走文本降级模式');
+    },
+  );
 });
 
 describe('validateSkillAssetsNoCrossSkillParentRefs', () => {
@@ -283,12 +358,16 @@ describe('validateSkillAssetsNoCrossSkillParentRefs', () => {
     };
   }
 
-  it('当前 zh 技能资产无跨技能 ../ 引用、无幽灵占位符', { timeout: INSTALL_TIMEOUT }, async () => {
-    const asset = await readAssets('zh');
-    const violations = await findSkillAssetRefViolations(asset);
-    expect(violations).toEqual([]);
-    await expect(validateSkillAssetsNoCrossSkillParentRefs(asset)).resolves.toBeUndefined();
-  });
+  it(
+    '当前 zh 技能资产无跨技能 ../ 引用、无幽灵占位符、无写死的宿主工具写法、无未登记的工具占位符',
+    { timeout: INSTALL_TIMEOUT },
+    async () => {
+      const asset = await readAssets('zh');
+      const violations = await findSkillAssetRefViolations(asset);
+      expect(violations).toEqual([]);
+      await expect(validateSkillAssetsNoCrossSkillParentRefs(asset)).resolves.toBeUndefined();
+    },
+  );
 
   it(
     '执行层节点技能不调用 task-entry 原语（不得绕过 intake 被直接调用）',
@@ -414,6 +493,77 @@ describe('validateSkillAssetsNoCrossSkillParentRefs', () => {
     );
     expect(violations.length).toBe(1);
     expect(violations[0]).toContain('{{SKILL_NAME_PREFIX}}');
+  });
+
+  it('写死的宿主工具写法被检出（use_skill / 询问工具名 / 派发工具名）', async () => {
+    const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-ref-host-'));
+    const fullPath = path.join(tmpDir, 'SKILL.md');
+    await writeFile(
+      fullPath,
+      ['派发前 `use_skill("x")`；发问调 `AskUserQuestion`；', '再调宿主原生 Task / AgentTool'].join(
+        '\n',
+      ),
+      'utf-8',
+    );
+
+    const violations = await findSkillAssetRefViolations(
+      makeAssets('coding/tweak/SKILL.md', fullPath),
+    );
+    expect(violations).toHaveLength(4);
+    for (const literal of ['use_skill(', 'AskUserQuestion', 'AgentTool', '宿主原生 Task']) {
+      expect(
+        violations.some((v) => v.includes(`\`${literal}\``)),
+        literal,
+      ).toBe(true);
+    }
+  });
+
+  it('宿主工具写法的 lint 不误伤更长的标识符与通用英文词', async () => {
+    const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-ref-host-ok-'));
+    const fullPath = path.join(tmpDir, 'SKILL.md');
+    await writeFile(
+      fullPath,
+      '见 `normalizeAgentToolNames`；用 Read 工具读、用 Task 派发；统一工具 `load_skill`（{{TOOL:load_skill}}）\n',
+      'utf-8',
+    );
+
+    expect(
+      await findSkillAssetRefViolations(makeAssets('coding/tweak/SKILL.md', fullPath)),
+    ).toEqual([]);
+  });
+
+  it('{{TOOL:x}} 用了未登记的名字被检出', async () => {
+    const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-ref-tool-'));
+    const fullPath = path.join(tmpDir, 'SKILL.md');
+    await writeFile(fullPath, '调用统一工具 `nope`（{{TOOL:nope}}）\n', 'utf-8');
+
+    const violations = await findSkillAssetRefViolations(
+      makeAssets('coding/tweak/SKILL.md', fullPath),
+    );
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain('{{TOOL:nope}}');
+  });
+
+  it('顶层 policies 与 commands 也在 lint 范围内', async () => {
+    const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-ref-policy-'));
+    const policyPath = path.join(tmpDir, 'hard-stops.md');
+    const commandPath = path.join(tmpDir, 'flow.md');
+    await writeFile(policyPath, '发问调 `AskUserQuestion`\n', 'utf-8');
+    await writeFile(commandPath, '调用 `{{TOOL:not_a_tool}}`\n', 'utf-8');
+
+    const assets: Assets = {
+      langDirAssets: [
+        { dir: 'policies', files: [{ shortPath: 'hard-stops.md', fullPath: policyPath }] },
+        { dir: 'commands', files: [{ shortPath: 'flow.md', fullPath: commandPath }] },
+      ],
+      langFileAssets: [],
+      sharedAssets: [],
+    };
+    const violations = await findSkillAssetRefViolations(assets);
+    expect(violations).toEqual([
+      'hard-stops.md: 写死宿主工具写法 `AskUserQuestion`（改用统一工具名 + `{{TOOL:x}}` 占位符）',
+      'flow.md: `{{TOOL:not_a_tool}}` 不是已登记的统一工具名',
+    ]);
   });
 });
 

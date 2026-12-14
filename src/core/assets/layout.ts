@@ -5,7 +5,7 @@
  */
 import path from 'path';
 
-import { getSkillsLayout, type Platform } from '../domain/platforms.js';
+import { getSkillsLayout, type Platform } from '../platform/platforms.js';
 import type { InstallScope } from './polaris-paths.js';
 import { POLARIS_PLUGIN_NAME } from '../config/polaris-constants.js';
 

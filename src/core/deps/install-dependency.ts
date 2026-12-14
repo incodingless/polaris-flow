@@ -42,7 +42,7 @@ import {
   type DependencySpec,
 } from './registry.js';
 import type { InstallScope } from '../config/polaris-project-config.js';
-import type { Platform } from '../domain/platforms.js';
+import type { Platform } from '../platform/platforms.js';
 import { fileExists } from '../../utils/file-system.js';
 
 /** 获取阶段上下文 */

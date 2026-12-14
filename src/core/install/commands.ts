@@ -27,7 +27,8 @@ import {
   type CopyJob,
   type CopyResult,
 } from '../../utils/file-system.js';
-import type { CommandLayout, SkillsLayout } from '../domain/platforms.js';
+import type { CommandLayout, SkillsLayout } from '../platform/platforms.js';
+import { expandToolUsage, type HostContext } from '../platform/tools.js';
 import { Assets } from '../assets/manifest.js';
 import { POLARIS_COMMAND_PREFIX } from '../config/polaris-constants.js';
 import { applySkillNamePrefix, resolveSkillNamePrefix } from './skills.js';
@@ -90,6 +91,7 @@ export function resolveCommandDest(shortPath: string, layout: CommandLayout): st
  * @param skillPrefix 技能名分隔符（按 skillsLayout）
  * @param commandLayout 平台命令布局
  * @param shortPath 资产内相对路径，决定 `{{CMD_NS}}` 的展开
+ * @param ctx 宿主上下文，决定 `{{TOOL:x}}` 的展开
  * @returns 拷贝结果
  */
 async function writeCommandFile(
@@ -97,18 +99,22 @@ async function writeCommandFile(
   skillPrefix: string,
   commandLayout: CommandLayout,
   shortPath: string,
+  ctx: HostContext,
 ): Promise<CopyResult> {
   const existed = await fileExists(job.dest);
   if (existed && !job.overwrite) {
     return { job, result: 'skipped' };
   }
   const raw = await readFile(job.src, 'utf-8');
-  const rewritten = expandCommandNames(
-    applySkillNamePrefix(raw, skillPrefix).replaceAll(
-      COMMAND_NAMESPACE_PLACEHOLDER,
-      resolveCommandNamespace(shortPath, commandLayout),
+  const rewritten = expandToolUsage(
+    expandCommandNames(
+      applySkillNamePrefix(raw, skillPrefix).replaceAll(
+        COMMAND_NAMESPACE_PLACEHOLDER,
+        resolveCommandNamespace(shortPath, commandLayout),
+      ),
+      commandLayout,
     ),
-    commandLayout,
+    ctx,
   );
   await ensureDir(path.dirname(job.dest));
   await writeFile(job.dest, rewritten, 'utf-8');
@@ -121,6 +127,7 @@ async function writeCommandFile(
  * @param overwrite 是否覆盖
  * @param asset 资产
  * @param skillsLayout 平台技能布局，决定 `{{SKN_SPR}}` 展开成的分隔符
+ * @param platformId 宿主 id（`PLATFORMS[].id`），决定 `{{TOOL:x}}` 展开成什么
  * @param commandLayout 平台命令布局，决定落盘路径与占位符展开
  * @returns 拷贝计数与落盘文件清单（含未改写的既有文件）
  */
@@ -129,9 +136,11 @@ export async function installPolarisCommandsForPlatform(
   overwrite: boolean,
   asset: Assets,
   skillsLayout: SkillsLayout,
+  platformId: string,
   commandLayout: CommandLayout = 'nested',
 ): Promise<CopyStats> {
   const skillPrefix = resolveSkillNamePrefix(skillsLayout);
+  const toolCtx: HostContext = { platformId };
   const commandDirs = asset.langDirAssets.filter((asset) => ['commands'].includes(asset.dir));
   const jobs: CopyJob[] = [];
   for (const commandDir of commandDirs) {
@@ -143,7 +152,7 @@ export async function installPolarisCommandsForPlatform(
         type: 'file',
         overwrite: overwrite,
       };
-      job.write = () => writeCommandFile(job, skillPrefix, commandLayout, file.shortPath);
+      job.write = () => writeCommandFile(job, skillPrefix, commandLayout, file.shortPath, toolCtx);
       jobs.push(job);
     }
   }

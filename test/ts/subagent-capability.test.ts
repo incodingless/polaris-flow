@@ -1,9 +1,28 @@
 /**
- * resolveSubagentCapability 与 Platform.supportsSubagent 对齐单测。
+ * resolveSubagentCapability 与工具映射表（resolveSupportsSubagent）对齐单测。
  */
 import { describe, expect, it } from 'vitest';
 
-import { resolveSubagentCapability, resolveCompressionAction, normalizeHostForm } from '../../src/core/domain/platforms.js';
+import {
+  resolveSubagentCapability,
+  resolveCompressionAction,
+  normalizeHostForm,
+} from '../../src/core/platform/platforms.js';
+import { resolveSupportsSubagent } from '../../src/core/platform/tools.js';
+
+describe('resolveSupportsSubagent（由 dispatch_subagent 推导）', () => {
+  it('登记了派发工具（直接 / 延迟）→ true；明确不可用 → false', () => {
+    expect(resolveSupportsSubagent('trae', false)).toBe(true);
+    expect(resolveSupportsSubagent('cursor', false)).toBe(true);
+    expect(resolveSupportsSubagent('qoder', true)).toBe(false);
+  });
+
+  it('未登记派发工具的宿主 → 回落到传入的兜底值', () => {
+    // claude 未登记 → 回落 supportsSubagent 字段（true）
+    expect(resolveSupportsSubagent('claude', true)).toBe(true);
+    expect(resolveSupportsSubagent('claude', false)).toBe(false);
+  });
+});
 
 describe('resolveSubagentCapability', () => {
   it.each(['claude', 'cursor', 'trae', 'trae-cn'] as const)(

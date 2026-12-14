@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}verify
 description: "验证 build 产出并落盘测试证据：编译检查、需求验收、合规审计、单元/集成/契约测试、覆盖率与代码评审、人工确认。当用户要求验证实现、跑测试、验收、审计实施产出、落盘测试证据时使用。不要用于：写代码（走 build）、交付与归档（走 ship）。"
-version: 0.10
+version: 0.14
 ---
 
 # Polaris 工作流 - 阶段：验证（verify）
@@ -39,7 +39,7 @@ version: 0.10
 | 代码评审报告（Step 15，可选） | `openspec/changes/<task_id>/code-review-report.md` |
 | 测试证据（Step 7 / 11–13） | `openspec/changes/<task_id>/` 下随验证报告记录：命令 + 退出码 + 输出摘要 + commit SHA |
 | 基线红名单快照（Step 7.3，可选） | `openspec/changes/<task_id>/baseline-tests.*` |
-| 构建 / 测试执行配置 | `.polaris/config.yaml` 的 `test:` 段（模板见 `templates/config.example.yaml`） |
+| 构建 / 测试执行配置 | `.polaris/config.yaml` 的 `test:` 段（**人工在任务开始前配置**；`test.commands.*` 有值直接用，模板见 `templates/config.example.yaml`） |
 | 命令探测脚本 | `$PLUGIN_ROOT/scripts/detect-test-command.mjs`（五槽：`build` / `unit` / `contract` / `integration` / `smoke`） |
 | Metrics | `.polaris/metrics/<timestamp>-metrics.json`（顶层） |
 | Constitution 规则 | `./policies/constitution-audit.md` |
@@ -59,6 +59,8 @@ version: 0.10
 - 单个 scorer 也通过 `ls -t .polaris/metrics/*-metrics.json | head -1` 取最近一次结果
 
 ## 流程
+
+> **回复姿态（全程生效）**：本 skill 每一次面向用户的回复都按 `./policies/response-posture.md` 执行 —— 行为对照表、Pushback Patterns 推回、回复前自检。范围包括但不限于：3 / 10 的命令确认、7.2 的红名单确认、15 的评审结论呈现、16 的人工验证说明、失败决策与 17 的出口汇报；**证据不足时点明缺什么证据，不得用「看起来没问题」放行**。
 
 ### Step 0：设置产物语言
 
@@ -195,7 +197,14 @@ stdout 为 `key: value` 行：`framework` / `command` / `evidence`（含 `文件
 排除   : e2e / integration 套件
 ```
 
-**人工确认点**：按 `./policies/decision-point.md` 暂停询问：两槽**一次展示、一次确认**，不逐个问。
+**命令来源优先级（先读后探）**：`test.commands.<slot>` **有值 → 直接用**（记 `runtime.verify.test_source=config`，不探测、不问）；**为空 → 才进探测回路**。config 是任务开始前人工维护的项目配置（H16：执行期只读）。
+
+**人工确认点**：按 `./policies/decision-point.md` 暂停询问：两槽**一次展示、一次确认**，不逐个问。确认时同时让用户选去向（H16 唯一例外口）：
+
+| 去向 | 动作 | 语义 |
+|------|------|------|
+| **固化到 config** | 写 `.polaris/config.yaml` 的 `test:` 段：`test.commands.<slot>` + `test.source=confirmed\|corrected` + `test.confirmed_at`；**worktree 模式写主仓**的 config.yaml（路径取 state `worktree.origin_repo`），本 worktree 不落副本——coding 链路唯一的跨仓写 | 用户批准把本次命令固化为项目配置，后续任务直接复用 |
+| **仅本任务生效** | 只写 state：`runtime.verify.build_command` / `test_command` + `runtime.verify.test_source=confirmed\|corrected`，config 保持不变 | 本次验证用完即弃，项目配置不动 |
 
 **修正按反馈类型分流**（不得一律重探）：
 
@@ -206,7 +215,7 @@ stdout 为 `key: value` 行：`framework` / `command` / `evidence`（含 `文件
 
 **收敛条件**：重探 ≤ **2 轮**；超限则请人工直接给命令，或记 `No-Verification`。不得伪造选项。
 
-**落盘**（`.polaris/config.yaml` 的 `test:` 段）：`test.commands.<slot>` + `test.source: probed|confirmed|corrected` + `test.confirmed_at`。
+**落盘**：按上方确认点的去向二选一——「固化到 config」写 `.polaris/config.yaml` 的 `test:` 段（`test.commands.<slot>` + `test.source: probed|confirmed|corrected` + `test.confirmed_at`；worktree 模式写主仓）；「仅本任务生效」只写 state（`runtime.verify.build_command` / `test_command` / `test_source`）。两条路都**必须**写 `runtime.verify.build_command` / `test_command`（本次实际执行的命令）。
 
 **可执行确认 4 项**：
 
@@ -518,11 +527,11 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 输出：`[polaris-flow 开发]验证 - 进入 Step 10: 按强度探测命令`
 
-探 `contract` / `integration` / `smoke` 三槽。**按 Step 9 的结果决定探哪些**：
+探 `contract` / `integration` / `smoke` 三槽。**按 Step 9 的结果决定探哪些**；命令来源与去向规则**同 Step 3**（config 有值直接用记 `test_source=config`；为空才探测，确认时选「固化到 config / 仅本任务」）：
 
 | 槽 | 探不探 | 触发条件 |
 |---|---|---|
-| `contract` | 探 | 项目存在接口契约源（OpenAPI / Protobuf / Pact / GraphQL schema …），或 `requirement_type=technical`（技术组件的对外 API 即契约源） |
+| `contract` | 探 | 项目存在接口契约源（OpenAPI / Protobuf / Pact / GraphQL schema …），或 `requirement_type=technical`（技术组件的对外 API 即契约源），或**含技术成分的混合单 change**（`requirement_type=business`，但 `intention.md` §任务范围 →「拆分决策」的 `性质成分` 记录有 `technical` 项） |
 | `integration` | 探 | 改动跨模块边界 / DAO / 外部接口 |
 | `smoke` | **仅 `full` 探** | `verify_mode=full` 且槽位存在 |
 
@@ -555,7 +564,9 @@ done
 
 **验什么**：接口契约 —— 函数签名 / 请求响应结构 与 OpenAPI Schema / Protobuf / Pact 契约文件是否一致；字段增删、类型变更、必填性变化。`requirement_type=technical` 时，契约 = 对外公开 API 的签名 / 返回 / 错误语义 / 不变量（不必是 OpenAPI / Pact 文件，库 / 组件的 public API 即契约源），验的是「实现与 plan 锁定的契约 spec 是否一致」。
 
-**兼容性（`requirement_type=technical` 专属）**：改对外 API 签名 / 破坏性变更时，验证下游消费方（现有调用点）替换后无回归——`grep` 全部消费方引用点，逐一确认调用与新契约一致；消费方在同一仓则跑其测试，跨仓则记 `No-Verification: 消费方跨仓` 并在报告标明需消费方侧回归。
+**兼容性（`requirement_type=technical` 或含技术成分的混合单 change）**：改对外 API 签名 / 破坏性变更时，验证下游消费方（现有调用点）替换后无回归——`grep` 全部消费方引用点，逐一确认调用与新契约一致；消费方在同一仓则跑其测试，跨仓则记 `No-Verification: 消费方跨仓` 并在报告标明需消费方侧回归。
+
+> **混合单 change（`requirement_type=business` + 技术成分）的分派口径**：技术成分的清单与验收方式，**唯一来源 = `intention.md` §任务范围 →「拆分决策」节**（`性质成分` 行列出技术项，`技术项验收方式` 行给出指标 / 结构等价 / 实体+消费方）。按该节逐项验收，**不得**因为任务级 `requirement_type=business` 就整段跳过 —— 那正是 S6 拆分预检与 §6 记录要防的「技术项被业务场景当作验收证据」。
 
 **触发**：Step 10 探到 `contract` 槽。
 
@@ -682,7 +693,7 @@ done
 
 1. 读 SessionStart 注入：`PLATFORM_DEGRADATION=inline|unsupported` → **直接进入「降级决策」**（不派发、不探测）
 2. `SUPPORTS_SUBAGENT=true`（degradation 空）→ **仍须 probe（H10）**，记 `agent=null`，进 `15.2`
-3. 否则 `use_skill("polaris{{SKN_SPR}}subagent-probe")`（传 `platform` / `PLATFORM_ID`），按返回结构取 `agents`；`agents=[]` 且平台支持默认 subagent → `agent=null`；`agents=[]` 且平台不支持 → 进入「降级决策」
+3. 否则调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-probe`（传 `platform` / `PLATFORM_ID`），按返回结构取 `agents`；`agents=[]` 且平台支持默认 subagent → `agent=null`；`agents=[]` 且平台不支持 → 进入「降级决策」
 
 **禁止**在缺能力结论时假设宿主有独立 subagent。
 
@@ -728,7 +739,7 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 
 #### 15.4 派独立 subagent
 
-`use_skill("polaris{{SKN_SPR}}subagent-dispatch")`，传入：
+调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch`，传入：
 
 | 参数 | 值 |
 |------|-----|
@@ -760,7 +771,7 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 - **报告按 `polaris{{SKN_SPR}}maintance{{SKN_SPR}}codereview` 的 `templates/review-report.md` 输出**（结构、字段、分级详略一律以该模板为唯一源）；模板中标注 **★ 的两行在本步必须填**：`评审标识`＝`task_id`、`执行者`＝`独立 subagent`，且「审查范围」行须写 base-ref 与变更文件数；`15.3` 选 B 时另在模板 §3「静态扫描门禁」节给出扫描结果与门禁判定
 - 未覆盖的检查项（若有）写进模板「审查概览 · 审查覆盖」的未下结论项，**不写成缺陷**
 
-派发后按 `dispatch.status` 消费（`dispatched` / `degraded_default` / `degraded_inline` / `unsupported`）。`degraded_inline` = 主代理在本会话执行 → **这是降级，必须标注**。`unsupported` → 进入「降级决策」。派发走 `subagent-probe` → `subagent-dispatch` → 宿主原生 Task / AgentTool；**禁止**回退到 superpowers 派发驱动器（H13）。
+派发后按 `dispatch.status` 消费（`dispatched` / `degraded_default` / `degraded_inline` / `unsupported`）。`degraded_inline` = 主代理在本会话执行 → **这是降级，必须标注**。`unsupported` → 进入「降级决策」。派发走 `subagent-probe` → `subagent-dispatch` → 主代理调用统一工具 `dispatch_subagent`（{{TOOL:dispatch_subagent}}）；**禁止**回退到 superpowers 派发驱动器（H13）。
 
 #### 15.5 回读校验 + 落盘
 
@@ -870,7 +881,7 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 
 验证通过后：
 
-1. 确保 `openspec/changes/<task_id>/verify-report.md` 已写完整结论（含 **两轴分级（`complexity_level` / `risk_level`（含复核结论与升档理由）/ `current_tier`）**、Constitution 摘要、overall_score、light/full、各检查项、**Step 4 编译闸门结论**、**Step 2 工作区状态（commit SHA 记法 + 混入的无关改动文件数）**、**Step 7 / 11–13 的测试证据链（命令 + 退出码 + 输出摘要 + commit SHA + 三段判读结论 + flaky 标注 + 各项 `No-Verification`）**、**Step 15 代码评审的回报状态与 Critical/Major 计数**、**Step 16 业务语义确认结论**）
+1. 确保 `openspec/changes/<task_id>/verify-report.md` 已写完整结论（含 **两轴分级（`complexity_level` / `risk_level`（含复核结论与升档理由）/ `current_tier`）**、Constitution 摘要、overall_score、light/full、各检查项、**Step 4 编译闸门结论**、**Step 2 工作区状态（commit SHA 记法 + 混入的无关改动文件数）**、**Step 7 / 11–13 的测试证据链（命令 + 退出码 + 输出摘要 + commit SHA + 三段判读结论 + flaky 标注 + 各项 `No-Verification`）**、**Step 15 代码评审的回报状态与 Critical/Major 计数**、**Step 16 业务语义确认结论**、**技术成分验收结论（仅混合单 change：逐项列技术项 + 其验收方式与实际结论）**）
 2. 更新 `state.yaml`：
 
 ```bash
@@ -888,8 +899,9 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set runtime.verify.verification_report=openspec/changes/<task_id>/verify-report.md \
   --set runtime.verify.codereview_status=<done|degraded_inline|skipped:off|skipped:no_independent_reviewer> \
   --set runtime.verify.codereview_report=openspec/changes/<task_id>/code-review-report.md \
-  --set runtime.verify.build_command=<探测/确认后的构建命令，如 "npm run build"> \
-  --set runtime.verify.test_command=<探测/确认后的单测命令，如 "mvn -B test"> \
+  --set runtime.verify.build_command=<本次实际执行的构建命令，如 "npm run build"> \
+  --set runtime.verify.test_command=<本次实际执行的单测命令，如 "mvn -B test"> \
+  --set runtime.verify.test_source=<config|confirmed|corrected> \
   --set runtime.verify.test_result=<passed|failed|no_verification> \
   --set runtime.verify.test_slots=<实际执行的槽位，逗号分隔，如 unit,contract,integration> \
   --set runtime.verify.semantics_review=<confirmed|skipped_by_user>
@@ -978,9 +990,9 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ## 上下文压缩恢复
 
-重载：`task_id`、`worktree_path`、**分级三字段 `complexity_level` / `risk_level` / `current_tier`**、`verify.*`（status / verify_mode / score_level / blocked / build_command / test_command / test_result / test_slots / semantics_review / risk_escalation_reason）、最新 metrics 文件、本 skill 停在哪一步、失败项清单（若有）、`test.*` 配置（`.polaris/config.yaml`）。
+重载：`task_id`、`worktree_path`、**分级三字段 `complexity_level` / `risk_level` / `current_tier`**、`verify.*`（status / verify_mode / score_level / blocked / build_command / test_command / **test_source** / test_result / test_slots / semantics_review / risk_escalation_reason）、最新 metrics 文件、本 skill 停在哪一步、失败项清单（若有）、`test.*` 配置（`.polaris/config.yaml`，执行期只读）、`policies/response-posture.md`（回复姿态随上下文丢失，必须重读）。
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
-- 停在 Step 3 命令确认 → 从该回路续；`test.commands.build` / `commands.unit` 已有 confirmed 值则**直接读、勿重新探测**（否则会把用户否定的答案再探一遍）
+- 停在 Step 3 命令确认 → 从该回路续；`test.commands.build` / `commands.unit` **有值则直接读、勿重新探测**（否则会把用户否定的答案再探一遍）；「固化到 config / 仅本任务」的去向已选过则不重复问，未选则从去向选择续
 - 停在 Step 4 编译闸门 → 重跑闸门命令；**勿从 `state.yaml` 顶层读 `verify_mode`**（唯一来源是 `runtime.verify.verify_mode`）
 - 停在 Step 5 / 6 → 从该步续，勿重复已写入的 metrics（可追加新 timestamp 文件）
 - 停在 Step 7 → 勿重复已产生证据的轨；三级分叉的判定看**有无测试结果摘要**，不看退出码记忆

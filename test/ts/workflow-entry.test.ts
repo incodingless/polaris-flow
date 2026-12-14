@@ -401,6 +401,99 @@ describe('runWorkflowEntry', () => {
     expect(byId('c-ship')?.skill_label).toBe('交付');
   });
 
+  it('--format full：拆分子任务给出 depends_on 与 blocked_by，依赖 ship 后自动解锁', async () => {
+    const repo = await tmpRepo();
+    for (const id of ['p-root', 'c-api', 'c-ui']) {
+      const added = await runWorkflowEntry({
+        op: 'append-active',
+        skill: 'test',
+        kind: 'coding',
+        repoRoot: repo,
+        taskId: id,
+        startedAt: '2026-07-21T00:00:00Z',
+      });
+      expect(added.exitCode).toBe(0);
+    }
+    // 父任务：pending_children 仍含 c-api（未 ship）与 c-ui
+    await seedTaskFiles(
+      repo,
+      'coding',
+      'p-root',
+      {
+        'state.yaml': [
+          'phase: specify',
+          'split_status: completed',
+          'pending_children:',
+          '  - task_id: c-api',
+          '    requirement_type: technical',
+          '  - task_id: c-ui',
+          '    requirement_type: business',
+          '    depends_on: [c-api]',
+          '',
+        ].join('\n'),
+      },
+      1,
+    );
+    await seedTaskFiles(
+      repo,
+      'coding',
+      'c-ui',
+      { 'state.yaml': 'phase: specify\nparent_task_id: p-root\ndepends_on: [c-api]\n' },
+      2,
+    );
+    await seedTaskFiles(
+      repo,
+      'coding',
+      'c-api',
+      { 'state.yaml': 'phase: specify\nparent_task_id: p-root\ndepends_on: []\n' },
+      3,
+    );
+
+    const result = await runWorkflowEntry({
+      op: 'get-active-changes',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      format: 'full',
+    });
+    const byId = (id: string) => (result.rows ?? []).find((r) => r.task_id === id);
+    expect(byId('c-ui')?.depends_on).toEqual(['c-api']);
+    // 依赖项还留在父 pending_children 里 ⇒ 未 ship ⇒ 阻断
+    expect(byId('c-ui')?.blocked_by).toEqual(['c-api']);
+    // 无前置的子任务不被阻断
+    expect(byId('c-api')?.blocked_by).toEqual([]);
+    // 独立任务无依赖字段
+    expect(byId('p-root')?.depends_on).toEqual([]);
+    expect(byId('p-root')?.blocked_by).toEqual([]);
+
+    // c-api ship 后由 finish-child 从父清单移除 → c-ui 解锁
+    await seedTaskFiles(
+      repo,
+      'coding',
+      'p-root',
+      {
+        'state.yaml': [
+          'phase: specify',
+          'split_status: completed',
+          'pending_children:',
+          '  - task_id: c-ui',
+          '    requirement_type: business',
+          '    depends_on: [c-api]',
+          '',
+        ].join('\n'),
+      },
+      4,
+    );
+    const after = await runWorkflowEntry({
+      op: 'get-active-changes',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      format: 'full',
+    });
+    expect((after.rows ?? []).find((r) => r.task_id === 'c-ui')?.blocked_by).toEqual([]);
+  });
+
   it('--format full：读不到 state.yaml 的行 label 全为空串（不猜）', async () => {
     const repo = await tmpRepo();
     await runWorkflowEntry({

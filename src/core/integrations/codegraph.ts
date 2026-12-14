@@ -18,6 +18,10 @@ import {
   installCliFromGitRepo,
   installCliFromLocalDir,
 } from '../install/cli-installer.js';
+import { getSharedDir } from '../assets/manifest.js';
+import { readJsonObjectOrEmpty, writeJsonPretty } from '../../utils/json-io.js';
+import { fileExists } from '../../utils/file-system.js';
+import type { Platform } from '../platform/platforms.js';
 
 import type { InstallScope } from '../config/polaris-project-config.js';
 
@@ -192,6 +196,82 @@ async function installCodegraph(
   }
 
   return 'installed';
+}
+
+/** 需要写项目级 MCP 配置的平台 id（Trae / Trae-CN 是唯一读 `.trae/mcp.json` 的宿主） */
+const TRAE_MCP_PLATFORM_IDS = new Set(['trae', 'trae-cn']);
+
+/** 源模板：`assets/shared/mcps/mcp.json`，含 codegraph 的 mcpServers 声明 */
+function codegraphMcpSource(): string {
+  return path.join(getSharedDir(), 'mcps', 'mcp.json');
+}
+
+/**
+ * CodeGraph 在 Trae / Trae-CN 下的 MCP 配置合并结果。
+ * `targetPath` 为实际写入的 `.trae/mcp.json`（两平台同文件时去重为一次写入）。
+ */
+export type CodegraphMcpTraeResult = {
+  platformNames: string[];
+  targetPath: string;
+  created: boolean;
+  merged: boolean;
+};
+
+/**
+ * 把 codegraph 的 MCP 配置合并进 Trae 的项目级 `.trae/mcp.json`。
+ *
+ * Trae 的 `codegraph install` 不认 trae 目标（CodeGraph 本地版 target 列表里没有 Trae 和
+ * Trae-CN），所以这一步要 Polaris 在 init 里补上。只做**项目级**配置：Trae 的项目级 MCP
+ * 读的是项目根 `.trae/mcp.json`，与 global 范围（无项目根）语义不匹配，故 global 直接跳过。
+ *
+ * 合并语义：读源模板的 `mcpServers`，逐条目并入目标文件的 `mcpServers`——同名 server 用源
+ * 模板覆盖（保持 codegraph 声明随资产模板走），其余既有条目原样保留。文件不存在则新建。
+ *
+ * @param projectPath 项目根目录
+ * @param platforms 本次 init 选中的平台
+ * @param scope 安装范围；仅 project 范围写项目级 MCP
+ * @returns 无 trae 平台、非 project 范围、或写入失败时返回 null
+ */
+export async function installCodegraphMcpForTrae(
+  projectPath: string,
+  platforms: Platform[],
+  scope: InstallScope,
+): Promise<CodegraphMcpTraeResult | null> {
+  if (scope !== 'project') return null;
+
+  // Trae 与 Trae-CN 的项目 contextDir 都是 `.trae`，落同一文件，按路径去重。
+  const traePlatforms = platforms.filter((p) => TRAE_MCP_PLATFORM_IDS.has(p.id));
+  if (traePlatforms.length === 0) return null;
+
+  const sourcePath = codegraphMcpSource();
+  if (!(await fileExists(sourcePath))) return null;
+
+  const source = await readJsonObjectOrEmpty(sourcePath);
+  const sourceServers = (source.mcpServers ?? {}) as Record<string, unknown>;
+  const serverNames = Object.keys(sourceServers);
+  if (serverNames.length === 0) return null;
+
+  const targetPath = path.join(projectPath, '.trae', 'mcp.json');
+  const createdAt = !(await fileExists(targetPath));
+
+  const current = await readJsonObjectOrEmpty(targetPath);
+  const currentServers = (current.mcpServers ?? {}) as Record<string, unknown>;
+
+  let merged = false;
+  for (const name of serverNames) {
+    currentServers[name] = sourceServers[name];
+    merged = true;
+  }
+  current.mcpServers = currentServers;
+
+  await writeJsonPretty(targetPath, current);
+
+  return {
+    platformNames: traePlatforms.map((p) => p.name),
+    targetPath,
+    created: createdAt,
+    merged,
+  };
 }
 
 export { installCodegraph, hasCodegraphProjectIndex, resolveCodegraphCommand };

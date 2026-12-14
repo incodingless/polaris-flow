@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}specify
 description: "把用户需求经澄清与确认后落地为 intention.md。当用户要求澄清需求、理清「要做什么」、把一句话需求展开成结构化需求文档时使用。不要用于：生成提案四件套（走 plan）、写实施计划（走 tasks）、写代码（走 build）。"
-version: 0.9
+version: 0.15
 ---
 # Polaris 工作流 - 阶段1：澄清
 
@@ -37,6 +37,8 @@ version: 0.9
 - 已有在途任务时**不阻断**：Step 1 会读回它在途状态，决定**接手**（本技能正是它该跑的阶段）还是**转交**给正确的技能
 
 ## 流程（按顺序执行；任一步未完成不得进入下一步）
+
+> **回复姿态（全程生效）**：本 skill 每一次面向用户的回复都按 `./policies/response-posture.md` 执行 —— 行为对照表、Pushback Patterns 推回、回复前自检。范围包括但不限于：3.0 的追问、3.3 的 Reframe 候选呈现、3.4 的前提挑战、4.1 / 4.2 的命名与分支确认、5.5 的判档与工作位置确认、7 的出口汇报；禁止软问、禁止只复述用户说法、禁止回避已知冲突。
 
 ### Step 0：设置产物语言
 
@@ -75,10 +77,7 @@ version: 0.9
 | **`tweak`** | **轻量调研** —— 简单改动的事实主要**在代码里**，不在用户脑子里 | 按 `./policies/lite-clarify.md`：现场勘察 → **一次**理解确认（6 项）→ 直接进 Step 4。**跳过下面的 3.0–3.4 全部探索环节**（本档豁免，非缺失） |
 | **`normal` / `strict`** | **完整探索** | 依次执行 3.0 → 3.1 → 3.2 → 3.3 → 3.4 |
 
-⚠️ 两条路径**汇合于 Step 4**（命名与落盘）。`intention.md` 的 **9 个节**两档都要写满
-（tweak 档内容极简）；`intention-validate` 照跑，**不改 lint**。
-
-进入本子流程前必须 `read_file ./policies/response-posture.md`，并按其行为对照表、Pushback Patterns推回、回复前自检执行。
+⚠️ 两条路径**汇合于 Step 4**（命名与落盘）。`intention.md` 的 **9 个节**两档都要写满（tweak 档内容极简）；`intention-validate` 照跑，**不改 lint**。
 
 #### 3.0 探索想法与需求澄清（强制硬门 · **仅 `normal` / `strict` 档**）
 
@@ -105,9 +104,9 @@ version: 0.9
 | 覆盖类型数 | **≥ 3** 类（禁止同类刷数）。答案来源可以是 `需求内容` 原话，也可以是用户回答；原话已明确答出的类型**不再提问** |
 | 提问数量 | **只问缺口，无数量下限** —— 原话已覆盖 ≥3 类且无模糊项时可以 0 问。禁止为凑数提无关问题 |
 | 已答项登记 | 每条已答项在摘要里**摘录原话**并标明对应类型；AI 推断出来的不算已答，仍需提问 |
-| 提问范式 | 按 response-posture.md 第四节 Exploratory Question Patterns（E1–E5） |
+| 提问范式 | 按 `./policies/response-posture.md` 第四节 Exploratory Question Patterns（E1–E5） |
 | 等待行为 | 有提问时，用户回答**全部**问题后才能进入摘要确认 |
-| 模糊回答 | 按 response-posture.md 第二节 Pushback Patterns 推回；**不**计入覆盖达成 |
+| 模糊回答 | 按 `./policies/response-posture.md` 第二节 Pushback Patterns 推回；**不**计入覆盖达成 |
 
 **3.0 自检**：原话 + 回答合计覆盖 ≥3 类、且无未处理的模糊回答？未达成 → 继续提问（只问缺口）。通过 → 输出澄清摘要并做摘要确认。
 
@@ -125,7 +124,11 @@ version: 0.9
 
 须在澄清摘要已形成、且 **Reframe 之前** `read_file ./policies/task-split-precheck.md` 并按其执行。**禁止**在本步骤完成前创建 OpenSpec artifacts 或调用 `/opsx:new`。
 
+🔴 **拆分结论为「拆分为 N 个」时**（policy §4 选 A）：本任务转为**纯容器父任务**——全部 N 项写入本任务 `state.yaml` 的 `pending_children`（走 `task-state-entry`，不直写 yaml；此刻任务还是 draft，用 draft_name 定位）。**跳过 3.2–3.4**（深度澄清下放给子任务）。本技能**不建子任务** —— 建子任务在 **5.5.0 拆分出口**（调 `split-children.mjs`）。
+
 #### 3.2 Reframe Check
+
+> 🔴 **拆分父任务**（3.1 判定拆 N 个）**跳过 3.2–3.4**，直接进 Step 4 —— 深度澄清下放给子任务。
 
 `read_file ./policies/reframe-check.md`，按 **第 1 节**执行：满足跳过条件则跳过并说明理由；否则输出 1 个 Reframe 候选，等用户在 ✅ / ✏️ / ❌ 间选择（✏️ 最多 2 轮；❌ 保留原始 framing）。完成后进入 3.3。
 
@@ -155,6 +158,8 @@ version: 0.9
 用户确认后，**`task_id` 随 4.3 写入的 `intention.md` 首行一并落盘** —— 那是任务身份的落盘载体。**禁止**只把它留在会话上下文里（会话丢失后无从恢复）。此时 **尚未** `mv` 目录。进入 4.2。
 
 #### 4.2 分支准备（为本任务确定 git-flow 功能分支 · 先于一切产物落盘）
+
+> 🔴 **拆分父任务**（3.1 判定拆 N 个）**跳过本步**：纯容器不产出代码，不建 feature 分支（避免孤儿分支）。`state.yaml` 的 `worktree.branch` 不写。
 
 > **为什么在这里**：分支名 = `task_id`，4.1 刚敲定；此刻目录还是 draft，除名称外**零产物** ⇒
 > 建分支失败（如同名分支已存在）时**改名零成本**，不必等到 5.5 才发现。
@@ -234,7 +239,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get --state-path "<该行 state
 | ---- | ---- |
 | `$DEVELOP`，或它的生产分支（`git config --get gitflow.branch.master`） | **新建**功能分支（`gitflow.prefix.feature` 前缀 + `task_id`），起点 `$DEVELOP`。按 `./policies/decision-point.md` 问一次「将基于 `$DEVELOP` 创建 `<feature 前缀><task_id>` 作为本任务分支」，确认后才建 |
 | **被在途任务占用**（a-0 判定） | **强制新建**：不提供「采用当前分支」选项，创建前同样问一次确认 |
-| 其它分支（`feature/*`、`hotfix/*` 等） | 按 `./policies/decision-point.md` 问：「主目录当前在 `<CUR>`，本任务是否采用它作为功能分支？」—— 是 ⇒ **采用** `<CUR>`；否 ⇒ **新建**（否掉「采用」即视为确认新建，不再问） |
+| `feature/*` 分支（`CUR` 匹配 `gitflow.prefix.feature` 前缀） | 按 `./policies/decision-point.md` **单选询问**（选项一并给出，供用户单选）：① **在当前分支开发**——采用 `<CUR>`；② **新建** `<feature 前缀><task_id>`（建议）——新建功能分支。用户选 ① ⇒ 采用 `<CUR>`；选 ② ⇒ 新建。选「当前分支开发」即视为确认采用，不再追问 |
+| 其它分支（`hotfix/*` 等） | 按 `./policies/decision-point.md` 问：「主目录当前在 `<CUR>`，本任务是否采用它作为功能分支？」—— 是 ⇒ **采用** `<CUR>`；否 ⇒ **新建**（否掉「采用」即视为确认新建，不再问） |
 
 **b. 执行**（顺序固定：**先写状态、后动 git** —— 反过来则「分支建了、状态没写」时中断，恢复后无从判断这个分支归谁）
 
@@ -369,7 +375,24 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 > ⇒ **过了本步 = 档位冻结**：`tasks` / `build` / `verify` / `ship` 的出口只按 `skill` 字段转交，
 > **不判档、不改 `mode`**。
 
-**顺序固定，不得颠倒**（定档 → 按定下的档定工作位置 → 推进）：
+**顺序固定，不得颠倒**（定档 → 按定下的档定工作位置 → 推进）。**拆分任务例外**：`pending_children` 非空时走 **5.5.0 拆分出口**，短路 5.5.1–5.5.3。
+
+##### 5.5.0 拆分出口（仅拆分任务；短路 5.5.1–5.5.3）
+
+```bash
+PENDING=$(node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get \
+  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --path pending_children)
+```
+
+- `PENDING` 为空 / `[]` → **正常流程**，进 5.5.1。
+- `PENDING` 非空 → 本任务为**拆分父任务**，不进判档 / 工作位置 / 推进，走拆分收尾：
+
+  1. **建子任务**：`node "$PLUGIN_ROOT/scripts/split-children.mjs" "$REPO_ROOT" "$task_id"` —— 逐个建成正式子任务（出生即正式、跳过 draft、各写 `parent_task_id` / `workflow.mode` / `requirement_type` / `depends_on`），完成后标记父任务 `split_status=completed`（**不清空** `pending_children`，它转为「未完成子任务追踪清单」）。非 0 退出 → 按 H12 阻断，回报 stderr（清单本身有问题：性质缺失/非法、依赖引用批次外、自引用、成环、id 重复 —— 须回 §5.1 修正后重跑，不是重试脚本）。
+  2. **输出状态行**：`[polaris-flow 开发]澄清需求 - 拆分完成：父任务 <task_id> 已拆分；子任务 <N> 个已创建（<task_id 列表>）。`
+  3. **自动衔接回 `intake`**：带父 task_id，由 `intake` 逐个转交子任务。
+  4. 本技能结束（**不 complete-phase、不 state next**）。
+
+  > 🔴 **父任务不归档**：phase 停在 specify + `split_status=completed`，`intake` 识别后跳过转交。归档由**最后一个子任务 ship** 时触发（见 ship 的「最后子任务归档父」）。
 
 ##### 5.5.1 判档（输入 = **落盘产物**，不得依赖会话记忆）
 
@@ -537,7 +560,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 
 重载：`draft_name`（`.polaris/tasks/` 下的 `draft-*`）、`intention.md` 是否已落盘及其**首行的 `task_id`**、
 `state.yaml`（顶层 `phase` + 分级三字段 `complexity_level` / `risk_level` / `current_tier` + `worktree.branch` / `worktree.status`）、
-该任务在游标里的 `task_id` / `worktree_path`、本技能停在哪个 Step。
+该任务在游标里的 `task_id` / `worktree_path`、本技能停在哪个 Step、
+以及 `policies/response-posture.md`（回复姿态随上下文丢失，必须重读，否则后续回复失去约束）。
 
 - **名称的恢复**：`task_id` 从 `intention.md` 首行读（4.2 已写入真值）；首行缺失或文件未落盘 → 回 **4.1** 重新确认名称
   （draft `state.yaml` 的 `worktree.branch` 若是 `<feature 前缀><kebab>` 形态，其后缀即上次确认的名字，可在 4.1 作为推荐名回显）
