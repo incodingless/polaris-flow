@@ -21,7 +21,7 @@ import type { ChannelComponentId } from '../core/install/channels.js';
 import { hasSkills } from '../core/integrations/detect.js';
 import { DEPENDENCIES } from '../core/deps/registry.js';
 import { PLATFORMS, getPlatformSkillsDir, type Platform } from '../core/platform/platforms.js';
-import { MAIN_BRANCH_CHOICES, type MainBranch } from '../core/hooks/git-branch.js';
+import { MAIN_BRANCH_CHOICES, type MainBranch } from '../core/hooks/git-init.js';
 
 /** `--yes` 非交互下的主干分支名缺省值（交互时由用户在 main / master 中选） */
 export const DEFAULT_MAIN_BRANCH: MainBranch = 'main';

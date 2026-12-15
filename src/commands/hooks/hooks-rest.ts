@@ -10,11 +10,7 @@ import {
   type WorkflowTaskKind,
 } from '../../core/config/workflow-state.js';
 import { runTasksLint } from '../../core/hooks/tasks-lint.js';
-import {
-  createFeatureBranch,
-  createHotfixBranch,
-  mergeBranchToMain,
-} from '../../core/hooks/git-branch.js';
+import { GitFlow } from '../../core/hooks/git-flow.js';
 import { create, commitAndRemove } from '../../core/hooks/worktree.js';
 import { draftCreateCommand } from './draft-create.js';
 import { intentionValidateCommand } from './intention-validate.js';
@@ -36,9 +32,14 @@ export async function constitutionValidityCommand(projectPath?: string): Promise
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
 }
 
-/** worktree-create */
-export async function worktreeCreateCommand(changeId: string, mainRepoRoot: string): Promise<void> {
-  const result = await create(changeId, mainRepoRoot);
+/** worktree-create：检出指定分支（缺省按 git-flow 约定取 `<feature 前缀><task_id>`） */
+export async function worktreeCreateCommand(
+  changeId: string,
+  mainRepoRoot: string,
+  options: { branch?: string } = {},
+): Promise<void> {
+  const branch = options.branch?.trim() || GitFlow.for(mainRepoRoot).featureBranchName(changeId);
+  const result = await create(changeId, mainRepoRoot, branch);
   if (result.payload) {
     console.log(JSON.stringify(result.payload));
   }
@@ -69,7 +70,7 @@ export async function featureBranchCreateCommand(
   repoRoot: string,
   options: { checkout?: boolean } = {},
 ): Promise<void> {
-  const result = createFeatureBranch(taskId, repoRoot, options.checkout === true);
+  const result = GitFlow.for(repoRoot).createFeatureBranch(taskId, options.checkout === true);
   if (result.payload) {
     console.log(JSON.stringify(result.payload));
   }
@@ -81,7 +82,7 @@ export async function featureBranchCreateCommand(
 
 /** hotfix-branch-create：基于主干建 hotfix/<issue_id> 并切换 */
 export async function hotfixBranchCreateCommand(issueId: string, repoRoot: string): Promise<void> {
-  const result = await createHotfixBranch(issueId, repoRoot);
+  const result = await GitFlow.for(repoRoot).createHotfixBranch(issueId);
   if (result.payload) {
     console.log(JSON.stringify(result.payload));
   }
@@ -93,12 +94,54 @@ export async function hotfixBranchCreateCommand(issueId: string, repoRoot: strin
 
 /** git-branch-merge：将指定分支 merge --no-ff 进主干 */
 export async function gitBranchMergeCommand(sourceBranch: string, repoRoot: string): Promise<void> {
-  const result = await mergeBranchToMain(sourceBranch, repoRoot);
+  const result = await GitFlow.for(repoRoot).mergeBranchToMain(sourceBranch);
   if (result.payload) {
     console.log(JSON.stringify(result.payload));
   }
   if (result.message) {
     console.error(`[git-branch-merge] 阻断：${result.message}`);
+  }
+  if (result.exitCode !== 0) process.exitCode = result.exitCode;
+}
+
+/** git-branch-list：列本地分支（可按前缀过滤），供交互式选择目标分支 */
+export async function gitBranchListCommand(
+  repoRoot: string,
+  options: { prefix?: string } = {},
+): Promise<void> {
+  const branches = GitFlow.for(repoRoot).listLocalBranches(options.prefix ?? '');
+  console.log(JSON.stringify({ branches }));
+}
+
+/** git-branch-checkout：切换到已存在的本地分支（脏工作区阻断） */
+export async function gitBranchCheckoutCommand(branch: string, repoRoot: string): Promise<void> {
+  const result = await GitFlow.for(repoRoot).switchTo(branch);
+  if (result.payload) {
+    console.log(JSON.stringify(result.payload));
+  }
+  if (result.message) {
+    console.error(`[git-branch-checkout] 阻断：${result.message}`);
+  }
+  if (result.exitCode !== 0) process.exitCode = result.exitCode;
+}
+
+/** git-workspace-status：仓库状态快照（git-flow 初始化 / 当前分支 / 脏区），恒 exit 0 */
+export async function gitWorkspaceStatusCommand(repoRoot: string): Promise<void> {
+  const status = GitFlow.for(repoRoot).snapshot();
+  console.log(JSON.stringify(status));
+}
+
+/** git-stash-push：暂存当前工作区（含未跟踪文件），干净时不动 git */
+export async function gitStashPushCommand(
+  repoRoot: string,
+  options: { message?: string } = {},
+): Promise<void> {
+  const result = await GitFlow.for(repoRoot).stashPush(options.message);
+  if (result.payload) {
+    console.log(JSON.stringify(result.payload));
+  }
+  if (result.message) {
+    console.error(`[git-stash-push] 阻断：${result.message}`);
   }
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
 }

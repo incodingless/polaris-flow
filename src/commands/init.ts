@@ -20,7 +20,7 @@ import {
   selectPlatforms,
   selectScope,
 } from './prompts.js';
-import { isGitRepository, initRepo, type MainBranch } from '../core/hooks/git-branch.js';
+import { isGitRepository, initRepo, type MainBranch } from '../core/hooks/git-init.js';
 import { detectProjectProfile } from '../core/agents-md/detect-project.js';
 import { generateAgentsMd } from '../core/agents-md/generate.js';
 import { detectPlatforms, getBaseDir } from '../core/integrations/detect.js';

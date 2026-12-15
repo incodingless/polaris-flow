@@ -1,5 +1,5 @@
 /**
- * worktree-create：worktree 检出**已存在**的 git-flow 功能分支；
+ * worktree-create：worktree 检出**指定**的本地分支（不预设分支名）；
  * 容器是项目内目录 `.worktree`，其下子目录名就是 task_id。
  */
 import { execFileSync } from 'child_process';
@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
 import { create } from '../../src/core/hooks/worktree.js';
-import { createFeatureBranch } from '../../src/core/hooks/git-branch.js';
+import { GitFlow } from '../../src/core/hooks/git-flow.js';
 
 const gitEnv = {
   ...process.env,
@@ -59,9 +59,9 @@ describe('worktree create', () => {
   it('检出已存在的功能分支，worktree 落在项目内容器下，任务目录搬进 worktree', async () => {
     const main = await setupRepo('fix-login-bug');
     repos.push(main);
-    expect(createFeatureBranch('fix-login-bug', main, false).exitCode).toBe(0);
+    expect(GitFlow.for(main).createFeatureBranch('fix-login-bug', false).exitCode).toBe(0);
 
-    const result = await create('fix-login-bug', main);
+    const result = await create('fix-login-bug', main, 'feature/fix-login-bug');
     expect(result.exitCode).toBe(0);
     const payload = result.payload!;
     expect(payload.target_path).toBe(path.join(containerOf(main), 'fix-login-bug'));
@@ -99,25 +99,27 @@ describe('worktree create', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('功能分支前缀取自 git-flow 配置，不写死 feature/', async () => {
+  it('不预设分支：检出用户指定的任意本地分支（如手工挑的非约定名分支）', async () => {
     const main = await setupRepo('feat-abc123');
     repos.push(main);
-    git(main, ['config', 'gitflow.prefix.feature', 'feat/']);
-    expect(createFeatureBranch('feat-abc123', main, false).exitCode).toBe(0);
+    git(main, ['branch', 'experiment/line']);
 
-    const result = await create('feat-abc123', main);
+    const result = await create('feat-abc123', main, 'experiment/line');
     expect(result.exitCode).toBe(0);
     expect(result.payload?.target_path).toBe(path.join(containerOf(main), 'feat-abc123'));
-    expect(result.payload?.target_branch).toBe('feat/feat-abc123');
+    expect(result.payload?.target_branch).toBe('experiment/line');
+    expect(
+      git(path.join(containerOf(main), 'feat-abc123'), ['branch', '--show-current']).trim(),
+    ).toBe('experiment/line');
   });
 
   it('容器在项目内：登记进 .git/info/exclude，不写 .gitignore、不产生提交', async () => {
     const main = await setupRepo('no-gitignore');
     repos.push(main);
-    createFeatureBranch('no-gitignore', main, false);
+    GitFlow.for(main).createFeatureBranch('no-gitignore', false);
     const developHead = git(main, ['rev-parse', 'develop']).trim();
 
-    const result = await create('no-gitignore', main);
+    const result = await create('no-gitignore', main, 'feature/no-gitignore');
     expect(result.exitCode).toBe(0);
 
     expect(git(main, ['rev-parse', 'develop']).trim()).toBe(developHead);
@@ -128,46 +130,51 @@ describe('worktree create', () => {
     expect(git(main, ['status', '--porcelain', '--', '.worktree']).trim()).toBe('');
   });
 
-  it('功能分支不存在 → 阻断并指向 feature-branch-create，不建容器', async () => {
+  it('分支不存在 → 阻断并说明分支名，不建容器', async () => {
     const main = await setupRepo('missing-branch');
     repos.push(main);
 
-    const result = await create('missing-branch', main);
+    const result = await create('missing-branch', main, 'feature/missing-branch');
     expect(result.exitCode).toBe(1);
     expect(result.message).toContain('feature/missing-branch');
-    expect(result.message).toContain('feature-branch-create');
+    expect(result.message).toContain('不存在');
     await expect(access(containerOf(main))).rejects.toThrow();
   });
 
-  it('主目录还停在目标分支上 → 阻断并提示先切回 develop', async () => {
+  it('主目录还停在目标分支上 → 阻断并提示先切走', async () => {
     const main = await setupRepo('stuck-on-feature');
     repos.push(main);
     // 工作目录模式建出的分支：主目录就停在它上面
-    expect(createFeatureBranch('stuck-on-feature', main, true).exitCode).toBe(0);
+    expect(GitFlow.for(main).createFeatureBranch('stuck-on-feature', true).exitCode).toBe(0);
 
-    const result = await create('stuck-on-feature', main);
+    const result = await create('stuck-on-feature', main, 'feature/stuck-on-feature');
     expect(result.exitCode).toBe(1);
     expect(result.message).toContain('切回 develop');
     await expect(access(containerOf(main))).rejects.toThrow();
   });
 
-  it('未做 git flow 初始化 → 阻断', async () => {
+  it('未做 git flow 初始化：指定已存在的本地分支仍可建 worktree', async () => {
     const main = await setupRepo('no-gitflow');
     repos.push(main);
     git(main, ['config', '--unset', 'gitflow.branch.develop']);
+    git(main, ['branch', 'feature/no-gitflow']);
 
-    const result = await create('no-gitflow', main);
-    expect(result.exitCode).toBe(1);
-    expect(result.message).toContain('git flow init');
+    const result = await create('no-gitflow', main, 'feature/no-gitflow');
+    expect(result.exitCode).toBe(0);
+    expect(result.payload?.target_branch).toBe('feature/no-gitflow');
   });
 
-  it('非法 task_id 仍阻断，不创建 worktree 容器', async () => {
+  it('非法 task_id / 缺分支参数仍阻断，不创建 worktree 容器', async () => {
     const main = await setupRepo('placeholder');
     repos.push(main);
 
-    const result = await create('../escape', main);
-    expect(result.exitCode).toBe(1);
-    expect(result.message).toContain('格式不合规');
+    const badId = await create('../escape', main, 'feature/x');
+    expect(badId.exitCode).toBe(1);
+    expect(badId.message).toContain('格式不合规');
     await expect(access(containerOf(main))).rejects.toThrow();
+
+    const noBranch = await create('placeholder', main, '  ');
+    expect(noBranch.exitCode).toBe(1);
+    expect(noBranch.message).toMatch(/用法/);
   });
 });

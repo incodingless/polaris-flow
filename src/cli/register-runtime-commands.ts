@@ -18,6 +18,10 @@ import {
   harnessSyncCommand,
   hotfixBranchCreateCommand,
   gitBranchMergeCommand,
+  gitBranchListCommand,
+  gitBranchCheckoutCommand,
+  gitWorkspaceStatusCommand,
+  gitStashPushCommand,
   shipCleanupCommand,
   taskFinalizeCommand,
   taskInitCommand,
@@ -327,12 +331,16 @@ export function registerRuntimeCommands(program: Command): void {
 
   program
     .command('worktree-create')
-    .description('Create isolated git worktree for a task on its existing feature branch')
+    .description('Create an isolated git worktree checking out the given branch')
     .argument('<task_id>', 'task id')
     .argument('<main_repo_root>', 'main repo root')
+    .option(
+      '--branch <branch>',
+      'local branch to check out in the worktree (default: git-flow feature branch <prefix><task_id>)',
+    )
     .option(...PLATFORM_OPTION)
-    .action(async (taskId: string, mainRepoRoot: string) => {
-      await worktreeCreateCommand(taskId, mainRepoRoot);
+    .action(async (taskId: string, mainRepoRoot: string, options: { branch?: string }) => {
+      await worktreeCreateCommand(taskId, mainRepoRoot, options);
     });
 
   program
@@ -377,6 +385,45 @@ export function registerRuntimeCommands(program: Command): void {
     .option(...PLATFORM_OPTION)
     .action(async (sourceBranch: string, repoRoot: string) => {
       await gitBranchMergeCommand(sourceBranch, repoRoot);
+    });
+
+  program
+    .command('git-branch-list')
+    .description('List local branches (optionally filtered by prefix) as JSON')
+    .argument('<repo_root>', 'repository root')
+    .option('--prefix <prefix>', 'only list branches starting with this prefix')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string, options: { prefix?: string }) => {
+      await gitBranchListCommand(repoRoot, options);
+    });
+
+  program
+    .command('git-branch-checkout')
+    .description('Switch to an existing local branch (blocks on dirty worktree)')
+    .argument('<branch>', 'existing local branch to switch to')
+    .argument('<repo_root>', 'repository root')
+    .option(...PLATFORM_OPTION)
+    .action(async (branch: string, repoRoot: string) => {
+      await gitBranchCheckoutCommand(branch, repoRoot);
+    });
+
+  program
+    .command('git-workspace-status')
+    .description('Snapshot repo workspace status (git-flow init, current branch, dirty) as JSON')
+    .argument('<repo_root>', 'repository root')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string) => {
+      await gitWorkspaceStatusCommand(repoRoot);
+    });
+
+  program
+    .command('git-stash-push')
+    .description('Stash working tree changes including untracked files (no-op when clean)')
+    .argument('<repo_root>', 'repository root')
+    .option('-m, --message <msg>', 'stash message for later identification')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string, options: { message?: string }) => {
+      await gitStashPushCommand(repoRoot, options);
     });
 
   program

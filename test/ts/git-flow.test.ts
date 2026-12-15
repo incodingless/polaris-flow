@@ -1,5 +1,6 @@
 /**
- * git-flow 接入：读 git-flow 初始化配置、为任务建功能分支（起点 develop）。
+ * GitFlow 类：读 git-flow 初始化配置、为任务建功能分支（起点 develop）、
+ * 本地分支列举与约定分支名。
  */
 import { execFileSync } from 'child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
@@ -7,11 +8,7 @@ import os from 'os';
 import path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  createFeatureBranch,
-  isGitFlowInitialized,
-  readGitFlowConfig,
-} from '../../src/core/hooks/git-branch.js';
+import { GitFlow } from '../../src/core/hooks/git-flow.js';
 
 const gitEnv = {
   ...process.env,
@@ -66,45 +63,153 @@ async function initGitFlowRepo(hooks?: (root: string) => void): Promise<string> 
   return root;
 }
 
-describe('git-flow 检测', () => {
+describe('GitFlow 检测', () => {
   it('读出 master / develop，功能分支前缀缺省 feature/', () => {
     const projectPath = '/tmp/polaris-git-flow-not-a-repo';
-    expect(readGitFlowConfig(projectPath)).toBeNull();
-    expect(isGitFlowInitialized(projectPath)).toBe(false);
+    expect(GitFlow.for(projectPath).readConfig()).toBeNull();
+    expect(GitFlow.for(projectPath).isInitialized()).toBe(false);
   });
 
   it('已初始化：三个键齐全；只写 master + develop 时前缀取缺省值', async () => {
     const root = await initGitFlowRepo();
-    expect(readGitFlowConfig(root)).toEqual({
+    expect(GitFlow.for(root).readConfig()).toEqual({
       master: 'main',
       develop: 'develop',
       featurePrefix: 'feature/',
     });
-    expect(isGitFlowInitialized(root)).toBe(true);
+    expect(GitFlow.for(root).isInitialized()).toBe(true);
   });
 
   it('前缀按仓库配置读，不写死', async () => {
     const root = await initGitFlowRepo((r) =>
       git(r, ['config', 'gitflow.prefix.feature', 'feat/']),
     );
-    expect(readGitFlowConfig(root)?.featurePrefix).toBe('feat/');
+    expect(GitFlow.for(root).readConfig()?.featurePrefix).toBe('feat/');
   });
 
   it('缺 gitflow.branch.develop 即视为未初始化', async () => {
     const root = await initGitFlowRepo((r) =>
       git(r, ['config', '--unset', 'gitflow.branch.develop']),
     );
-    expect(readGitFlowConfig(root)).toBeNull();
-    expect(isGitFlowInitialized(root)).toBe(false);
+    expect(GitFlow.for(root).readConfig()).toBeNull();
+    expect(GitFlow.for(root).isInitialized()).toBe(false);
   });
 });
 
-describe('createFeatureBranch', () => {
+describe('GitFlow 分支查询', () => {
+  it('listLocalBranches 列出本地分支并可按前缀过滤，不含远端分支', async () => {
+    const root = await initGitFlowRepo();
+    git(root, ['branch', 'feature/one']);
+    git(root, ['branch', 'feature/two']);
+    git(root, ['branch', 'hotfix/x']);
+
+    const flow = GitFlow.for(root);
+    expect(flow.listLocalBranches()).toEqual(
+      expect.arrayContaining(['main', 'develop', 'feature/one', 'feature/two', 'hotfix/x']),
+    );
+    expect(flow.listLocalBranches('feature/')).toEqual(['feature/one', 'feature/two']);
+    expect(flow.listLocalBranches('feature/')).not.toContain('origin/develop');
+  });
+
+  it('featureBranchName 按 git-flow 前缀拼约定分支名；未初始化回落 feature/', async () => {
+    const root = await initGitFlowRepo((r) =>
+      git(r, ['config', 'gitflow.prefix.feature', 'feat/']),
+    );
+    expect(GitFlow.for(root).featureBranchName('fix-login')).toBe('feat/fix-login');
+    expect(GitFlow.for('/tmp/polaris-git-flow-not-a-repo').featureBranchName('fix-login')).toBe(
+      'feature/fix-login',
+    );
+  });
+});
+
+describe('GitFlow.switchTo / stashPush', () => {
+  it('切换到已存在的本地分支；已在目标分支时幂等成功', async () => {
+    const root = await initGitFlowRepo();
+
+    const first = await GitFlow.for(root).switchTo('main');
+    expect(first.exitCode).toBe(0);
+    expect(first.payload).toEqual({ branch: 'main', from_branch: 'develop' });
+    expect(currentBranch(root)).toBe('main');
+
+    const again = await GitFlow.for(root).switchTo('main');
+    expect(again.exitCode).toBe(0);
+    expect(again.payload).toEqual({ branch: 'main', from_branch: 'main' });
+  });
+
+  it('分支不存在 → 失败；脏工作区 → 阻断且不切换', async () => {
+    const root = await initGitFlowRepo();
+
+    const missing = await GitFlow.for(root).switchTo('no-such-branch');
+    expect(missing.exitCode).toBe(1);
+    expect(missing.message).toContain('不存在');
+
+    await writeFile(path.join(root, 'dirty.txt'), 'x\n', 'utf-8');
+    const dirty = await GitFlow.for(root).switchTo('main');
+    expect(dirty.exitCode).toBe(1);
+    expect(dirty.message).toMatch(/未提交/);
+    expect(currentBranch(root)).toBe('develop');
+  });
+
+  it('stashPush：脏工作区暂存后变干净，含未跟踪文件；干净时不动 git', async () => {
+    const root = await initGitFlowRepo();
+    await writeFile(path.join(root, 'tracked.txt'), 'changed\n', 'utf-8');
+    await writeFile(path.join(root, 'untracked.txt'), 'new\n', 'utf-8');
+
+    const stashed = await GitFlow.for(root).stashPush('polaris: test');
+    expect(stashed.exitCode).toBe(0);
+    expect(stashed.payload).toEqual({ stashed: true });
+    expect(git(root, ['status', '--porcelain']).trim()).toBe('');
+    // 暂存条目可查、消息可辨识
+    expect(git(root, ['stash', 'list'])).toContain('polaris: test');
+
+    const clean = await GitFlow.for(root).stashPush();
+    expect(clean.exitCode).toBe(0);
+    expect(clean.payload).toEqual({ stashed: false });
+
+    // 收尾：恢复暂存并清场
+    git(root, ['stash', 'pop', '-q']);
+  });
+
+  it('switchTo 缺参数 → 失败并提示用法', async () => {
+    const root = await initGitFlowRepo();
+    const result = await GitFlow.for(root).switchTo('');
+    expect(result.exitCode).toBe(1);
+    expect(result.message).toMatch(/用法/);
+  });
+});
+
+describe('GitFlow.snapshot', () => {
+  it('已初始化：五个字段一次取齐，分支与脏区如实', async () => {
+    const root = await initGitFlowRepo();
+    git(root, ['branch', 'feature/one']);
+    git(root, ['switch', '-q', 'feature/one']);
+    await writeFile(path.join(root, 'wip.txt'), 'wip\n', 'utf-8');
+
+    expect(GitFlow.for(root).snapshot()).toEqual({
+      gitflow_initialized: true,
+      feature_prefix: 'feature/',
+      develop: 'develop',
+      current_branch: 'feature/one',
+      dirty: true,
+    });
+  });
+
+  it('非仓库目录：gitflow 字段为 false + null，不抛错', () => {
+    const status = GitFlow.for('/tmp/polaris-git-flow-not-a-repo').snapshot();
+    expect(status.gitflow_initialized).toBe(false);
+    expect(status.feature_prefix).toBeNull();
+    expect(status.develop).toBeNull();
+    expect(status.current_branch).toBe('');
+    expect(status.dirty).toBe(false);
+  });
+});
+
+describe('GitFlow.createFeatureBranch', () => {
   it('worktree 模式（不切换）：从 develop 建分支，主目录仍停在 develop', async () => {
     const root = await initGitFlowRepo();
     const developHead = git(root, ['rev-parse', 'develop']).trim();
 
-    const result = createFeatureBranch('fix-login', root, false);
+    const result = GitFlow.for(root).createFeatureBranch('fix-login', false);
 
     expect(result.exitCode).toBe(0);
     expect(result.payload).toEqual({
@@ -122,7 +227,7 @@ describe('createFeatureBranch', () => {
     await writeFile(path.join(root, 'wip.txt'), 'wip\n', 'utf-8');
     await writeFile(path.join(root, 'seed.txt'), 'changed\n', 'utf-8');
 
-    const result = createFeatureBranch('fix-login', root, true);
+    const result = GitFlow.for(root).createFeatureBranch('fix-login', true);
 
     expect(result.exitCode).toBe(0);
     expect(result.payload?.checked_out).toBe(true);
@@ -142,7 +247,7 @@ describe('createFeatureBranch', () => {
       git(r, ['update-ref', 'refs/remotes/origin/develop', 'refs/heads/main']);
     });
 
-    const result = createFeatureBranch('fix-login', root, false);
+    const result = GitFlow.for(root).createFeatureBranch('fix-login', false);
 
     expect(result.exitCode).toBe(0);
     expect(result.payload?.base_branch).toBe('origin/develop');
@@ -154,7 +259,7 @@ describe('createFeatureBranch', () => {
       git(r, ['branch', '-D', 'develop']);
     });
 
-    const result = createFeatureBranch('fix-login', root, false);
+    const result = GitFlow.for(root).createFeatureBranch('fix-login', false);
     expect(result.exitCode).toBe(1);
     expect(result.message).toContain('找不到 develop');
   });
@@ -162,8 +267,8 @@ describe('createFeatureBranch', () => {
   it('分支已存在 → 失败，不改用其它名字', async () => {
     const root = await initGitFlowRepo();
 
-    expect(createFeatureBranch('fix-login', root, false).exitCode).toBe(0);
-    const again = createFeatureBranch('fix-login', root, false);
+    expect(GitFlow.for(root).createFeatureBranch('fix-login', false).exitCode).toBe(0);
+    const again = GitFlow.for(root).createFeatureBranch('fix-login', false);
 
     expect(again.exitCode).toBe(1);
     expect(again.message).toContain('已存在');
@@ -174,7 +279,7 @@ describe('createFeatureBranch', () => {
       git(r, ['config', '--unset', 'gitflow.branch.master']),
     );
 
-    const result = createFeatureBranch('fix-login', root, false);
+    const result = GitFlow.for(root).createFeatureBranch('fix-login', false);
 
     expect(result.exitCode).toBe(1);
     expect(result.message).toContain('git flow init');
@@ -183,8 +288,8 @@ describe('createFeatureBranch', () => {
   it('task_id 不合法 / 缺参数 → 失败，不产生分支', async () => {
     const root = await initGitFlowRepo();
 
-    expect(createFeatureBranch('../escape', root, false).exitCode).toBe(1);
-    expect(createFeatureBranch('', root, false).message).toMatch(/用法/);
+    expect(GitFlow.for(root).createFeatureBranch('../escape', false).exitCode).toBe(1);
+    expect(GitFlow.for(root).createFeatureBranch('', false).message).toMatch(/用法/);
     git(root, ['show-ref', '--verify', '--quiet', 'refs/heads/develop']);
   });
 });
