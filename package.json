@@ -1,14 +1,16 @@
 {
   "name": "polaris-flow",
-  "version": "0.16.0",
-  "description": "All-in-one Polaris workflow platform: install, OpenSpec schema, skills, and dashboard for AI coding environments",
+  "version": "0.17.0",
+  "description": "All-in-one workflow platform for AI coding environments: OpenSpec workflow schemas, multi-workflow skills (coding, debug, PRD, testing, prototype), and a local dashboard",
   "keywords": [
     "polaris-flow",
     "openspec",
     "skills",
     "workflow",
+    "debug",
     "dashboard",
-    "schema"
+    "schema",
+    "ai-coding"
   ],
   "license": "MIT",
   "type": "module",

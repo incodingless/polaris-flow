@@ -176,6 +176,33 @@ describe('GitFlow.switchTo / stashPush', () => {
     expect(result.exitCode).toBe(1);
     expect(result.message).toMatch(/用法/);
   });
+
+  it('commitAll：提交全部变更（含未跟踪）并返回 SHA 与分支；干净时不动 git；缺信息 → 失败', async () => {
+    const root = await initGitFlowRepo();
+    await writeFile(path.join(root, 'fix.txt'), 'fixed\n', 'utf-8');
+    await writeFile(path.join(root, 'untracked.txt'), 'new\n', 'utf-8');
+
+    const committed = await GitFlow.for(root).commitAll('fix(mod): 现象 (K-1)', '根因与改动点');
+    expect(committed.exitCode).toBe(0);
+    expect(committed.payload?.committed).toBe(true);
+    expect(committed.payload?.branch).toBe('develop');
+    expect(committed.payload?.sha).toMatch(/^[0-9a-f]{40}$/);
+    expect(git(root, ['status', '--porcelain']).trim()).toBe('');
+    // 提交信息 subject + body 两段均可追溯；未跟踪文件一并入库
+    const lastLog = git(root, ['log', '-1', '--format=%B']);
+    expect(lastLog).toContain('fix(mod): 现象 (K-1)');
+    expect(lastLog).toContain('根因与改动点');
+    const lastFiles = git(root, ['log', '-1', '--name-only', '--format=']);
+    expect(lastFiles).toContain('untracked.txt');
+
+    const clean = await GitFlow.for(root).commitAll('no-op');
+    expect(clean.exitCode).toBe(0);
+    expect(clean.payload).toEqual({ committed: false });
+
+    const empty = await GitFlow.for(root).commitAll('');
+    expect(empty.exitCode).toBe(1);
+    expect(empty.message).toMatch(/不能为空/);
+  });
 });
 
 describe('GitFlow.snapshot', () => {
@@ -291,5 +318,181 @@ describe('GitFlow.createFeatureBranch', () => {
     expect(GitFlow.for(root).createFeatureBranch('../escape', false).exitCode).toBe(1);
     expect(GitFlow.for(root).createFeatureBranch('', false).message).toMatch(/用法/);
     git(root, ['show-ref', '--verify', '--quiet', 'refs/heads/develop']);
+  });
+});
+
+describe('GitFlow hotfix 分支（经典命名）与 hotfixFinish', () => {
+  /** 在 hotfix 分支上提交一笔修复，模拟 patch 1.6 的产物 */
+  async function commitOnHotfix(root: string, branch: string): Promise<void> {
+    git(root, ['switch', '-q', branch]);
+    await writeFile(path.join(root, 'fix.txt'), 'fix\n', 'utf-8');
+    git(root, ['add', '-A']);
+    git(root, ['commit', '-q', '-m', 'fix(mod): 现象']);
+  }
+
+  it('createHotfixBranch 以版本号命名：hotfix/1.3.1 基于主干创建并检出', async () => {
+    const root = await initGitFlowRepo();
+
+    const result = await GitFlow.for(root).createHotfixBranch('1.3.1');
+
+    expect(result.exitCode).toBe(0);
+    expect(result.payload).toEqual({ main_branch: 'main', hotfix_branch: 'hotfix/1.3.1' });
+    expect(GitFlow.for(root).currentBranch()).toBe('hotfix/1.3.1');
+  });
+
+  it('createHotfixBranch 分支已存在 → 失败', async () => {
+    const root = await initGitFlowRepo();
+    git(root, ['branch', 'hotfix/1.3.1']);
+
+    const again = await GitFlow.for(root).createHotfixBranch('1.3.1');
+    expect(again.exitCode).toBe(1);
+    expect(again.message).toContain('已存在');
+  });
+
+  it('hotfixFinish：合主干 + 打 tag + 回合 develop + 删分支（无 release）', async () => {
+    const root = await initGitFlowRepo();
+    await GitFlow.for(root).createHotfixBranch('1.3.1');
+    await commitOnHotfix(root, 'hotfix/1.3.1');
+
+    const result = await GitFlow.for(root).hotfixFinish('1.3.1');
+
+    expect(result.exitCode).toBe(0);
+    expect(result.payload).toEqual({
+      main_branch: 'main',
+      hotfix_branch: 'hotfix/1.3.1',
+      tag: 'v1.3.1',
+      develop_merged: true,
+      release_branch: null,
+      branch_deleted: true,
+    });
+    // tag 打在主干上，指向合并提交
+    expect(git(root, ['rev-parse', 'v1.3.1^{commit}'])).toBe(git(root, ['rev-parse', 'main']));
+    // 主干包含修复提交，develop 回合了主干
+    expect(git(root, ['log', '--format=%s', 'main'])).toContain('fix(mod): 现象');
+    expect(git(root, ['merge-base', '--is-ancestor', 'main', 'develop'], { stdio: 'pipe' }));
+    // hotfix 分支已删（经典 finish 语义）
+    expect(() =>
+      git(root, ['show-ref', '--verify', '--quiet', 'refs/heads/hotfix/1.3.1']),
+    ).toThrow();
+  });
+
+  it('hotfixFinish：存在唯一 release/* 时回合该分支', async () => {
+    const root = await initGitFlowRepo((r) => {
+      git(r, ['branch', 'release/1.3.0']);
+    });
+    await GitFlow.for(root).createHotfixBranch('1.3.1');
+    await commitOnHotfix(root, 'hotfix/1.3.1');
+
+    const result = await GitFlow.for(root).hotfixFinish('1.3.1');
+
+    expect(result.exitCode).toBe(0);
+    expect(result.payload?.release_branch).toBe('release/1.3.0');
+    expect(git(root, ['merge-base', '--is-ancestor', 'main', 'release/1.3.0'], { stdio: 'pipe' }));
+  });
+
+  it('hotfixFinish：存在多个 release/* → 阻断（同一时间只允许 1 个 release 分支）', async () => {
+    const root = await initGitFlowRepo((r) => {
+      git(r, ['branch', 'release/1.3.0']);
+      git(r, ['branch', 'release/1.10.0']);
+    });
+    await GitFlow.for(root).createHotfixBranch('1.3.1');
+    await commitOnHotfix(root, 'hotfix/1.3.1');
+
+    const result = await GitFlow.for(root).hotfixFinish('1.3.1');
+
+    expect(result.exitCode).toBe(1);
+    expect(result.message).toContain('同一时间只允许 1 个 release 分支');
+    // 异常状态阻断不回滚：tag 已打、主干已合的事实保留
+    expect(git(root, ['rev-parse', 'v1.3.1^{commit}'])).toBe(git(root, ['rev-parse', 'main']));
+  });
+
+  it('hotfixFinish：tag 前缀读 gitflow.prefix.versiontag 配置', async () => {
+    const root = await initGitFlowRepo((r) =>
+      git(r, ['config', 'gitflow.prefix.versiontag', 'hotfix-']),
+    );
+    await GitFlow.for(root).createHotfixBranch('1.3.1');
+    await commitOnHotfix(root, 'hotfix/1.3.1');
+
+    const result = await GitFlow.for(root).hotfixFinish('1.3.1');
+
+    expect(result.exitCode).toBe(0);
+    expect(result.payload?.tag).toBe('hotfix-1.3.1');
+    expect(git(root, ['rev-parse', 'hotfix-1.3.1^{commit}'])).toBe(
+      git(root, ['rev-parse', 'main']),
+    );
+  });
+
+  it('hotfixFinish：完成后重跑幂等返回成功', async () => {
+    const root = await initGitFlowRepo();
+    await GitFlow.for(root).createHotfixBranch('1.3.1');
+    await commitOnHotfix(root, 'hotfix/1.3.1');
+    expect((await GitFlow.for(root).hotfixFinish('1.3.1')).exitCode).toBe(0);
+
+    const rerun = await GitFlow.for(root).hotfixFinish('1.3.1');
+
+    expect(rerun.exitCode).toBe(0);
+    expect(rerun.payload).toMatchObject({
+      tag: 'v1.3.1',
+      develop_merged: true,
+      branch_deleted: true,
+    });
+  });
+
+  it('hotfixFinish：分支不存在且无 tag → 失败；缺版本号 → 用法提示', async () => {
+    const root = await initGitFlowRepo();
+
+    const missing = await GitFlow.for(root).hotfixFinish('1.3.1');
+    expect(missing.exitCode).toBe(1);
+    expect(missing.message).toMatch(/不存在/);
+
+    const noArgs = await GitFlow.for(root).hotfixFinish('');
+    expect(noArgs.exitCode).toBe(1);
+    expect(noArgs.message).toMatch(/用法/);
+  });
+
+  it('suggestHotfixVersion：主干无版本 tag → suggested_version 为 null', async () => {
+    const root = await initGitFlowRepo();
+
+    const result = await GitFlow.for(root).suggestHotfixVersion();
+
+    expect(result.exitCode).toBe(0);
+    expect(result.payload).toEqual({
+      main_branch: 'main',
+      prefix: 'v',
+      latest_tag: null,
+      suggested_version: null,
+    });
+  });
+
+  it('suggestHotfixVersion：取主干最新版本 tag 末段+1（数字段比较）', async () => {
+    const root = await initGitFlowRepo((r) => {
+      git(r, ['tag', 'v1.3.0']);
+      git(r, ['tag', 'v1.10.2']);
+      // 非版本 tag 应被忽略
+      git(r, ['tag', 'release-candidate']);
+      // 带后缀的版本 tag（如 rc）应被忽略
+      git(r, ['tag', 'v2.0.0-rc1']);
+    });
+
+    const result = await GitFlow.for(root).suggestHotfixVersion();
+
+    expect(result.exitCode).toBe(0);
+    // 1.10.2 > 1.3.0（数字段比较，非字典序）；建议 = 末段+1
+    expect(result.payload?.latest_tag).toBe('v1.10.2');
+    expect(result.payload?.suggested_version).toBe('1.10.3');
+  });
+
+  it('suggestHotfixVersion：tag 前缀读 gitflow.prefix.versiontag 配置', async () => {
+    const root = await initGitFlowRepo((r) => {
+      git(r, ['config', 'gitflow.prefix.versiontag', 'hotfix-']);
+      git(r, ['tag', 'hotfix-1.3.0']);
+    });
+
+    const result = await GitFlow.for(root).suggestHotfixVersion();
+
+    expect(result.exitCode).toBe(0);
+    expect(result.payload?.prefix).toBe('hotfix-');
+    expect(result.payload?.latest_tag).toBe('hotfix-1.3.0');
+    expect(result.payload?.suggested_version).toBe('1.3.1');
   });
 });

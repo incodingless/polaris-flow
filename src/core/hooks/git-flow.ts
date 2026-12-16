@@ -23,6 +23,37 @@ export type MergeBranchToMainResult = {
   message?: string;
 };
 
+export type HotfixFinishResult = {
+  exitCode: number;
+  payload?: {
+    main_branch: string;
+    hotfix_branch: string;
+    /** 主干上打的 annotated tag（如 v1.3.1，前缀读 gitflow.prefix.versiontag 缺省 v） */
+    tag: string;
+    /** true = 主干结果已回合 develop（仓库无 develop 时为 false） */
+    develop_merged: boolean;
+    /** 回合的 release 分支名（本地无 release/* 时为 null；多于 1 个时阻断不返回） */
+    release_branch: string | null;
+    /** true = hotfix 分支已按经典 git-flow finish 语义删除（-d 只删已合并分支） */
+    branch_deleted: boolean;
+  };
+  message?: string;
+};
+
+export type HotfixVersionSuggestResult = {
+  exitCode: number;
+  payload?: {
+    main_branch: string;
+    /** tag 前缀（读 gitflow.prefix.versiontag 缺省 v） */
+    prefix: string;
+    /** 主干上已有的最新版本 tag；主干无版本 tag 时为 null */
+    latest_tag: string | null;
+    /** 建议版本号（最新 tag 末段 +1）；无版本 tag 时为 null（由用户自由输入） */
+    suggested_version: string | null;
+  };
+  message?: string;
+};
+
 export type GitFlowConfig = {
   /** 生产分支（`gitflow.branch.master`） */
   master: string;
@@ -54,6 +85,19 @@ export type CheckoutBranchResult = {
 export type StashPushResult = {
   exitCode: number;
   payload?: { stashed: boolean };
+  message?: string;
+};
+
+export type CommitAllResult = {
+  exitCode: number;
+  payload?: {
+    /** true = 已创建提交；false = 工作区本来就干净（幂等，不动 git） */
+    committed: boolean;
+    /** 新提交的 SHA（committed=true 时存在） */
+    sha?: string;
+    /** 提交所在分支 */
+    branch?: string;
+  };
   message?: string;
 };
 
@@ -99,6 +143,24 @@ export function sanitizeIssueId(raw: string): string {
     .replace(/\s+/g, '-')
     .replace(/[^A-Za-z0-9._-]+/g, '-')
     .replace(/^[-.]+|[-.]+$/g, '');
+}
+
+/** 从版本号字符串提取纯数字段（"1.10.2" → [1,10,2]）；含非数字字符（如 rc 后缀）→ 空数组。 */
+function parseVersionSegments(raw: string): number[] {
+  const s = raw.trim();
+  if (!/^\d+(\.\d+)*$/.test(s)) return [];
+  return s.split('.').map((n) => Number.parseInt(n, 10));
+}
+
+/** 版本号数字段从高到低比较（数字段比较，非字典序：1.10 > 1.3）；等长不足段按 0 补。 */
+function compareVersionSegmentsDesc(a: number[], b: number[]): number {
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    const na = a[i] ?? 0;
+    const nb = b[i] ?? 0;
+    if (na !== nb) return nb - na;
+  }
+  return 0;
 }
 
 /**
@@ -349,19 +411,20 @@ export class GitFlow {
   }
 
   /**
-   * 基于主干创建 `hotfix/<issue_id>` 并 checkout；脏工作区或分支已存在则失败。
+   * 基于主干创建 `hotfix/<version>` 并 checkout（经典 git-flow：hotfix 分支以版本号命名，
+   * closeout 打 tag 时从该名派生）；脏工作区或分支已存在则失败。
    */
-  async createHotfixBranch(issueIdRaw: string): Promise<HotfixBranchCreateResult> {
-    if (!issueIdRaw) {
+  async createHotfixBranch(versionRaw: string): Promise<HotfixBranchCreateResult> {
+    if (!versionRaw) {
       return {
         exitCode: 1,
-        message: '用法: hotfix-branch-create <issue_id> <repo_root>',
+        message: '用法: hotfix-branch-create <version> <repo_root>',
       };
     }
 
-    const issueId = sanitizeIssueId(issueIdRaw);
-    if (!issueId) {
-      return { exitCode: 1, message: `issue_id 无效：${issueIdRaw}` };
+    const version = sanitizeIssueId(versionRaw);
+    if (!version) {
+      return { exitCode: 1, message: `版本号无效：${versionRaw}` };
     }
 
     const resolved = await resolveRepoAndMain(this.root);
@@ -371,7 +434,7 @@ export class GitFlow {
     const dirty = dirtyBlockResult(this.root, '创建修复分支');
     if (dirty) return dirty;
 
-    const hotfixBranch = `hotfix/${issueId}`;
+    const hotfixBranch = `hotfix/${version}`;
     if (this.localBranchExists(hotfixBranch)) {
       return { exitCode: 1, message: `分支 ${hotfixBranch} 已存在` };
     }
@@ -478,6 +541,255 @@ export class GitFlow {
   }
 
   /**
+   * 经典 git-flow 的 hotfix finish（全部本地操作，不 push、不动远端）：
+   * ① `hotfix/<version>` 以 `--no-ff` 合入主干；② 主干上打 annotated tag（tag 名 = 版本
+   * 前缀 + 版本号，前缀读 `gitflow.prefix.versiontag`，未配置缺省 `v`）；③ 主干回合
+   * develop（仓库无 develop 时跳过）；④ 主干回合 `release/*`（**同一时间只允许 1 个
+   * release 分支**：0 个跳过、1 个回合、多于 1 个属异常状态阻断）；⑤ 删除 hotfix 分支（经典 finish 语义，`git branch -d` 只删已合并分支）。
+   * 每步先探测再执行，中断续跑幂等；任一步冲突即 abort 并停止，已完成步骤
+   * （tag 已打 / 主干已合）如实保留、不回滚，由人解决冲突后续跑。
+   */
+  async hotfixFinish(versionRaw: string): Promise<HotfixFinishResult> {
+    if (!versionRaw?.trim()) {
+      return { exitCode: 1, message: '用法: hotfix-finish <version> <repo_root>' };
+    }
+
+    const version = sanitizeIssueId(versionRaw);
+    if (!version) {
+      return { exitCode: 1, message: `版本号无效：${versionRaw}` };
+    }
+
+    const resolved = await resolveRepoAndMain(this.root);
+    if (!resolved.ok) return resolved.result;
+    const { mainBranch } = resolved;
+
+    const dirty = dirtyBlockResult(this.root, 'hotfix 收尾');
+    if (dirty) return dirty;
+
+    const hotfixBranch = `hotfix/${version}`;
+    if (!this.localBranchExists(hotfixBranch)) {
+      // 中断续跑幂等：分支已删（finish 早已完成）且 tag 指向主干历史 ⇒ 幂等返回成功
+      const tagProbe = `${gitConfig(this.root, 'gitflow.prefix.versiontag') ?? 'v'}${version}`;
+      const tagC = this.tagCommit(tagProbe);
+      if (tagC !== null && this.isAncestor(tagC, mainBranch)) {
+        return {
+          exitCode: 0,
+          payload: {
+            main_branch: mainBranch,
+            hotfix_branch: hotfixBranch,
+            tag: tagProbe,
+            develop_merged:
+              this.localBranchExists('develop') && this.isAncestor(mainBranch, 'develop'),
+            release_branch: null,
+            branch_deleted: true,
+          },
+        };
+      }
+      return { exitCode: 1, message: `分支 ${hotfixBranch} 不存在，无法收尾` };
+    }
+
+    // ① 合入主干：主干已包含该分支的合并结果 ⇒ 跳过（续跑幂等）
+    try {
+      git(this.root, ['checkout', mainBranch], { stdio: 'pipe' });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      return { exitCode: 1, message: `切换到主干 ${mainBranch} 失败: ${detail}` };
+    }
+    if (!this.isAncestor(hotfixBranch, mainBranch)) {
+      try {
+        git(this.root, ['merge', '--no-ff', '--no-edit', hotfixBranch], { stdio: 'pipe' });
+      } catch (err) {
+        try {
+          git(this.root, ['merge', '--abort'], { stdio: 'ignore' });
+        } catch {
+          // 无进行中的 merge 时忽略
+        }
+        const detail = err instanceof Error ? err.message : String(err);
+        return {
+          exitCode: 1,
+          message: `将 ${hotfixBranch} 合并到 ${mainBranch} 失败（已尝试 abort）: ${detail}`,
+        };
+      }
+    }
+
+    // ② 主干上打 annotated tag：已存在且指向主干头 ⇒ 续跑跳过；指向别处 ⇒ 阻断（版本号错或已发过）
+    const tag = `${gitConfig(this.root, 'gitflow.prefix.versiontag') ?? 'v'}${version}`;
+    const existingTagCommit = this.tagCommit(tag);
+    if (existingTagCommit === null) {
+      try {
+        git(this.root, ['tag', '-a', tag, '-m', `Hotfix ${version}`], { stdio: 'pipe' });
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        return { exitCode: 1, message: `在 ${mainBranch} 上创建 tag ${tag} 失败: ${detail}` };
+      }
+    } else if (existingTagCommit !== this.commitOf(mainBranch)) {
+      return {
+        exitCode: 1,
+        message: `tag ${tag} 已存在且不指向 ${mainBranch} 当前提交，请人工确认版本号`,
+      };
+    }
+
+    // ③ 主干回合 develop：无 develop ⇒ 跳过；冲突 abort（tag 已打、主干已合，人工解决后续跑）
+    let developMerged = false;
+    if (this.localBranchExists('develop')) {
+      try {
+        git(this.root, ['checkout', 'develop'], { stdio: 'pipe' });
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        return { exitCode: 1, message: `切换到 develop 失败: ${detail}` };
+      }
+      if (!this.isAncestor(mainBranch, 'develop')) {
+        try {
+          git(this.root, ['merge', '--no-ff', '--no-edit', mainBranch], { stdio: 'pipe' });
+        } catch (err) {
+          try {
+            git(this.root, ['merge', '--abort'], { stdio: 'ignore' });
+          } catch {
+            // 无进行中的 merge 时忽略
+          }
+          const detail = err instanceof Error ? err.message : String(err);
+          return {
+            exitCode: 1,
+            message: `主干回合 develop 失败（已尝试 abort；tag ${tag} 已打、主干已合，人工解决冲突后续跑）: ${detail}`,
+          };
+        }
+      }
+      developMerged = true;
+    }
+
+    // ④ 主干回合 release/*：同一时间只允许 1 个 release 分支——0 个 ⇒ 跳过；
+    //    1 个 ⇒ 回合；多于 1 个属异常状态（上一条未 finish），阻断报告，冲突 abort（同③报告）
+    let releaseBranch: string | null = null;
+    const releases = this.listLocalBranches('release/');
+    if (releases.length > 1) {
+      return {
+        exitCode: 1,
+        message: `存在 ${releases.length} 个 release 分支（${releases.join('、')}），违反「同一时间只允许 1 个 release 分支」约定：请先人工 finish 或删除多余 release 分支后再重跑（tag ${tag} 已打、主干已合，不回滚）`,
+      };
+    }
+    if (releases.length === 1) {
+      releaseBranch = releases[0];
+      try {
+        git(this.root, ['checkout', releaseBranch], { stdio: 'pipe' });
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        return { exitCode: 1, message: `切换到 ${releaseBranch} 失败: ${detail}` };
+      }
+      if (!this.isAncestor(mainBranch, releaseBranch)) {
+        try {
+          git(this.root, ['merge', '--no-ff', '--no-edit', mainBranch], { stdio: 'pipe' });
+        } catch (err) {
+          try {
+            git(this.root, ['merge', '--abort'], { stdio: 'ignore' });
+          } catch {
+            // 无进行中的 merge 时忽略
+          }
+          const detail = err instanceof Error ? err.message : String(err);
+          return {
+            exitCode: 1,
+            message: `主干回合 ${releaseBranch} 失败（已尝试 abort；tag ${tag} 已打，人工解决冲突后续跑）: ${detail}`,
+          };
+        }
+      }
+    }
+
+    // ⑤ 删除 hotfix 分支（经典 finish 语义；-d 拒删未合并分支，失败保留并如实报告）
+    let branchDeleted = false;
+    try {
+      git(this.root, ['branch', '-d', hotfixBranch], { stdio: 'pipe' });
+      branchDeleted = true;
+    } catch {
+      branchDeleted = false;
+    }
+
+    return {
+      exitCode: 0,
+      payload: {
+        main_branch: mainBranch,
+        hotfix_branch: hotfixBranch,
+        tag,
+        develop_merged: developMerged,
+        release_branch: releaseBranch,
+        branch_deleted: branchDeleted,
+      },
+    };
+  }
+
+  /**
+   * 只读建议下一个 hotfix 版本号：取主干（master/main）上已合并的最新版本 tag
+   * （前缀读 `gitflow.prefix.versiontag` 缺省 `v`），末段 +1 作为建议值；
+   * 主干无版本 tag 时 suggested_version 为 null（由用户自由输入）。不动 git 状态。
+   */
+  async suggestHotfixVersion(): Promise<HotfixVersionSuggestResult> {
+    const resolved = await resolveRepoAndMain(this.root);
+    if (!resolved.ok) return resolved.result;
+    const { mainBranch } = resolved;
+
+    const prefix = gitConfig(this.root, 'gitflow.prefix.versiontag') ?? 'v';
+    let tags: string[];
+    try {
+      tags = git(this.root, ['tag', '--merged', mainBranch])
+        .split('\n')
+        .map((t) => t.trim())
+        .filter(Boolean);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      return { exitCode: 1, message: `读取 tag 列表失败: ${detail}` };
+    }
+
+    // 只认「前缀 + 纯数字段」的版本 tag（v1.3.0）；带后缀（v1.3.1-rc1）或非版本的跳过
+    const versioned = tags
+      .filter((t) => t.startsWith(prefix))
+      .map((t) => ({ tag: t, segments: parseVersionSegments(t.slice(prefix.length)) }))
+      .filter((v) => v.segments.length > 0)
+      .sort((a, b) => compareVersionSegmentsDesc(a.segments, b.segments));
+
+    if (versioned.length === 0) {
+      return {
+        exitCode: 0,
+        payload: { main_branch: mainBranch, prefix, latest_tag: null, suggested_version: null },
+      };
+    }
+
+    const latest = versioned[0];
+    const suggested = [...latest.segments];
+    suggested[suggested.length - 1] += 1;
+    return {
+      exitCode: 0,
+      payload: {
+        main_branch: mainBranch,
+        prefix,
+        latest_tag: latest.tag,
+        suggested_version: suggested.join('.'),
+      },
+    };
+  }
+
+  /** `a` 是否为 `b` 的祖先（含相等）；git 异常按「否」处理。 */
+  private isAncestor(a: string, b: string): boolean {
+    try {
+      git(this.root, ['merge-base', '--is-ancestor', a, b], { stdio: 'ignore' });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** tag 指向的提交 SHA；tag 不存在返回 null。 */
+  private tagCommit(tag: string): string | null {
+    try {
+      return git(this.root, ['rev-parse', `${tag}^{commit}`]).trim();
+    } catch {
+      return null;
+    }
+  }
+
+  /** 指定分支头提交的 SHA。 */
+  private commitOf(branch: string): string {
+    return git(this.root, ['rev-parse', '--verify', branch]).trim();
+  }
+
+  /**
    * 切换到**已存在**的本地分支（不建分支）；脏工作区则阻断——
    * 调用方（技能的「切换前检查」）应先让用户在提交 / stash 之间选择。
    */
@@ -528,5 +840,40 @@ export class GitFlow {
       return { exitCode: 1, message: `git stash 失败: ${detail}` };
     }
     return { exitCode: 0, payload: { stashed: true } };
+  }
+
+  /**
+   * 在当前分支提交全部变更（含未跟踪文件）：`git add -A` + `git commit`。
+   * 工作区本来就干净时不动 git，返回 committed=false（幂等）。
+   * 提交信息 = subject（首行）+ 可选 body（正文）；只做本地提交，不 push。
+   */
+  async commitAll(subject: string, body?: string): Promise<CommitAllResult> {
+    const trimmed = subject?.trim();
+    if (!trimmed) {
+      return { exitCode: 1, message: '提交信息（subject）不能为空' };
+    }
+    if (!this.isWorkingTreeDirty()) {
+      return { exitCode: 0, payload: { committed: false } };
+    }
+    try {
+      git(this.root, ['add', '-A'], { stdio: 'pipe' });
+      const commitArgs = ['commit', '-m', trimmed];
+      if (body?.trim()) commitArgs.push('-m', body.trim());
+      git(this.root, commitArgs, { stdio: 'pipe' });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      return { exitCode: 1, message: `git commit 失败: ${detail}` };
+    }
+    let sha = '';
+    let branch = '';
+    try {
+      sha = git(this.root, ['rev-parse', 'HEAD'], { stdio: 'pipe' }).toString().trim();
+      branch = git(this.root, ['rev-parse', '--abbrev-ref', 'HEAD'], { stdio: 'pipe' })
+        .toString()
+        .trim();
+    } catch {
+      // 元信息取不到不阻断：提交本身已成功
+    }
+    return { exitCode: 0, payload: { committed: true, sha, branch } };
   }
 }

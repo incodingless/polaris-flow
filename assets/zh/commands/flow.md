@@ -167,7 +167,7 @@ description: Polaris Flow 总入口。按会话注入的询问工具名发问，
     "header": "维护功能",
     "multiSelect": false,
     "options": [
-      { "label": "M01 · 修复Bug（生产）", "description": "线上 / 生产故障修复，三段通道（诊断与方案·含现场保全与止血确认 → 实现与自验·含独立验证 → 关闭Bug），发布 / 灰度 / 回滚由人在环执行" },
+      { "label": "M01 · 修复Bug（生产）", "description": "线上 / 生产故障修复，三段通道（诊断与方案·含保全材料按单接收 → 实现与自验·含独立验证 → 关闭Bug·含回滚说明物料），发布 / 回滚由运维在隔离环境经发布平台执行" },
       { "label": "M02 · 修复Bug（测试）", "description": "测试环境异常 / 提测后回归失败，三段标准修复（诊断与方案 → 实现与自验 → 关闭Bug）" },
       { "label": "M11 · 评审代码", "description": "对指定范围的代码做系统化审查，识别缺陷（可选 SonarQube 扫描）" },
       { "label": "M12 · 重构代码", "description": "改善代码结构而不改变外部行为（⚠️ 暂不可用）" }
@@ -249,7 +249,7 @@ description: Polaris Flow 总入口。按会话注入的询问工具名发问，
 | **C02** 一般需求 | `polaris{{SKN_SPR}}coding{{SKN_SPR}}normal`（薄编排） | **声明 `normal` 档**：同上 |
 | **C03** 复杂需求 | `polaris{{SKN_SPR}}coding{{SKN_SPR}}strict`（薄编排） | **声明 `strict` 档**：同上 |
 | **C09** 自动判断 | `polaris{{SKN_SPR}}coding{{SKN_SPR}}intake` | **不声明档位**：只交接 `需求内容` + `附加上下文`。`intake` 的 Step 2 做入口粗判（信息不足 → 默认 `standard`）→ 建任务（`workflow.mode` = 粗判档）→ 转交本档序列**首段** `polaris{{SKN_SPR}}coding{{SKN_SPR}}specify`。三档的阶段链与产物见下方「开发类三档的阶段链与产物」 |
-| **M01** 修复生产Bug | `polaris{{SKN_SPR}}debug{{SKN_SPR}}diagnose` | 预声明通道 `hotfix`；diagnose（诊断与方案·含现场保全与止血确认）→ patch（实现与自验·含五维独立验证）→ closeout（关闭Bug + 自有收尾归档）。**通道由 diagnose 的场景分流步判定**，预声明只是用户的第一意图。独立入口命令：`/psfl{{CMD_SPR}}maintance{{CMD_SPR}}hotfix` |
+| **M01** 修复生产Bug | `polaris{{SKN_SPR}}debug{{SKN_SPR}}diagnose` | 预声明通道 `hotfix`；diagnose（诊断与方案·含保全材料按单接收）→ patch（实现与自验·含五维独立验证）→ closeout（关闭Bug + 自有收尾归档）。**通道由 diagnose 的场景分流步判定**，预声明只是用户的第一意图。独立入口命令：`/psfl{{CMD_SPR}}maintance{{CMD_SPR}}hotfix` |
 | **M02** 修复测试Bug | `polaris{{SKN_SPR}}debug{{SKN_SPR}}diagnose` | 预声明通道 `bugfix`；diagnose → patch → closeout（同上）。**自有收尾**归档到 `docs/troubleshooting/<issue_id>/`（不使用 openspec，不交 ship）。独立入口命令：`/psfl{{CMD_SPR}}maintance{{CMD_SPR}}bugfix` |
 | **M11** 代码评审 | `polaris{{SKN_SPR}}maintance{{SKN_SPR}}codereview` | 对指定范围的代码做系统化审查（正确性 / 安全 / 性能 / 可维护性 / 架构），可按用户选择启用 SonarQube 扫描并按门禁规则判定。**无独立入口命令**，仅经本表路由 |
 | **M12** 重构 | `polaris{{SKN_SPR}}coding{{SKN_SPR}}refactor` | ⚠️ 暂不可用 · 该技能尚未提供 |
@@ -295,7 +295,7 @@ C01–C03 交对应薄编排技能、C09 交 `intake`、M01 / M02 交 `diagnose`
 
 - `intake`：**不消费内容** —— 只做「非空 + 性质判定」的**准入检查**（Step 3）与**入口粗判档**（Step 2），并把原文**原样转交**（Step 4）
 - `specify`：作为澄清输入 —— `tweak` 档 = 轻量调研（`lite-clarify.md`）的起点；`normal` / `strict` 档 = Phase 0 discovery 的 seed
-- debug（M01 生产 / M02 测试）：作为故障现象 / 缺陷描述的初始输入。生产的时间线·影响面·变更清单**三对齐**、测试的复现步骤 / 实际结果 / 预期结果 / 环境版本**四要素**统一由 `diagnose` 校验并一次性补全；生产通道的现场保全清单也在 `diagnose` 内产出
+- debug（M01 生产 / M02 测试）：作为故障现象 / 缺陷描述的初始输入。生产的时间线·影响面·变更清单**三对齐**、测试的复现步骤 / 实际结果 / 预期结果 / 环境版本**四要素**统一由 `diagnose` 校验并一次性补全；生产通道的保全材料按单登记也在 `diagnose` 内完成（运维前置保全，单内未附项向修复人索要）
 - prototype（**P01 制作**：蓝图 / 建造 / 交付）：作为「最低输入 6 项 + 可选增强输入」的来源——需求文档已能判断的用户 / 场景 / 一期范围 / 页面功能 / 核心流程不重复询问（`blueprint` 技能的 `references/02 §4.3`）
 - prototype-review（**P02 评审**）：不消费 `需求内容` 作为评审判据，只消费 `附加上下文` 里的原型文件（与可选的需求文档、已确认蓝图）；缺需求文档时按该技能 §三 的「无需求文档取证法」判，不得凭空补需求
 - testing（**T01 编写用例**）：不消费 `需求内容` 作为用例来源——用例来源**严格限定为定稿 PRD**；`附加上下文` 中的 PRD / 交互原型 / 数据库表设计 / 接口清单按 `discovery` 的输入约定读取（后三者缺失不阻断，记 `No-Input`）

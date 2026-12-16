@@ -1,6 +1,6 @@
 /**
- * Worktree 相关 hook 核心：为任务创建隔离 worktree、worktree 内提交并移除。
- * 由 `polaris worktree-create` / `worktree-commit-remove` 调用。
+ * Worktree 相关 hook 核心：为任务创建隔离 worktree、清理已收尾的 worktree。
+ * 由 `polaris worktree-create` / `worktree-remove` 调用。
  */
 import { execFileSync, type StdioOptions } from 'child_process';
 import { mkdir, rename } from 'fs/promises';
@@ -25,12 +25,13 @@ export type CreateResult = {
   message?: string;
 };
 
-export type CommitRemoveResult = {
+export type RemoveWorktreeResult = {
   exitCode: number;
   payload?: {
     worktree_path: string;
+    /** worktree 检出时所在的分支（分支保留，不随 worktree 删除） */
     branch: string;
-    committed: boolean;
+    /** true = 已移除；false = 路径本就不存在（幂等，不动 git） */
     removed: boolean;
   };
   message?: string;
@@ -188,23 +189,21 @@ export async function create(
 }
 
 /**
- * 在 worktree 内 `git add -A` + `commit`（已干净则跳过提交），再从主仓 `worktree remove`。
- * 不 push、不删分支。
+ * 清理已收尾的 worktree：从主仓 `git worktree remove`。
+ * 提交已前移到 `patch` 修复收尾，本函数**不提交**——脏区（含未跟踪文件）阻断防丢代码，
+ * 须回 patch 补确认与提交后再清理；分支保留不删；路径不存在则幂等跳过（removed=false）。
  */
-export async function commitAndRemove(
-  worktreePath: string,
-  commitMessage: string,
-): Promise<CommitRemoveResult> {
-  if (!worktreePath || !commitMessage?.trim()) {
+export async function removeWorktree(worktreePath: string): Promise<RemoveWorktreeResult> {
+  if (!worktreePath?.trim()) {
     return {
       exitCode: 1,
-      message: '用法: worktree-commit-remove <worktree_path> --message <msg>',
+      message: '用法: worktree-remove <worktree_path>',
     };
   }
 
   const wt = path.resolve(worktreePath);
   if (!(await fileExists(wt))) {
-    return { exitCode: 1, message: `worktree 路径不存在: ${wt}` };
+    return { exitCode: 0, payload: { worktree_path: wt, branch: '', removed: false } };
   }
 
   let mainRepo: string;
@@ -219,23 +218,18 @@ export async function commitAndRemove(
     return { exitCode: 1, message: `无法解析主仓或当前分支: ${detail}` };
   }
 
-  let committed = false;
   let dirty: string;
   try {
     dirty = git(wt, ['status', '--porcelain']).trim();
   } catch {
     return { exitCode: 1, message: 'git status 异常' };
   }
-
   if (dirty) {
-    try {
-      git(wt, ['add', '-A'], { stdio: 'pipe' });
-      git(wt, ['commit', '-m', commitMessage.trim()], { stdio: 'pipe' });
-      committed = true;
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      return { exitCode: 1, message: `worktree 内提交失败: ${detail}` };
-    }
+    return {
+      exitCode: 1,
+      message:
+        'worktree 存在未提交的变动——提交已前移到 patch 修复收尾，请回 patch 1.6 补确认与提交后再清理（防丢代码）',
+    };
   }
 
   try {
@@ -247,11 +241,10 @@ export async function commitAndRemove(
       const detail = err instanceof Error ? err.message : String(err);
       return {
         exitCode: 1,
-        message: `git worktree remove 失败（已提交=${committed}）: ${detail}`,
+        message: `git worktree remove 失败: ${detail}`,
         payload: {
           worktree_path: wt,
           branch,
-          committed,
           removed: false,
         },
       };
@@ -263,7 +256,6 @@ export async function commitAndRemove(
     payload: {
       worktree_path: wt,
       branch,
-      committed,
       removed: true,
     },
   };

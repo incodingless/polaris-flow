@@ -1,6 +1,6 @@
 ---
 name: polaris{{SKN_SPR}}debug{{SKN_SPR}}diagnose
-description: "缺陷修复通道的「诊断与方案」阶段（合并了原定性 + 定位 + 方案三步）：把用户口述的缺陷/故障变成可核对的证据并分流场景，确认根因、产出 RCA 报告，再确定修复方案与 tasks.md。支持 Jira 问题单接入（优先 Jira MCP 读取，失败则手动补充；issue_id 直接用 Jira 单号）。测试通道完成四要素校验、反馈回路复现、根因分析、修复方案；生产通道完成现场保全、时间线/影响面/变更清单三对齐（复现可选）、根因分析、含回退路径的修复方案。产物：diagnose-brief.md（证据附录）+ rca-report.md（根因报告，单一根因或多候选）+ tasks.md。用户要求：复现某个缺陷、确认某个报错、帮我复现测试环境的异常、定位 bug 根因、分析报错调用链、设计修复方案、评估影响面、线上故障先保全现场、按 Jira 单号处理缺陷，或从缺陷修复入口命令（maintance 的 `bugfix` / `hotfix`）进入时使用——本技能是缺陷修复的**唯一入口与起点**，两条通道由本技能的分流步**询问用户并经人指定**（不由 AI 推断）。不触发：改代码与独立验证（走 polaris{{SKN_SPR}}debug{{SKN_SPR}}patch）、收尾归档（走 polaris{{SKN_SPR}}debug{{SKN_SPR}}closeout）。"
+description: "缺陷修复通道的「诊断与方案」阶段（合并了原定性 + 定位 + 方案三步）：把用户口述的缺陷/故障变成可核对的证据并分流场景，确认根因、产出 RCA 报告，再确定修复方案与 tasks.md。支持 Jira 问题单接入（优先 Jira MCP 读取，失败则手动补充；issue_id 直接用 Jira 单号）。测试通道完成四要素校验、反馈回路复现、根因分析、修复方案；生产通道完成保全材料按单接收（运维前置保全，缺项向修复人索要）、时间线/影响面/变更清单三对齐（复现可选）、根因分析、含回退路径（发布物料）的修复方案。产物：diagnose-brief.md（证据附录）+ rca-report.md（根因报告，单一根因或多候选）+ tasks.md。用户要求：复现某个缺陷、确认某个报错、帮我复现测试环境的异常、定位 bug 根因、分析报错调用链、设计修复方案、评估影响面、线上故障先保全现场、按 Jira 单号处理缺陷，或从缺陷修复入口命令（maintance 的 `bugfix` / `hotfix`）进入时使用——本技能是缺陷修复的**唯一入口与起点**，两条通道由本技能的分流步**询问用户并经人指定**（不由 AI 推断）。不触发：改代码与独立验证（走 polaris{{SKN_SPR}}debug{{SKN_SPR}}patch）、收尾归档（走 polaris{{SKN_SPR}}debug{{SKN_SPR}}closeout）。"
 ---
 
 # 诊断与方案 · 缺陷修复通道 · diagnose
@@ -15,7 +15,7 @@ description: "缺陷修复通道的「诊断与方案」阶段（合并了原定
 - **禁止**把「根因其实是需求有误」当缺陷修（转 `coding/normal` / `coding/tweak`）
 - **issue_id 优先用 Jira 单号**：用户提供 Jira 单号时**直接用单号**（不做 LLM 推荐命名、不追加日期前缀）；无单号才走 kebab-case 命名
 - **Jira 读取兜底**：存在 Jira MCP 但读取失败、或未接入 Jira MCP → 明确告知用户并要求**手动补充问题单内容**，**禁止**凭空编造问题单字段
-- **生产通道（channel=hotfix）专属**：进入即按保全清单**取证并落盘**（`./templates/preservation-checklist.md`，AI 取证、无人回填环节），**抢在止血/重启之前**（止血由运维前置处理，不在本技能范围）；复现降为可选（成功加分、失败不阻塞）；出口以「时间线·影响面·变更清单三对齐」为准
+- **生产通道（channel=hotfix）专属**：生产保全已由**运维前置完成**、材料随 Jira 单提供——本技能**不抢先取证、不做平台拉取、不读生产环境**，按保全清单（`./templates/preservation-checklist.md`）**核对单内材料并登记落盘**，缺项按【索要】要求修复人补充；复现降为可选（成功加分、失败不阻塞）；出口以「时间线·影响面·变更清单三对齐」为准
 - 场景分流（由人指定）与两通道边界见 `./policies/scene-routing.md`；产物契约见 `./references/artifacts.md`；能力分档见 `./policies/capability-tiers.md`；**停顿（暂停等用户选 / 信息索要 / 阻塞报告）见 `./policies/decision-point.md`**
 - **H8**：进入与每个 Step 入口输出 `[polaris-flow 调试]缺陷修复 - diagnose <动作>`
 </HARD-GATE>
@@ -105,8 +105,8 @@ done
 
 **必须把两通道的区别讲清，帮人判断**（见 `./policies/scene-routing.md` 的「bugfix vs hotfix 边界」表）：
 
-- **测试阶段（bugfix）**：走四要素（复现步骤 + 实际结果 + 预期结果 + 环境版本）+ 反馈回路（红可命中确切症状）。工作区可选 worktree。人确认点为「根因 + 方案（仅分叉时）」，无现场保全 / 发布确认等加严项。
-- **线上阶段（hotfix）**：走现场保全取证（进入即做，AI 取证落盘、抢在止血/重启前——止血由运维前置处理，不在本技能范围）+ 时间线/影响面/变更清单三对齐（复现降为可选）+ 回退路径硬门禁 + 独立验证（patch 1.5）+ 发布确认。工作区**必建** hotfix 分支。人确认点为「根因 + 方案 + 发布确认」。
+- **测试阶段（bugfix）**：走四要素（复现步骤 + 实际结果 + 预期结果 + 环境版本）+ 反馈回路（红可命中确切症状）。工作区可选 worktree。人确认点为「根因 + 方案（仅分叉时）」，无保全材料接收 / 回退路径 / 修复结果反馈确认等生产加严项。
+- **线上阶段（hotfix）**：运维已前置完成生产保全——走保全材料**按单接收**（单内已有材料直接登记，缺项【索要】修复人补充）+ 时间线/影响面/变更清单三对齐（优先从单内摘录核对，复现降为可选）+ 回退路径硬门禁（回退方案作为发布物料交运维评审与执行）+ 独立验证（patch 1.5）+ 修复结果反馈确认（closeout）。工作区**必建** hotfix/<版本号> 分支（版本号先问，经典 git-flow 命名）。人确认点为「根因 + 方案 + 修复结果反馈」。
 
 #### Step 2.2 问题单接入（Jira 优先，手动兜底）
 
@@ -126,7 +126,7 @@ done
 
 产物（`.polaris/tasks/`、归档）始终落在**主仓库**；worktree / hotfix 分支只承载**代码改动**。
 
-**本步禁止写任何 state**——运行态初始化统一在 Step 4。git 状态本身就是可自证的产物：中断后重进本步**先探测、幂等采纳**——`.worktree/<issue_id>/` 已存在 ⇒ 采纳其路径与检出分支；当前分支已是目标分支 ⇒ 不再切换；`hotfix/<issue_id>` 已存在且已检出 ⇒ 视为完成，不重建。
+**本步禁止写任何 state**——运行态初始化统一在 Step 4。git 状态本身就是可自证的产物：中断后重进本步**先探测、幂等采纳**——`.worktree/<issue_id>/` 已存在 ⇒ 采纳其路径与检出分支；当前分支已是目标分支 ⇒ 不再切换；`hotfix/<版本号>` 已存在且已检出 ⇒ 视为完成、不重建也不重问版本号（分支名自证版本号）。
 
 **入口快照**（进本步先执行一次，后续判断一律读它的 JSON 字段，不解读裸 git 命令；恒 exit 0）：
 
@@ -199,20 +199,27 @@ WT_EXIT=$?
 
 用户选 B：不动 git（已在目标分支上），输出 `[polaris-flow 调试]缺陷修复 - 未创建隔离工作区，代码改动在 $target_branch 分支上进行。产物落主仓库。`
 
-#### 3.2 生产通道（hotfix）· 基于主干建修复分支（必建，无 worktree 询问）
+#### 3.2 生产通道（hotfix）· 询问版本号 + 基于主干建修复分支（必建，无 worktree 询问）
 
-无论是否 git-flow：基于主干（master/main）独立创建 `hotfix/<issue_id>` 并切换——git-flow 只影响命名约定。**无 worktree 询问**：hotfix 分支即承载改动，修复完成后由 `closeout` 合并回主干。
+经典 git-flow：hotfix 分支以**版本号**命名（`hotfix/<版本号>`），`closeout` 打 tag 与回合时从该名派生——**无论是否 git-flow 都必须先取得版本号**（分支名需要它）；git-flow 是否启用只决定 `closeout` 是否打 tag / 回合 develop·release / 删分支。**无 worktree 询问**：hotfix 分支即承载改动，修复完成后由 `closeout` 收尾。
 
 1. 先走 3.0 切换前检查（建分支要从当前分支切走）
-2. 建分支：
+2. **询问版本号（必答，一次问清，不得默认）**：先取建议值——
 
 ```bash
-HF_RESULT=$(node "$PLUGIN_ROOT/scripts/hotfix-branch-create.mjs" "$issue_id" "$REPO_ROOT")
+VS_RESULT=$(node "$PLUGIN_ROOT/scripts/hotfix-version-suggest.mjs" "$REPO_ROOT")
+```
+
+   `$VS_RESULT` 含 JSON（`main_branch` / `prefix` / `latest_tag` / `suggested_version`）：`suggested_version` 非空 → 向用户展示「主干最新 tag 为 `<latest_tag>`，建议版本 `<suggested_version>`」并让用户确认或改写；为 null（主干无版本 tag）→ 直接请用户给出版本号。**不得手算建议值**（以脚本输出为准）。分支 `hotfix/<版本号>` 已存在 ⇒ 该版本已发过，**回本段重新询问**并提示「该版本分支已存在」。
+3. 建分支：
+
+```bash
+HF_RESULT=$(node "$PLUGIN_ROOT/scripts/hotfix-branch-create.mjs" "<version>" "$REPO_ROOT")
 HF_EXIT=$?
 ```
 
 - `HF_EXIT != 0` → **阻断**，stderr 含失败原因（常见：分支已存在 / git 异常；脏工作区已被 3.0 拦在前面）。**报告阻塞原因与恢复条件**，收到用户回复再重跑本段。此处**不得伪造选项**——这不是决策点。
-- `HF_EXIT == 0` → `$HF_RESULT` 含 JSON（`main_branch` / `hotfix_branch`），记下来供 Step 4；输出 `[polaris-flow 调试]缺陷修复 - 已基于主干（<main_branch>）创建修复分支，分支名：<hotfix_branch>`
+- `HF_EXIT == 0` → `$HF_RESULT` 含 JSON（`main_branch` / `hotfix_branch`），记下来供 Step 4（`<version>` = 分支名去掉 `hotfix/` 前缀）；输出 `[polaris-flow 调试]缺陷修复 - 已基于主干（<main_branch>）创建修复分支，分支名：<hotfix_branch>`
 
 ### Step 4：运行态初始化（state 收拢写入）
 
@@ -250,7 +257,13 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set runtime.plan.worktree_decision=declined
 ```
 
-**hotfix**：不写 worktree 字段、无 worktree 路径可同步（`patch` 以主仓当前分支为准，`closeout` 按 `hotfix/<issue_id>` 合并）。
+**hotfix**：不写 worktree 字段、无 worktree 路径可同步（`patch` 以主仓当前分支为准）；**写入版本号**（`closeout` 凭它合并 / 打 tag / 回合，分支名 = `hotfix/<version>`）：
+
+```bash
+node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
+  --repo-root "$REPO_ROOT" --kind debug --task-id "$issue_id" \
+  --set hotfix.version="$hotfix_version"
+```
 
 最后进入阶段：
 
@@ -269,12 +282,12 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 3. **预期结果**
 4. **环境版本**（分支 / commit、服务版本、配置、数据状态）
 
-**生产通道（hotfix）· 故障信息聚合**——先拿三样再谈根因：
+**生产通道（hotfix）· 故障信息核对（三对齐）**——运维提单时通常已采集，**先从 Jira 单摘录核对，缺项再一次问全**（向修复人要）：
 1. **时间线**（异常起始 / 扩散 / 峰值点）
 2. **影响面**（受影响用户量 / 功能范围 / 损失等级）
 3. **变更清单**（故障窗口内的代码发布 / 配置 / 依赖 / 数据变更）
 
-用户只给「XX 功能坏了」这类描述时，先输出缺口清单再问。
+变更清单技能可用 `git log` / `git blame` 自查补全（A 档）；单内无时间线 / 影响面时不得靠推测补齐。用户只给「XX 功能坏了」这类描述时，先输出缺口清单再问。
 
 ### Step 6：证据结构化 + 历史同类
 
@@ -285,7 +298,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 
 #### 7.1 落盘问题档案
 
-必读 `read_file` `./templates/diagnose-brief-template.md`，按骨架写 `$REPO_ROOT/.polaris/tasks/<issue_id>/diagnose-brief.md`（缺陷信息 + 四要素/三对齐 + 证据提取 + 复现段/现场保全段）。`issue_id` 为 Jira 单号时，在「缺陷信息」节记录单号与 Step 2 的读取来源。
+必读 `read_file` `./templates/diagnose-brief-template.md`，按骨架写 `$REPO_ROOT/.polaris/tasks/<issue_id>/diagnose-brief.md`（缺陷信息 + 四要素/三对齐 + 证据提取 + 复现段/保全材料登记段）。`issue_id` 为 Jira 单号时，在「缺陷信息」节记录单号与 Step 2 的读取来源。
 
 **脱敏纪律**：凡展示或落盘的命令输出 / 日志 / 截图，密钥、token、认证头、内网地址等敏感值先替换为 `<REDACTED>`；凭证走环境变量（构建命令时引用 env，不把凭据写进档案）；引用长输出只取**有信号行**，不整段倾倒。脱敏后不足以定位时，向用户明说并索要。
 
@@ -305,16 +318,16 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 - 执行并把**原始输出**（含栈、错误码、时间戳；**落盘前脱敏**，见 7.1）原样粘入 `diagnose-brief.md`「复现」段；最小化到单点，逐步剥掉无关输入与依赖，**剩下的每项都必须是承重的**（去掉任意一项回路就转绿才算最小）
 - **无法建环**：停下、显式声明，**列出已试手段清单**，向用户索要：(a) 能复现该缺陷的环境 (b) 脱敏现场产物（HAR / 日志转储 / 带时间戳录屏）(c) 加临时埋点的许可；**未建环不进入 Step 8**，不得无回路空想根因
 
-**生产通道（hotfix）· 现场保全取证 + 三对齐（复现可选）**
-- 必读 `./templates/preservation-checklist.md`，**由本技能按清单逐项取证并直接写入** `diagnose-brief.md`「现场保全」段（原始证据原样）；取不到的项标「未取得 + 原因」走【索要】向用户要，拿到后由技能落盘——**无「人执行 + 人回填」环节**
-- 核对**时间线 / 影响面 / 变更清单三对齐**（三者能互相印证）
+**生产通道（hotfix）· 保全材料按单登记 + 三对齐（复现可选）**
+- 必读 `./templates/preservation-checklist.md`，按清单**核对 Jira 单内已附材料并直接写入** `diagnose-brief.md`「保全材料登记」段（原始证据原样）；运维已前置保全，技能**不做平台主动拉取、不读生产环境**；单内未附的项标「未取得 + 原因」走【索要】向修复人要，拿到后由技能落盘
+- 核对**时间线 / 影响面 / 变更清单三对齐**（三者能互相印证；优先从单内摘录，变更清单可 `git log` 自查补全）
 - 复现**可选**：类生产 / 预发布能稳定复现 → 加分项写入「复现」段；无法复现 → 标注「未复现 + 原因」，**不阻塞**（靠证据充分性兜底，见 Step 8 根因分析）
 
 #### 7.3 出口门禁
 
 **测试通道（技能自证）**：四要素齐全 + 场景由人指定为测试 + `diagnose-brief.md` 落盘 + `state.yaml` 初始化 + **反馈回路达标**（红可命中确切症状 + 确定，或偶发缺陷复现率已提到可调试）。
 
-**生产通道（技能自证）**：故障信息聚合齐全 + 时间线/影响面/变更清单**三对齐** + 现场保全段已落盘（已取证项 + 未取得项及原因）+ `diagnose-brief.md` 落盘 + `state.yaml` 初始化（`channel=hotfix`）。复现为可选加分项，缺失不阻塞；类生产环境能建反馈回路时按测试通道同标准。
+**生产通道（技能自证）**：故障信息核对齐全 + 时间线/影响面/变更清单**三对齐** + 保全材料登记段已落盘（单内已有项 + 缺项及索要状态）+ `diagnose-brief.md` 落盘 + `state.yaml` 初始化（`channel=hotfix`）。复现为可选加分项，缺失不阻塞；类生产环境能建反馈回路时按测试通道同标准。
 
 ### Step 8：根因分析
 
@@ -331,7 +344,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 
 #### 8.3 单假设收敛（默认路径）
 
-**先广度生成、再串行验证**（参考 grill `diagnosing-bugs` Phase 3 + superpowers Phase 3，二者组合）：
+**先广度生成、再串行验证**：
 
 0. **先内部生成 3–5 个可证伪假设并排序**，再开始验证——只生成一个会锚定在第一个看似合理的想法上。每个假设必须**可证伪**、写明预测：「若 `<X>` 是因，则 `<改 Y>` 会让缺陷消失 / `<改 Z>` 会让它更糟」；说不出预测的是感觉不是假设，丢弃或打磨。假设排序列表**展示给用户但不阻塞**——用户常有能即时重排的领域知识（「我们刚发过 #3 涉及的版本」）或知道哪些已排除；展示后即按序继续
 1. **按排序一次只验一个假设**，不得叠加多个修复：
@@ -359,14 +372,13 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 
 用户回复后**回填** `diagnose-brief.md` 的「根因确认」段（`A 正确:<ISO>` / `B 存疑:<理由>` / `C 场景有误:<通道>`）——恢复清单据此判断门禁是否已过，**不得**只留在会话记忆里。
 
-
 ### Step 9：设计修复方案
 
 #### 9.1 最小修复方案 + 影响面
 
 - 只改与缺陷直接相关的代码路径，明确「改 / 加 / 删」与「**不做什么**」
 - 影响面逐项判断：上游调用方、下游依赖、关联模块、对外接口、共享数据结构
-- **生产通道（channel=hotfix）**：同步设计**回退路径**（代码回滚 + 数据回滚 + 特性开关）并写进方案；不具备回滚条件 → 本段不过
+- **生产通道（channel=hotfix）**：同步设计**回退路径**（代码回滚 + 数据回滚脚本 + 特性开关）并写进方案；回退路径作为**发布物料**的一部分，随发布包 / SQL 脚本一并交运维评审与执行（运维在隔离环境经发布平台操作，研发不直连生产）；不具备回滚条件 → 本段不过
 
 #### 9.2 回归范围
 
