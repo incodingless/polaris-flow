@@ -12,7 +12,7 @@
 | `rca-report.md` | `diagnose` 建 | **根因分析报告（供人裁决）**：人确认根因的对象、修复方案的输入；两态——单一根因（默认）/ 多候选（收敛失败降级），见下 |
 | `tasks.md` | `diagnose` 建 | 必须过 `tasks-lint` |
 | `verification.md` | `patch` 建并分写「自验」「独立验证」两节 | 命令 + 原始输出 + 结论，三件套 |
-| `bugfix-report.md` | `closeout` 建 | 交付结论报告（根因与证据链**引用** `rca-report.md`，不重述）；`` 需 `mkdir -p` |
+| `bugfix-report.md` | `closeout` 建 | 交付结论报告（根因与证据链**引用** `rca-report.md`，不重述）；`<issue_id>/reviews/` 需 `mkdir -p`（评审要点目录） |
 | `state.yaml` | 初始化建 | 运行态 + `regressions[]` 回退留痕 |
 
 归档：`docs/troubleshooting/<issue_id>/`（扁平放 `diagnose-brief.md` / `rca-report.md` / `tasks.md` / `bugfix-report.md`，**复制不移动**），并追加一行摘要到 `docs/troubleshooting/INDEX.md`。归档**回读校验 5 项**（4 个文件 + `INDEX.md`）。

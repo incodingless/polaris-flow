@@ -1,6 +1,6 @@
 ---
 name: polaris{{SKN_SPR}}debug{{SKN_SPR}}closeout
-description: "缺陷修复通道的「关闭Bug」阶段：交付打包 + 收尾归档。生成交付报告（bugfix-report.md，根因节引用 rca-report 不重述）与评审要点，出口门禁自检，归档到 docs/troubleshooting/<issue_id>/ 并追加 INDEX.md 一行，回读校验后 git 收尾（bugfix 清理 worktree / hotfix 合并主干，git-flow 启用时打 tag 并回合 develop·release·删分支）；修复改动的提交已在 patch 完成。用户要求：收尾这个缺陷修复、生成修复报告、归档修复记录、准备提交，或承接 debug:patch 时使用。不触发：改代码（走 polaris{{SKN_SPR}}debug{{SKN_SPR}}patch）、定位根因（走 polaris{{SKN_SPR}}debug{{SKN_SPR}}diagnose）。"
+description: "缺陷修复-关闭Bug阶段：生成交付报告与评审要点并完成资料归档。当用户要求：收尾这个缺陷修复（合并 hotfix 分支 / 清理缺陷 worktree）、生成修复报告、归档修复记录，或承接debug:patch 时使用。"
 ---
 
 # 关闭Bug · 缺陷修复通道 · closeout
@@ -43,8 +43,7 @@ RTID_EXIT=$?
 - **多个匹配**：**暂停等用户选**——列出候选让用户选择
 - **零匹配**：阻断，提示「未找到 关闭 Bug 阶段的 active change，请先执行 /polaris{{SKN_SPR}}debug{{SKN_SPR}}patch」
 
-> 若选择的任务已是 `phase=closeout`（中断续跑），可从中断点续跑；不得重新筛成「零匹配」。
-> 若上次中断在“关单”中（`closeout.status=in_progress`），从中断点续跑；不得因「已是 closeout」而报零匹配。
+> 中断续跑（任务已是 `phase=closeout` 或 `closeout.status=in_progress`）：从中断点续跑，不得因「已是 closeout」而报零匹配。
 
 **入口校验**（已完成 → 阻断重跑）：
 
@@ -108,7 +107,7 @@ cp "$TASK/bugfix-report.md" "$ARCHIVE/"
 
 **测试通道（bugfix）**
 
-- **建了 worktree**（`state.yaml` 的 `worktree.created_by_polaris_flow=true`）：清理 worktree（分支保留，提交已由 patch 在 worktree 内完成）：
+- **建了 worktree**（`state.yaml` 的 `worktree.created_by_polaris_flow=true`）：清理 worktree（分支保留）：
 
 ```bash
 WT_REMOVE_RESULT=$(node "$PLUGIN_ROOT/scripts/worktree-remove.mjs" "$worktree_path")
@@ -118,9 +117,9 @@ WT_REMOVE_EXIT=$?
   - `WT_REMOVE_EXIT != 0` → **阻断**，stderr 有原因（脏区 ⇒ 说明 patch 段提交缺失，回 `debug:patch` 1.6 补确认与提交，**不得**由本技能代提交或强删）
   - `WT_REMOVE_EXIT == 0` → `$WT_REMOVE_RESULT` 含 JSON（`removed` / `branch`，`removed=false` = 路径本就不存在的幂等跳过）；分支保留（历史可追溯）
 
-- **未建 worktree**：无 git 动作（patch 已在目标分支提交），直接跳过。
+- **未建 worktree**：无 git 动作，直接跳过。
 
-**生产通道（hotfix）**——版本号读 `state.yaml` 的 `hotfix.version`（缺失 ⇒ **阻断**，回 `debug:diagnose` 3.2 补问）；修复改动已在 `patch` 1.6 提交到 `hotfix/<version>`。
+**生产通道（hotfix）**——版本号读 `state.yaml` 的 `hotfix.version`（缺失 ⇒ **阻断**，回 `debug:diagnose` 3.2 补问）：
 
 - **git-flow 已启用**（`develop` 分支存在）→ 走经典 hotfix finish（合并 + 打 tag + 回合 develop·release + 删分支；**约定同一时间只允许 1 个 release 分支**——存在多个时脚本阻断，先人工 finish 或删除多余 release 分支再重跑）：
 
@@ -142,15 +141,13 @@ MERGE_EXIT=$?
   - `MERGE_EXIT != 0` → **阻断**，stderr 有原因（脏工作区 ⇒ 回 `debug:patch` 1.6 补提交）
   - `MERGE_EXIT == 0` → `$MERGE_RESULT` 含 JSON（`main_branch` / `source_branch`）
 
-> 仅本地 git 操作（`merge` / `tag` / worktree 清理；提交已前移 patch）；`push` / 远端 PR 一律不代执行，交用户。
-
 ### Step 5：生产通道专属：修复结果反馈 + 回滚说明（仅 channel=hotfix）
 
 必读 `./templates/release-runbook.md`，产出**回滚说明**作为发布物料（运维经发布平台提交发布申请时随发布包 / SQL 脚本一并携带、过发布前评审）；**暂停等修复人反馈修复结果**（A 修复验证通过，回滚说明一并交运维提发布申请 / B 未通过，回流处理）。发布 / 回滚由**运维在隔离环境经发布平台执行**，技能不执行、不参与评审与观测窗口；不得把「建议回滚」写成「已回滚」。
 
 ## 出口门禁
 
-**技能自证**：交付物齐全 + 归档回读 5 项通过 + 提交信息与评审要点已产出 + **本任务已 `delete-active` 移出活跃列表**。
+**技能自证**：交付物齐全 + 归档回读 5 项通过 + 评审要点已产出（报告引用 `patch` 的提交 SHA）+ **本任务已 `delete-active` 移出活跃列表**。
 
 ## 收尾
 
@@ -179,7 +176,7 @@ node "$PLUGIN_ROOT/scripts/workflow-entry.mjs" delete-active --kind debug --skil
 ## 上下文压缩恢复
 
 重载：`task_id`、`.polaris/tasks/<issue_id>/bugfix-report.md` 是否落盘、归档目录与回读校验结果、
-`state.yaml` 的 `runtime.patch` / `runtime.closeout`、git 收尾（提交 / 合并 / worktree 清理）是否完成、是否已 `delete-active`。
+`state.yaml` 的 `runtime.patch` / `runtime.closeout`、git 收尾（合并 / 打 tag / worktree 清理）是否完成、是否已 `delete-active`。
 
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 **Step 1–2** → 核对报告模板第 8 节清单，缺哪补哪
@@ -190,7 +187,4 @@ node "$PLUGIN_ROOT/scripts/workflow-entry.mjs" delete-active --kind debug --skil
 
 ## 自动衔接下一阶段
 
-本技能是**链路终点**，因此**不调用** `polaris-flow state next`：收尾步已 `delete-active` 移除本任务的
-`debug_tasks[]` 条目，调用只会得到 `NEXT: done`。
-
-调试链路 `diagnose → patch → closeout` **到此结束**，没有后续阶段技能。
+本技能是**链路终点**：不调用 `polaris-flow state next`（收尾步已 `delete-active`，调用只会得到 `NEXT: done`）；调试链路 `diagnose → patch → closeout` 到此结束，没有后续阶段技能。
