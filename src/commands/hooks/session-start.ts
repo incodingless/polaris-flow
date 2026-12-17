@@ -29,7 +29,7 @@ import { runSessionStart, type SessionStartPaths } from '../../core/hooks/sessio
 import {
   buildSubagentProbeSnapshot,
   type SubagentProbeSnapshot,
-} from '../../core/subagent/scan-agents.js';
+} from '../../core/platform/subagent/scan-agents.js';
 import { hookDebug } from './handler/debug-log.js';
 import type { HostHookEventHandler, HostHookEventResult } from './handler/host-hook-handler.js';
 

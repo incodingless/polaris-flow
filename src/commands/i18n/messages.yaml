@@ -32,15 +32,18 @@ detected:
 noPlatforms:
   en: No platforms selected. Exiting.
   zh: 未选择任何平台，退出。
-agentsMdPrompt:
-  en: Generate AGENTS.md (project-level AI collaboration doc)?
-  zh: 是否生成 AGENTS.md（项目级 AI 协作文档）？
-agentsMdOverwrite:
-  en: AGENTS.md already exists. Overwrite it?
-  zh: AGENTS.md 已存在，是否覆盖？
-agentsMdEmptyProject:
-  en: 'No project structure detected (no manifest file) — skipped AGENTS.md. Re-run `polaris init --agents` after scaffolding.'
-  zh: '尚未建立工程结构（未检测到技术栈清单），已跳过 AGENTS.md 生成；建立结构后重跑 `polaris init --agents`'
+agentsRuleCreated:
+  en: 'Created AGENTS.md with the code-graph retrieval rule'
+  zh: 已创建 AGENTS.md（含代码检索规则）
+agentsRuleAppended:
+  en: 'Appended the code-graph retrieval rule to AGENTS.md'
+  zh: 已在 AGENTS.md 末尾追加代码检索规则
+agentsRuleAlready:
+  en: 'AGENTS.md already contains the code-graph retrieval rule; skipped'
+  zh: AGENTS.md 已含代码检索规则，跳过
+agentsRuleSourceMissing:
+  en: 'Code-graph rule template not found; skipped AGENTS.md rule'
+  zh: 未找到代码检索规则模板，跳过 AGENTS.md 规则写入
 overwriteChoice:
   en: What to do?
   zh: 如何处理？
@@ -547,9 +550,6 @@ optOverwrite:
 optSkipExisting:
   en: skip existing components
   zh: 跳过已有组件
-optAgents:
-  en: generate project-level AGENTS.md
-  zh: 生成项目级 AGENTS.md
 optLangInit:
   en: 'skill language: zh or en'
   zh: '技能语言：zh 或 en'

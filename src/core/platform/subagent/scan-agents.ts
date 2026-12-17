@@ -5,8 +5,8 @@
 import { readdir, readFile, stat } from 'fs/promises';
 import path from 'path';
 
-import { resolveSubagentCapability, type PlatformDegradation } from '../platform/platforms.js';
-import { normalizeAgentToolNames } from '../platform/tools.js';
+import { resolveSubagentCapability, type PlatformDegradation } from '../platforms.js';
+import { normalizeAgentToolNames } from '../tools.js';
 
 /** probe 输出中的单个 agent 条目 */
 export type SubagentAgentEntry = {

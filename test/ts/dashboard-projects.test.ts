@@ -19,7 +19,7 @@ import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { addProject, listProjects } from '../../src/dashboard/api/projects.js';
-import { registerProject } from '../../src/core/projects/registry.js';
+import { registerProject } from '../../src/core/runtime/managed-projects.js';
 
 let registryDir: string;
 let registryFile: string;

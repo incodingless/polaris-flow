@@ -2,16 +2,26 @@
 
 ## What's Changed [0.18.0] - 2026-12-15
 
+### Added
+
+- **`polaris init` 为 Trae 补齐 CodeGraph 使能两件套（MCP 合并 + AGENTS.md 规则）**: Trae 不被 CodeGraph 自带 installer 支持，项目级 MCP 配置此前从未真正写入（见 Fixed）。现 project 范围的 init 自动完成两步：① 遍历 `assets/shared/mcps/*.json`，把全部 mcpServers 声明合并进项目根 `.trae/mcp.json`（同名 server 以资产模板覆盖、其余既有条目保留、目标不存在则新建；仅选中 trae / trae-cn 时执行）；② 确保项目根 AGENTS.md 含代码检索规则——项目没有 AGENTS.md 时**不再询问、直接创建**，已有则在末尾追加 `assets/shared/context/CODE_GRAPH_RULE.md` 内容，幂等（已含规则则跳过，重跑 init 不重复追加）。两步均不依赖 codegraph 安装结果——规则自带「工具不可用则回退常规检索」条款，未装成也无死引用。
+- **state.yaml 三方一致性校验接入 CI**: `scripts/check_state_yaml_three_way.py`（state 模板 vs `TaskState` TypeScript 类型 vs 技能 `runtime.*` / `workflow.*` 引用的字段集合校验）此前只能手动运行、未挂任何自动化，且已处于失配状态无人察觉。现 CI 在 Format check 与 Test 之间新增 "State consistency check" 步骤，任何一方漂移直接红灯。
+
 ### Changed
 
-- **`polaris init` 成功后自动把项目登记到全局项目注册表（`~/.polaris/projects.json`）**: 原先项目装完 Polaris 还得去 Dashboard 手动添加才能可视化。现 project 范围且 Polaris 装成时自动登记——别名取目录名（Dashboard 里可改）、同路径重复 init 幂等跳过（不改用户已改过的别名）、登记失败只提示不阻断 init（仍可手动添加）。注册表读写语义从 `src/dashboard/api/projects.ts` 下沉到 `src/core/projects/registry.ts`（core 单源，dashboard 只留传输薄壳），新增 `registerProject` 入口与 4 个单测（登记 / 未 init 拒绝 / 幂等 / 显式别名）。
+- **`polaris init` 成功后自动把项目登记到全局项目注册表（`~/.polaris/projects.json`）**: 原先项目装完 Polaris 还得去 Dashboard 手动添加才能可视化。现 project 范围且 Polaris 装成时自动登记——别名取目录名（Dashboard 里可改）、同路径重复 init 幂等跳过（不改用户已改过的别名）、登记失败只提示不阻断 init（仍可手动添加）。注册表读写语义从 `src/dashboard/api/projects.ts` 下沉到 `src/core/runtime/managed-projects.ts`（core 单源，dashboard 只留传输薄壳），新增 `registerProject` 入口与 4 个单测（登记 / 未 init 拒绝 / 幂等 / 显式别名）。
 - **`polaris uninstall` 在未 init 的项目上可用**：原实现默认只扫 assets 层，刚全局装完、还没在任何项目上 `polaris init` 的用户执行 `polaris uninstall` 只会得到「未检测到可卸载的 Polaris 组件」，整体移除必须自己知道传 `--targets program`。现项目缺 `.polaris/config.yaml` 且用户未显式指定 `--targets` 时自动转为 program 层（卸 `~/.polaris` + 全局 npm 包）并打印说明；显式传了 `--targets` 则尊重用户选择不变。
 
 ### Fixed
 
+- **`polaris init` 修复 Trae 项目级 MCP 配置从未写入的断链**: `codegraphMcpSource()` 硬编码读不存在的 `assets/shared/mcps/mcp.json`（目录里实际只有 `codegraph.json`），源文件判空后静默返回 null——`.trae/mcp.json` 从未被写入，对应单测与实现脱节。现泛化为目录扫描（`installSharedMcpForTrae`，落 `src/core/platform/trae-mcp.ts`）：按文件名排序合并源目录全部 json 声明；同时去掉「仅 codegraph 安装成功才写」的 gate，顺带修复项目已有 `.codegraph` 索引（状态为 skipped）时重跑 init 也不写 MCP 的缺口。补 8 个单测（多文件合并 / 同名覆盖 / 保留旧 server / trae-cn 去重 / global 与无 trae 返回 null / 源目录无效 / 无 server 声明 / 真实 assets 冒烟）。
 - **`polaris uninstall` 修复「删除失败仍报绿色成功 + 摘要无视 npm 卸载成果」**: 有条目删除失败（典型：先前 sudo 安装导致 `~/.polaris/components/` 下目录属主为 root，普通用户 EACCES 删不动）时，原实现照样打绿色「✓ 卸载完成 / 删除 0 项」——既掩盖了失败，又把已成功的 npm 全局包卸载计成 0。现 `UninstallResult` 新增 `failed` 字段逐项记录删除失败的路径；有失败项时汇总改黄色「⚠ 卸载完成（部分条目未删除）」，摘要行并入 npm 全局包卸载计数；EACCES/EPERM 首次出现时直接给出 root 属主成因与手动清理指引（`sudo rm -rf <路径>`）。补单测（chmod 0500 模拟 root 属主：failed 记录 + 提示输出；全成功场景 failed 为空；Windows 跳过）。
 - **离线安装预种脚本（polaris-preseed）修复「属主是 root 时清场报天书 ENOTEMPTY」**: 用户曾用 sudo 执行过安装时，`~/.polaris/components/` 下的目录属主是 root，普通用户重跑安装时 `rmSync` 删不掉里面的内容，报 `ENOTEMPTY, Directory not empty`——完全看不出是权限问题。现 rm 失败时检测目标属主，非当前用户直接给出可操作指引（`sudo chown -R <user>:staff ~/.polaris` 后重跑）；同时 rmSync 加 `maxRetries`/`retryDelay` 抗 macOS 瞬时 ENOTEMPTY（APFS 目录项延迟）。注意：修复随下次打包生效，已发出的离线包请先手动 chown。
 - **`polaris uninstall` 修复 program 层全局命令卸不掉（终端里 polaris / openspec / codegraph 命令残留）**: 原实现按「当前环境的包管理器」直接执行 `npm uninstall -g`，只作用于当前 npm 的全局 prefix——实际包可能装在别的 node 环境（典型：Homebrew node 的 `/opt/homebrew`），导致包与 `<prefix>/bin` 下的命令软链原样留下。现新增 `core/deps/global-uninstall.ts` 按**实际安装位置**探测：① bin 软链反推（unix）——full realpath 命中 `<prefix>/lib/node_modules/<pkg>/` 标准布局 → `npm uninstall -g --prefix <prefix>`；realpath 落在 pnpm `.pnpm` 虚拟 store → `pnpm remove -g`；full realpath 匹配不上时看第一跳软链目标，覆盖 `npm link` 式开发安装（含包更名后目录键与包名不一致的历史链接）——软链入口不交 npm（行为不可靠），改为「删全局模块软链 + 删归属 bin shim」的路径清理项进确认清单（rm 只删链接本身，不触源码仓库）；② 候选 prefix（当前 npm prefix、`~/.polaris/cli`）；③ pnpm 全局 root。全部落空才回落旧的「当前包管理器」行为；卸载后复查 bin 是否仍被 PATH 解析，残留时提示手动清理。补 15 个单测（布局反推 / pnpm store / link 软链 / shim 合并 / 候选 prefix / Windows 布局 / 去重）。
+
+### Removed
+
+- **AGENTS.md 项目画像生成与 `--agents` 交互流退役**: init 不再生成技术栈画像版 AGENTS.md，也不再询问「是否生成 / 是否覆盖」——AGENTS.md 的职责收敛为「承载 codegraph 代码检索规则」（无则建、有则末尾追加、幂等，见 Added）。删除 `src/core/agents-md/generate.ts` 与 `detect-project.ts`、prompts 层 `resolveAgentsMd` / 生成与覆盖确认提示、CLI `--agents` 选项及相关 i18n 文案。
 
 ### Changed
 
@@ -43,6 +53,15 @@
 
 - **`polaris update` 在 Windows 上恒报「无法访问 npm registry」**: 版本探测（`npm view`）、全局包版本查询与 `npm config get prefix` 三处以 `execFileSync('npm.cmd', …)` 启动 npm 且未开 `shell`，而 Windows 上 `.cmd` 不能直接 execFile（Node 文档明确要求经 shell / cmd.exe 启动），子进程必然失败并被吞成「registry 不可达」——与仓库其余 npm 调用点（均已带 `shell: win32`）不一致。现三处统一加 `shell: process.platform === 'win32'`。
 - **registry 探测失败不再只说「无法访问」**: `npm view` 的 stderr 原先被直接丢弃，网络不通（`ECONNREFUSED` / 超时）、鉴权失败（`E401`）、仓库里没有该包（`E404`）、子进程启动失败在用户看来全是同一句「无法访问 npm registry，请检查网络」。现失败时提炼 npm 的错误码行（或超时 / 子进程错误码）作为 `detail` 回传，`polaris update` 在该行下方以 `↳ npm error code E401` 形式展示，三类根因一眼可辨。
+- **`runtime.plan` 补齐批内生成两字段，修复三方校验失配**: 0.13.0 引入逐批派发后，技能文档开始写 `runtime.plan.generate_mode` / `runtime.plan.next_batch`，但 `TaskRuntimePlanState` 类型与 `state.example.yaml` 模板从未登记这两个字段，三方校验报 2 条失配（技能引用字段在类型/模板缺失）。现两处补齐并附注释——`generate_mode`（subagent-派发子代理 | inline-主代理生成，退化时必须同步改写，state 记的方式须等于实际执行方式）、`next_batch`（批次游标 proposal | specs | design | tasks | done，中断续跑与压缩恢复按它定位）。
+
+### Changed
+
+- **`install.sh` / `install.ps1` 从仓库根迁入 `scripts/`，离线包产物统一输出到 `releases/`**: 用户分发入口与内部工具统一收进 `scripts/`（根目录不再放散装脚本），`package.sh` 的拷贝源路径同步；打包输出目录由仓库根的 `release-<version>-<YYYYMMDD>/` 改为 `releases/release-<version>-<YYYYMMDD>/`，zip 以仓库根为基准拼路径落 `releases/`（替换原先依赖 OUT_DIR 层级数的 `../` 相对拼接），`.gitignore` 产物忽略规则收敛为单条 `releases/`，`prepublish-check.js` 密钥扫描改为按 `releases/` 整层跳过（替换按目录名前缀匹配的 `RELEASE_DIR_RE`）。离线包内部布局与使用侧命令均不变（install 脚本按自身所在目录定位 bundle，迁移只影响仓库内源位置）。
+
+### Removed
+
+- **废除 npm `postinstall` 钩子（`scripts/postinstall.js`）**: 该钩子唯一功能是安装后打印一行 "Run 'polaris init'" 提示，CI 与本地开发（无 dist）场景均跳过，没有实际价值。现删除脚本，并同步移除 `package.json` 的 `postinstall` script 与 `files` 白名单条目（`scripts/` 目录从此不随 npm 包分发）。
 
 ## What's Changed [0.16.0] - 2026-12-14
 

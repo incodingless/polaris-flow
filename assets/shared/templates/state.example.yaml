@@ -181,7 +181,13 @@ runtime:
     
     # 提案状态，可选值: ok-成功 | failed-失败 | n/a-未执行
     opsx_propose_status: ""
-    
+
+    # 批内生成执行方式，可选值: subagent-派发子代理生成 | inline-主代理生成（退化时同步改写，必须等于实际执行方式）
+    generate_mode: ""
+
+    # 批次游标，可选值: proposal | specs | design | tasks | done（中断续跑与上下文压缩恢复按它定位）
+    next_batch: ""
+
     # 审查轮次，可选值: 0-第一轮 | 1-第二轮 | 2-第三轮 | ...
     review_round: 0
     

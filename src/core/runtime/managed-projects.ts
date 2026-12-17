@@ -1,7 +1,8 @@
 /**
  * 全局项目注册表（`~/.polaris/projects.json`）：登记「使用 polaris-flow 的项目」。
+ * （runtime 层：带持久化 I/O 的运行时模块，纯领域类型归 domain 层。）
  *
- * 唯一真相在 core 层；`src/dashboard/api/projects.ts` 只是传输层薄壳，把这里的能力
+ * 唯一真相在本文件；`src/dashboard/api/projects.ts` 只是传输层薄壳，把这里的能力
  * 暴露成 HTTP 接口。`polaris init`（project 范围、Polaris 装成）也会经由
  * `registerProject` 自动登记，免去用户再到 Dashboard 手动添加。
  *

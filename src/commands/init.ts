@@ -7,22 +7,18 @@
  */
 import path from 'path';
 import os from 'os';
-import { writeFile } from 'fs/promises';
 
 import { t, tf } from './i18n/index.js';
 import {
   InitPromptOptions,
   buildInstallPlans,
-  promptOverwriteAgentsMd,
-  resolveAgentsMd,
   selectLanguage,
   selectMainBranch,
   selectPlatforms,
   selectScope,
 } from './prompts.js';
 import { isGitRepository, initRepo, type MainBranch } from '../core/hooks/git-init.js';
-import { detectProjectProfile } from '../core/agents-md/detect-project.js';
-import { generateAgentsMd } from '../core/agents-md/generate.js';
+import { ensureAgentsMdCodegraphRule } from '../core/platform/rule/rule.js';
 import { detectPlatforms, getBaseDir } from '../core/integrations/detect.js';
 import {
   DEPENDENCIES,
@@ -38,9 +34,9 @@ import {
   type DependencyOutcome,
 } from '../core/deps/install-dependency.js';
 import {
-  installCodegraphMcpForTrae,
-  type CodegraphMcpTraeResult,
-} from '../core/integrations/codegraph.js';
+  installSharedMcpForTrae,
+  type SharedMcpTraeResult,
+} from '../core/platform/mcp/trae-mcp.js';
 import {
   writeInstallState,
   type InstallSourceEntry,
@@ -53,7 +49,7 @@ import {
   formatUserCliPathHint,
 } from '../core/deps/npm.js';
 import { getAssetsDir, getGlobalPolarisConfigSrc } from '../core/assets/manifest.js';
-import { registerProject } from '../core/projects/registry.js';
+import { registerProject } from '../core/runtime/managed-projects.js';
 import { getGlobalPolarisConfigPath } from '../core/assets/polaris-paths.js';
 import { getPlatformContextDir } from '../core/platform/platforms.js';
 import { resolveHooksConfigPath } from '../core/install/hooks.js';
@@ -294,56 +290,6 @@ function hintCodegraphTraeMcp(log: Logger, lang: Languages): void {
 }
 
 /**
- * 按需生成项目级 AGENTS.md（仅 project 范围；global 无「项目」概念）。
- *
- * 生成与否由 `resolveAgentsMd` 决定（--agents / 交互询问）。空项目（未建立工程结构，
- * 探测不到技术栈清单）跳过并提示——AGENTS.md 是「项目事实」的声明，无事实就不声明，
- * 避免生成一份「技术栈未知 + 通用空话」的误导性文档。已存在时按
- * `--overwrite`（覆盖）→ `--skip-existing` / `--yes`（跳过）→ 交互确认的优先级
- * 决定是否覆盖，避免未经确认抹掉用户手改内容。
- */
-async function writeAgentsMdIfRequested(
-  projectPath: string,
-  scope: InstallScope,
-  lang: Languages,
-  options: InitPromptOptions,
-  log: Logger,
-): Promise<void> {
-  if (!(await resolveAgentsMd(options, scope, lang))) return;
-
-  const profile = await detectProjectProfile(projectPath);
-
-  // 空项目：无技术栈清单（= 未建立工程结构）→ 跳过并引导，待结构就绪后重跑
-  if (profile.language === 'unknown') {
-    log(`  ${yellow('!')}  ${t(lang, 'agentsMdEmptyProject')}`);
-    return;
-  }
-
-  const agentsMdPath = path.join(projectPath, 'AGENTS.md');
-  const exists = await fileExists(agentsMdPath);
-
-  let shouldWrite = !exists;
-  if (exists) {
-    if (options.overwrite) {
-      shouldWrite = true;
-    } else if (options.skipExisting || options.yes) {
-      shouldWrite = false;
-    } else {
-      shouldWrite = await promptOverwriteAgentsMd(lang);
-    }
-  }
-
-  if (!shouldWrite) {
-    if (exists) log(`  ${dim('○')}  AGENTS.md ${dim(t(lang, 'skip'))}`);
-    return;
-  }
-
-  const content = generateAgentsMd(profile, lang);
-  await writeFile(agentsMdPath, content, 'utf-8');
-  log(`  ${green('✓')}  AGENTS.md ${dim('→')} ${agentsMdPath}`);
-}
-
-/**
  * 伴生 CLI 装在用户目录时提示把 bin 加进 PATH。
  * 不加也能用（polaris 内部按绝对路径调用），但用户手动跑 openspec / codegraph 会找不到。
  */
@@ -468,8 +414,21 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
   // --- 0. git 仓库：未纳入版本管理则初始化，主干分支名由用户定 ---
   const gitInit = await initGitIfMissing(projectPath, scope, options, lang, log);
 
-  // --- 0.1 生成项目级 AGENTS.md（可选，仅 project 范围）---
-  await writeAgentsMdIfRequested(projectPath, scope, lang, options, log);
+  // --- 0.1 确保项目级 AGENTS.md 含 CodeGraph 代码检索规则（不询问；仅 project 范围）---
+  if (scope === 'project') {
+    const ruleResult = await ensureAgentsMdCodegraphRule(projectPath);
+    if (ruleResult.status === 'created' || ruleResult.status === 'appended') {
+      const action =
+        ruleResult.status === 'created'
+          ? t(lang, 'agentsRuleCreated')
+          : t(lang, 'agentsRuleAppended');
+      log(`  ${green('✓')}  AGENTS.md ${dim('→')} ${ruleResult.path} ${dim(action)}`);
+    } else if (ruleResult.status === 'already') {
+      log(`  ${dim('○')}  AGENTS.md ${dim(t(lang, 'agentsRuleAlready'))}`);
+    } else {
+      log(`  ${yellow('!')}  ${t(lang, 'agentsRuleSourceMissing')}`);
+    }
+  }
 
   const baseDir = getBaseDir(scope, projectPath);
   const plans = await buildInstallPlans(baseDir, platforms, scope, options, lang);
@@ -534,21 +493,18 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
     });
   }
 
-  // --- 1.1 CodeGraph 在 Trae 的项目级 MCP 配置 ---
-  // CodeGraph 自带的 `install` 不认 trae 目标，Trae 的 MCP 得由 Polaris 补写进 `.trae/mcp.json`。
-  // 只有装成 CodeGraph 且选中 Trae / Trae-CN 才做；失败只提示，不阻断 init。
-  let codegraphMcp: CodegraphMcpTraeResult | null = null;
-  if (acquireOutcomes.codegraph?.status === 'installed') {
-    codegraphMcp = await installCodegraphMcpForTrae(
-      projectPath,
-      plans.map((p) => p.platform),
-      scope,
+  // --- 1.1 Trae 的项目级 MCP 配置（assets/shared/mcps 全量合并）---
+  // Trae 的项目级 MCP 读项目根 `.trae/mcp.json`，各 server 声明由 Polaris 统一合并写入。
+  // 失败只返回 null（不打日志），不阻断 init。
+  const sharedMcp: SharedMcpTraeResult | null = await installSharedMcpForTrae(
+    projectPath,
+    plans.map((p) => p.platform),
+    scope,
+  );
+  if (sharedMcp) {
+    log(
+      `  ${green('✓')}  MCP ${dim('→')} ${dim(sharedMcp.targetPath)} ${sharedMcp.created ? `(${t(lang, 'mcpMergedCreated')})` : `(${t(lang, 'mcpMergedInto')})`}`,
     );
-    if (codegraphMcp) {
-      log(
-        `  ${green('✓')}  Codegraph MCP ${dim('→')} ${dim(codegraphMcp.targetPath)} ${codegraphMcp.created ? `(${t(lang, 'mcpMergedCreated')})` : `(${t(lang, 'mcpMergedInto')})`}`,
-      );
-    }
   }
 
   // --- 2. Polaris 资产分发（skills → commands → agents → rules → hooks）---
@@ -722,8 +678,8 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
     displaySummary(platformResults, scope, lang);
     warnIfCompanionCliInUserDir(log, lang);
     log(t(lang, 'workingDirs'));
-    // CodeGraph 在 Trae 的项目级 MCP 配置已写入，引导用户在 IDE 里启用
-    if (codegraphMcp) {
+    // Trae 的项目级 MCP 配置已写入，引导用户在 IDE 里启用
+    if (sharedMcp) {
       hintCodegraphTraeMcp(log, lang);
     }
     // 项目已纳入 git 才提示 git-flow 初始化：global 范围与 git 初始化失败时不提示

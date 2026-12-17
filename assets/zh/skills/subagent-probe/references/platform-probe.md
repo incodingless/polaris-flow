@@ -5,7 +5,7 @@
 
 > **能力列同源**：`supports_subagent` / 退化语义以**工具映射表**的 `dispatch_subagent` 登记为准（`src/core/platform/tools.ts` 的 `resolveSupportsSubagent`，D2 已并入）；工具映射表未登记 `dispatch_subagent` 时回落到 `Platform.supportsSubagent` 兜底。SessionStart 注入 `SUPPORTS_SUBAGENT` / `PLATFORM_DEGRADATION`。未在 `PLATFORMS` 登记 → `unsupported`；已登记且不支持（`dispatch_subagent` 不可用）→ `inline`。本文档扫描目录表须与上述能力一致；改一处必须改另一处。
 >
-> **扫描实现真相源**：目录扫描与 builtin 回退由 core `src/core/subagent/scan-agents.ts`（`scanSubagents` / `buildSubagentProbeSnapshot`）实现，SessionStart 写入 `.polaris/.cache/subagent-probe.json`。本文档为规范；改算法须 **md + core 双改**。
+> **扫描实现真相源**：目录扫描与 builtin 回退由 core `src/core/platform/subagent/scan-agents.ts`（`scanSubagents` / `buildSubagentProbeSnapshot`）实现，SessionStart 写入 `.polaris/.cache/subagent-probe.json`。本文档为规范；改算法须 **md + core 双改**。
 
 > **禁止**对所有平台做全目录混扫。必须先有 `platform`，再只扫该平台策略允许的目录。
 

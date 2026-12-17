@@ -44,5 +44,9 @@ jobs:
       - name: Format check
         run: pnpm run format:check
 
+      # state.yaml 模板 / TS 类型 / 技能引用三方一致性校验（scripts/check_state_yaml_three_way.py）
+      - name: State consistency check
+        run: python3 scripts/check_state_yaml_three_way.py
+
       - name: Test
         run: pnpm test

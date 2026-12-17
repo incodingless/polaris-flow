@@ -81,6 +81,10 @@ export type TaskRuntimePlanState = {
   status?: string;
   worktree_decision?: string;
   opsx_propose_status?: string;
+  /** 批内生成执行方式：subagent-派发子代理生成 | inline-主代理生成；退化时同步改写，state 记的方式必须等于实际执行方式 */
+  generate_mode?: string;
+  /** 批次游标：proposal | specs | design | tasks | done；中断续跑与上下文压缩恢复按它定位 */
+  next_batch?: string;
   review_round?: number;
   review_log_file?: string;
   review_mode?: string;
