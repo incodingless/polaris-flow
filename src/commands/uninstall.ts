@@ -29,7 +29,12 @@ import {
   getCommandLayout,
   type Platform,
 } from '../core/platform/platforms.js';
-import { getPolarisDir, getPolarisHomeDir, getWorktreeRoot } from '../core/assets/polaris-paths.js';
+import {
+  getPolarisConfigPath,
+  getPolarisDir,
+  getPolarisHomeDir,
+  getWorktreeRoot,
+} from '../core/assets/polaris-paths.js';
 import { removePolarisHooksForPlatform } from '../core/install/hooks.js';
 import { removePolarisUnignoreBlocks } from '../core/install/root-gitignore.js';
 import { POLARIS_PLUGIN_NAME, POLARIS_COMMAND_PREFIX } from '../core/config/polaris-constants.js';
@@ -38,6 +43,11 @@ import { detectPackageManager, type PackageManager } from '../core/deps/self-upd
 import { getNodeToolExecutable } from '../core/deps/npm.js';
 import { CODEGRAPH_PACKAGE } from '../core/integrations/codegraph.js';
 import { dependencyPackageName, requireDependency } from '../core/deps/registry.js';
+import {
+  locateGlobalPackageRemovals,
+  findResolvableBins,
+  type GlobalPackageSpec,
+} from '../core/deps/global-uninstall.js';
 import { bold, dim, green, yellow, red, cyan } from '../utils/color.js';
 import { resolveProjectLanguage, t, tf } from './i18n/index.js';
 import type { Languages } from '../core/config/polaris-project-config.js';
@@ -78,11 +88,15 @@ export type UninstallResult = {
   targets: UninstallTarget[];
   dryRun: boolean;
   removed: string[];
+  /** 删除失败的路径（如 EACCES：root 属主文件），汇总以部分失败呈现 */
+  failed: string[];
   keptData: string[];
   removedHooks: number;
   /** 从项目根 `.gitignore` 移除的「取消忽略 Polaris 资产」托管块数量（仅走到实际删除的路径才有值） */
   removedGitignoreBlocks?: number;
   npmUninstalled: string[];
+  /** 卸载后仍能被 PATH 解析的 bin 名（软链残留 / 卸载未生效；仅交互输出提示） */
+  residualBins?: string[];
   nothingToRemove: boolean;
 };
 
@@ -170,14 +184,39 @@ function buildGlobalUninstallInvocation(
   }
 }
 
-/** program 层：卸载软件本体与伴生 CLI（dry-run 时只打印不执行） */
-function buildProgramUninstalls(): { command: string; args: string[] }[] {
+/** program 层要卸载的全局包与其 bin 名（bin 名用于反推实际安装 prefix） */
+const PROGRAM_PACKAGES: GlobalPackageSpec[] = [
+  { pkg: PACKAGE_NAME, bins: ['polaris', 'polaris-flow'] },
+  { pkg: OPENSPEC_PACKAGE, bins: ['openspec'] },
+  { pkg: CODEGRAPH_PACKAGE, bins: ['codegraph'] },
+];
+
+/** 全部 bin 名（卸载后复查残留用） */
+const PROGRAM_BIN_NAMES = PROGRAM_PACKAGES.flatMap((entry) => entry.bins);
+
+/**
+ * program 层卸载计划：按实际安装位置探测（bin 软链反推 / 候选 prefix / pnpm 全局 root），
+ * 哪个 prefix 里有包就卸哪个 —— 当前 PATH 上的 npm 与实际安装环境可能不是同一个 node，
+ * 直接 `npm uninstall -g` 会卸错地方，终端里的 polaris / openspec / codegraph 命令因此残留。
+ * `npm link` 式软链入口（含包更名后的历史链接）npm uninstall 够不着，单独产出路径清理项。
+ * 探测全部落空（yarn/bun 安装、Windows `.cmd` shim 等）才回落旧的「当前包管理器」行为。
+ */
+function buildProgramUninstalls(): {
+  npmUninstalls: { command: string; args: string[] }[];
+  linkRemovals: { moduleLink: string; binShims: string[] }[];
+} {
+  const located = locateGlobalPackageRemovals(PROGRAM_PACKAGES);
+  if (located.uninstalls.length > 0 || located.linkRemovals.length > 0) {
+    return {
+      npmUninstalls: located.uninstalls.map(({ command, args }) => ({ command, args })),
+      linkRemovals: located.linkRemovals,
+    };
+  }
   const pm = detectPackageManager();
-  return [
-    buildGlobalUninstallInvocation(pm, PACKAGE_NAME),
-    buildGlobalUninstallInvocation(pm, OPENSPEC_PACKAGE),
-    buildGlobalUninstallInvocation(pm, CODEGRAPH_PACKAGE),
-  ];
+  return {
+    npmUninstalls: PROGRAM_PACKAGES.map(({ pkg }) => buildGlobalUninstallInvocation(pm, pkg)),
+    linkRemovals: [],
+  };
 }
 
 /** 收集卸载计划（只读，不落盘、不删除） */
@@ -293,11 +332,21 @@ async function buildRemovalPlan(
     }
   }
 
+  let npmUninstalls: { command: string; args: string[] }[] = [];
   if (targets.includes('program')) {
     pushItem(items, seen, 'dir', getPolarisHomeDir(), '~/.polaris');
-  }
 
-  const npmUninstalls = targets.includes('program') ? buildProgramUninstalls() : [];
+    // npm link 式软链入口：npm uninstall 够不着，作为路径清理项进确认清单
+    // （软链 → 链到 polaris 源码仓库，rm 只删链接本身，仓库内容不受影响）
+    const program = buildProgramUninstalls();
+    for (const removal of program.linkRemovals) {
+      pushItem(items, seen, 'file', removal.moduleLink, 'npm link');
+      for (const shim of removal.binShims) {
+        pushItem(items, seen, 'file', shim, 'npm link bin');
+      }
+    }
+    npmUninstalls = program.npmUninstalls;
+  }
 
   return { items, hooksRemovals, npmUninstalls };
 }
@@ -307,23 +356,37 @@ function colon(lang: Languages): string {
   return lang === 'zh' ? '：' : ':';
 }
 
-/** 执行目录/文件删除；失败逐项记录，不阻断 */
-async function executeRemovals(items: RemovalItem[], lang: Languages): Promise<string[]> {
+/**
+ * 执行目录/文件删除；失败逐项记录不阻断。
+ * EACCES/EPERM（典型：先前 sudo 安装导致目录属主为 root）首次出现时提示手动清理路径。
+ */
+async function executeRemovals(
+  items: RemovalItem[],
+  lang: Languages,
+): Promise<{ removed: string[]; failed: string[] }> {
   const removed: string[] = [];
+  const failed: string[] = [];
+  let rootOwnerHinted = false;
   for (const item of items) {
     try {
       await rm(item.path, { recursive: true, force: true });
       removed.push(item.path);
     } catch (err) {
+      failed.push(item.path);
       console.error(
         `    ${red('✗')} ${tf(lang, 'uninstallRemoveFailed', {
           path: item.path,
           error: (err as Error).message,
         })}`,
       );
+      const code = (err as NodeJS.ErrnoException).code;
+      if ((code === 'EACCES' || code === 'EPERM') && !rootOwnerHinted) {
+        rootOwnerHinted = true;
+        console.error(`    ${yellow('!')} ${t(lang, 'uninstallRootOwnerHint')}`);
+      }
     }
   }
-  return removed;
+  return { removed, failed };
 }
 
 /** 打印待删清单（dry-run 与确认前共用） */
@@ -378,13 +441,23 @@ export async function runUninstall(
   const projectPath = path.resolve(rawPath || process.cwd());
   // 交互输出语言跟随 init 时写入 `.polaris/config.yaml` 的 language
   const lang = await resolveProjectLanguage(projectPath);
-  const targets = resolveUninstallTargets(options.targets);
+  let targets = resolveUninstallTargets(options.targets);
   const keepData = Boolean(options.keepData);
   const dryRun = Boolean(options.dryRun);
   const json = Boolean(options.json);
   const log: (message: string) => void = json
     ? () => {}
     : (message: string) => console.log(message);
+
+  // 项目未 init（缺 .polaris/config.yaml）时没有项目级资产可卸载：默认的 assets 扫描
+  // 只会得到「没有可卸载的内容」，刚全局装完、想整体移除的用户会被挡在门外。
+  // 用户未显式指定 --targets 时自动转为 program 层（卸 ~/.polaris + 全局 npm 包）；
+  // 显式传了 --targets 则尊重用户选择，扫空就照实说。
+  const initialized = await fileExists(getPolarisConfigPath(projectPath));
+  if (!initialized && options.targets === undefined && !targets.includes('program')) {
+    targets = ['program'];
+    log(`\n  ${yellow('!')}  ${t(lang, 'uninstallNotInitFallback')}\n`);
+  }
 
   const plan = await buildRemovalPlan(projectPath, targets, keepData);
   const nothingToRemove =
@@ -402,6 +475,7 @@ export async function runUninstall(
             targets,
             dryRun,
             removed: [],
+            failed: [],
             keptData: [],
             removedHooks: 0,
             npmUninstalled: [],
@@ -416,6 +490,7 @@ export async function runUninstall(
         targets,
         dryRun,
         removed: [],
+        failed: [],
         keptData: [],
         removedHooks: 0,
         npmUninstalled: [],
@@ -428,6 +503,7 @@ export async function runUninstall(
       targets,
       dryRun,
       removed: [],
+      failed: [],
       keptData: [],
       removedHooks: 0,
       npmUninstalled: [],
@@ -449,6 +525,7 @@ export async function runUninstall(
             targets,
             dryRun: true,
             removed: [],
+            failed: [],
             keptData: [],
             removedHooks: 0,
             npmUninstalled: plan.npmUninstalls.map((c) => `${c.command} ${c.args.join(' ')}`),
@@ -464,6 +541,7 @@ export async function runUninstall(
       targets,
       dryRun: true,
       removed: [],
+      failed: [],
       keptData: [],
       removedHooks: 0,
       npmUninstalled: [],
@@ -480,6 +558,7 @@ export async function runUninstall(
         targets,
         dryRun,
         removed: [],
+        failed: [],
         keptData: [],
         removedHooks: 0,
         npmUninstalled: [],
@@ -494,6 +573,7 @@ export async function runUninstall(
         targets,
         dryRun,
         removed: [],
+        failed: [],
         keptData: [],
         removedHooks: 0,
         npmUninstalled: [],
@@ -503,7 +583,7 @@ export async function runUninstall(
   }
 
   // 执行删除
-  const removed = await executeRemovals(plan.items, lang);
+  const { removed, failed } = await executeRemovals(plan.items, lang);
 
   // 移除 hooks 托管条目
   let removedHooks = 0;
@@ -542,6 +622,21 @@ export async function runUninstall(
     }
   }
 
+  // program 层卸载后复查：bin 若仍能被 PATH 解析（软链残留 / 卸载未生效），提示手动清理
+  let residualBins: string[] = [];
+  if (targets.includes('program')) {
+    try {
+      residualBins = findResolvableBins(PROGRAM_BIN_NAMES);
+    } catch {
+      residualBins = [];
+    }
+    if (!json) {
+      for (const bin of residualBins) {
+        console.error(`    ${yellow('!')} ${tf(lang, 'uninstallProgramResidual', { bin })}`);
+      }
+    }
+  }
+
   const keptData = keepData
     ? KEEP_DATA_SUBDIRS.map((name) => path.join(projectPath, '.polaris', name))
     : [];
@@ -551,10 +646,12 @@ export async function runUninstall(
     targets,
     dryRun,
     removed,
+    failed,
     keptData,
     removedHooks,
     removedGitignoreBlocks,
     npmUninstalled,
+    residualBins,
     nothingToRemove: false,
   };
 
@@ -563,18 +660,24 @@ export async function runUninstall(
     return result;
   }
 
-  log(`\n  ${green('✓')} ${bold(t(lang, 'uninstallComplete'))}`);
-  log(
-    `    ${dim(tf(lang, 'uninstallSummaryDeleted', { count: removed.length }))}${
-      removedHooks > 0
-        ? ` · ${dim(tf(lang, 'uninstallSummaryHooks', { count: removedHooks }))}`
-        : ''
-    }${
-      removedGitignoreBlocks > 0
-        ? ` · ${dim(tf(lang, 'uninstallSummaryGitignore', { count: removedGitignoreBlocks }))}`
-        : ''
-    }`,
-  );
+  // 有删除失败项（如 root 属主）时明确呈现「部分失败」，不用绿色成功掩盖
+  const hasFailures = failed.length > 0;
+  const headline = hasFailures ? t(lang, 'uninstallPartialFailed') : t(lang, 'uninstallComplete');
+  log(`\n  ${hasFailures ? yellow('⚠') : green('✓')} ${bold(headline)}`);
+
+  const summaryParts = [dim(tf(lang, 'uninstallSummaryDeleted', { count: removed.length }))];
+  if (npmUninstalled.length > 0) {
+    summaryParts.push(dim(tf(lang, 'uninstallSummaryNpm', { count: npmUninstalled.length })));
+  }
+  if (removedHooks > 0) {
+    summaryParts.push(dim(tf(lang, 'uninstallSummaryHooks', { count: removedHooks })));
+  }
+  if (removedGitignoreBlocks > 0) {
+    summaryParts.push(
+      dim(tf(lang, 'uninstallSummaryGitignore', { count: removedGitignoreBlocks })),
+    );
+  }
+  log(`    ${summaryParts.join(' · ')}`);
   if (keptData.length > 0) {
     log(
       `    ${dim(t(lang, 'uninstallSummaryKept'))} ${keptData.map((p) => path.basename(p)).join(', ')}`,

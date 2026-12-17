@@ -53,6 +53,7 @@ import {
   formatUserCliPathHint,
 } from '../core/deps/npm.js';
 import { getAssetsDir, getGlobalPolarisConfigSrc } from '../core/assets/manifest.js';
+import { registerProject } from '../core/projects/registry.js';
 import { getGlobalPolarisConfigPath } from '../core/assets/polaris-paths.js';
 import { getPlatformContextDir } from '../core/platform/platforms.js';
 import { resolveHooksConfigPath } from '../core/install/hooks.js';
@@ -627,6 +628,27 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
     }
   } else {
     log(`\n  ${dim('○')}  Polaris ${dim(t(lang, 'skip'))}`);
+  }
+
+  // --- 2.1 登记到全局项目注册表（~/.polaris/projects.json）---
+  // 仅 project 范围且 Polaris 装成时登记（global 范围没有「项目」概念）。
+  // 别名取目录名，用户之后可在 Dashboard 里改；重复 init 按路径幂等跳过。
+  // 登记失败不阻断 init，只提示 —— Dashboard 里仍可手动添加。
+  if (scope === 'project' && polarisGlobalStatus === 'installed') {
+    try {
+      const registration = registerProject({ path: projectPath });
+      if (registration.error) {
+        log(
+          `  ${yellow('!')}  ${tf(lang, 'initProjectRegisterFailed', { error: registration.error })}`,
+        );
+      } else if (registration.status === 'registered') {
+        log(`  ${green('✓')}  ${t(lang, 'initProjectRegistered')}`);
+      }
+    } catch (err) {
+      log(
+        `  ${yellow('!')}  ${tf(lang, 'initProjectRegisterFailed', { error: (err as Error).message })}`,
+      );
+    }
   }
 
   // --- 3. Hooks 安装结果汇报（已由 installPolarisForPlatform 注册）---

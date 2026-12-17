@@ -21,6 +21,35 @@ function fail(msg) {
   process.exit(1);
 }
 
+/**
+ * 删除目标并重建前的清场：rmSync 失败时给出可操作的因果提示。
+ * - 目标属主不是当前用户（历史 sudo 安装残留，属主 root）→ 指引 chown；
+ *   这是本脚本最常见的翻车点，原始 ENOTEMPTY/EPERM 完全看不出原因。
+ * - 其余失败按原始报错抛出。
+ * maxRetries 抗 macOS 上 rmSync 瞬时 ENOTEMPTY（APFS 目录项延迟）。
+ */
+function removeDirSync(target, label) {
+  try {
+    fs.rmSync(target, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  } catch (error) {
+    if (process.platform !== 'win32') {
+      try {
+        const uid = fs.statSync(target).uid;
+        if (uid !== process.getuid()) {
+          const owner = os.userInfo().username;
+          fail(
+            `${label} 属主不是当前用户（历史 sudo 安装残留，uid=${uid}），当前用户无法清理。\n` +
+              `  先纠正属主再重跑安装：sudo chown -R ${owner}:staff ~/.polaris`,
+          );
+        }
+      } catch {
+        // 取不到属主就按原始报错走
+      }
+    }
+    fail(`清理 ${label} 失败: ${error.message}`);
+  }
+}
+
 const bundleDir = path.resolve(process.argv[2] || '.');
 const polarisHome = path.join(os.homedir(), '.polaris');
 const componentsDest = path.join(polarisHome, 'components');
@@ -51,7 +80,7 @@ if (fs.existsSync(srcComponents)) {
   for (const name of fs.readdirSync(srcComponents)) {
     const from = path.join(srcComponents, name);
     const to = path.join(componentsDest, name);
-    fs.rmSync(to, { recursive: true, force: true });
+    removeDirSync(to, `~/.polaris/components/${name}`);
     fs.cpSync(from, to, { recursive: true });
   }
 }
@@ -141,7 +170,7 @@ function extractTgz(tgzPath, destDir) {
     offset = dataEnd + ((512 - (size % 512)) % 512);
   }
 
-  fs.rmSync(destDir, { recursive: true, force: true });
+  removeDirSync(destDir, destDir);
   fs.mkdirSync(destDir, { recursive: true });
   for (const entry of entries) {
     const target = path.join(destDir, ...entry.parts);

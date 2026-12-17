@@ -95,6 +95,12 @@ cgSkippedByUser:
 setupComplete:
   en: Polaris setup complete!
   zh: Polaris 设置完成！
+initProjectRegistered:
+  en: Project registered to ~/.polaris/projects.json (visible in the dashboard)
+  zh: 项目已登记到 ~/.polaris/projects.json（可在 Dashboard 中查看）
+initProjectRegisterFailed:
+  en: 'Failed to register project to ~/.polaris/projects.json: {error}'
+  zh: 登记到 ~/.polaris/projects.json 失败：{error}
 installed:
   en: 'Installed:'
   zh: 已安装：
@@ -424,6 +430,12 @@ uninstallNothing:
 uninstallNothingHint:
   en: (run polaris init first)
   zh: （先运行 polaris init 安装）
+uninstallNotInitFallback:
+  en: >-
+    This project is not initialized (no .polaris/config.yaml), so there are no
+    project assets to remove; falling back to uninstalling the global program
+    (--targets program).
+  zh: 该项目尚未执行 polaris init（缺 .polaris/config.yaml），没有项目级资产可卸载；转为卸载全局程序本体（--targets program）。
 uninstallDryRunNote:
   en: '--dry-run: nothing was deleted.'
   zh: '--dry-run：未删除任何内容。'
@@ -439,15 +451,27 @@ uninstallCancelled:
 uninstallRemoveFailed:
   en: 'Failed to delete {path}: {error}'
   zh: '删除失败 {path}：{error}'
+uninstallRootOwnerHint:
+  en: 'Some paths are owned by root (likely from a previous sudo install); clean up manually, e.g. `sudo rm -rf <path>`'
+  zh: 部分路径属主是 root（可能曾用 sudo 安装），普通用户无权删除；可手动清理，如 `sudo rm -rf <路径>`
 uninstallNpmFailed:
   en: 'Failed to uninstall {command}: {error}'
   zh: '卸载失败 {command}：{error}'
+uninstallProgramResidual:
+  en: "'{bin}' is still resolvable on PATH; remove the leftover link manually (e.g. `which {bin}`)"
+  zh: "'{bin}' 命令仍可被终端解析，可能存在残留软链，请手动清理（`which {bin}` 查看位置）"
 uninstallComplete:
   en: Uninstall complete
   zh: 卸载完成
+uninstallPartialFailed:
+  en: Uninstall finished with errors (some items were not deleted)
+  zh: 卸载完成（部分条目未删除）
 uninstallSummaryDeleted:
   en: '{count} item(s) deleted'
   zh: 删除 {count} 项
+uninstallSummaryNpm:
+  en: '{count} global npm package(s) uninstalled'
+  zh: 'npm 全局包卸载 {count} 个'
 uninstallSummaryHooks:
   en: '{count} hook entries removed'
   zh: 移除 hook 条目 {count} 条
