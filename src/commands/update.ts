@@ -283,6 +283,10 @@ function reportProgram(result: SelfUpdateResult, log: Logger, lang: Languages): 
       return;
     case 'unreachable':
       log(`  ${prefix} ${t(lang, 'updateRegistryUnreachable')}`);
+      // 带上 npm 的真实报错：网络不通 / 鉴权失败 / 404 的处理方式完全不同，不能只说「不可达」
+      if (result.detail) {
+        log(`    ↳ ${result.detail}`);
+      }
       return;
     default: {
       const { command, args } = buildGlobalInstallInvocation(result.packageManager ?? 'npm');

@@ -46,6 +46,8 @@ export function getNpmPackageVersion(packageName: string): string {
         encoding: 'utf-8',
         timeout: 15000,
         stdio: ['pipe', 'pipe', 'pipe'],
+        // Windows 上 npm 是 .cmd，不能直接 execFile，必须经 shell 启动
+        shell: process.platform === 'win32',
       },
     );
     const data = JSON.parse(output);
@@ -64,6 +66,8 @@ export function getNpmGlobalPrefix(): string | null {
       encoding: 'utf-8',
       timeout: 15000,
       stdio: ['pipe', 'pipe', 'pipe'],
+      // Windows 上 npm 是 .cmd，不能直接 execFile，必须经 shell 启动
+      shell: process.platform === 'win32',
     });
     return output.trim() || null;
   } catch {
@@ -216,6 +220,40 @@ export function formatUserCliPathHint(): string {
 }
 
 /**
+ * 从 `npm view` 的失败里提炼一行可读原因。
+ *
+ * 优先取 npm 自己打印的错误码行（`E401` / `E404` / `ECONNREFUSED`…），其次是子进程层面的错误：
+ * 超时、Windows 上 `.cmd` 未经 shell 启动的 `EINVAL`、PATH 上找不到 npm 的 `ENOENT`。
+ * 没有这一行，调用方只能笼统地说「registry 不可达」，网络、鉴权、404 三类根因无法区分。
+ */
+function describeNpmFailure(error: unknown): string {
+  if (typeof error !== 'object' || error === null) {
+    return String(error);
+  }
+  const failure = error as {
+    stderr?: string;
+    code?: string | number | null;
+    killed?: boolean;
+    message?: string;
+  };
+
+  const codeLine = failure.stderr
+    ?.split('\n')
+    .map((line) => line.trim())
+    .find((line) => /^npm error (code|reason)\b/.test(line));
+  if (codeLine) {
+    return codeLine;
+  }
+  if (failure.killed) {
+    return 'timed out';
+  }
+  if (typeof failure.code === 'string') {
+    return `${failure.code}: ${failure.message ?? ''}`.trim();
+  }
+  return failure.message ?? String(error);
+}
+
+/**
  * 查询 npm registry 上某包的最新版本。
  *
  * `registry` 决定 `--registry` 是否带上、带哪个值：
@@ -226,10 +264,13 @@ export function formatUserCliPathHint(): string {
  *
  * 版本探测与实际安装必须同源，否则「查到的最新版本」与「会装到的版本」可能来自不同仓库。
  * 加短超时与零重试，registry 不可达时快速返回 null。
+ *
+ * @param onError 查询失败时回传一行原因（npm 错误码 / 超时 / 子进程错误），供调用方展示给用户
  */
 export function getLatestNpmVersion(
   packageName: string,
   registry?: string | null,
+  onError?: (reason: string) => void,
 ): Promise<string | null> {
   const resolvedRegistry = registry === undefined ? resolveNpmRegistry() : registry;
   const args = ['view', packageName, 'version', '--fetch-timeout=10000', '--fetch-retries=0'];
@@ -241,12 +282,20 @@ export function getLatestNpmVersion(
     const output = execFileSync(getNodeToolExecutable('npm'), args, {
       encoding: 'utf-8',
       timeout: 15_000,
-      stdio: ['ignore', 'pipe', 'ignore'],
+      // stderr 留作失败时的原因来源（成功时 npm 的 warn 噪音不外泄）
+      stdio: ['ignore', 'pipe', 'pipe'],
+      // Windows 上 npm 是 .cmd，不能直接 execFile，必须经 shell 启动
+      shell: process.platform === 'win32',
     });
     // `npm view <pkg> version` 成功时 stdout 为纯版本号；非法输出（如报错）返回 null
     const version = output.split('\n')[0]?.trim() ?? '';
-    return Promise.resolve(/^\d/.test(version) ? version : null);
-  } catch {
+    if (/^\d/.test(version)) {
+      return Promise.resolve(version);
+    }
+    onError?.(`unexpected npm output: ${version.slice(0, 120) || '(empty)'}`);
+    return Promise.resolve(null);
+  } catch (error) {
+    onError?.(describeNpmFailure(error));
     return Promise.resolve(null);
   }
 }

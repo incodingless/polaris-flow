@@ -694,7 +694,8 @@ export class GitFlow {
     }
 
     // ⑤ 删除 hotfix 分支（经典 finish 语义；-d 拒删未合并分支，失败保留并如实报告）
-    let branchDeleted = false;
+    // 声明时不赋初值：成功/失败两条路径都会显式赋值，避免无用的初始赋值
+    let branchDeleted: boolean;
     try {
       git(this.root, ['branch', '-d', hotfixBranch], { stdio: 'pipe' });
       branchDeleted = true;

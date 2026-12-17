@@ -33,6 +33,8 @@ export type SelfUpdateResult = {
   packageManager?: PackageManager;
   /** skipped / failed 时的原因标识 */
   reason?: 'transient-runner' | 'install-failed';
+  /** unreachable 时的一行底层原因（npm 错误码 / 超时 / 子进程错误），供命令层展示 */
+  detail?: string;
 };
 
 /** 本包所在目录（用于反推安装方式）；解析失败返回 null */
@@ -130,9 +132,19 @@ export async function updatePolarisProgram(
 
   // 显式指定版本：不查上游最新版，直接装目标版本（升级 / 回退均可，语义由用户钉死）
   const targetVersion = options.version;
-  const latestVersion = targetVersion ?? (await getLatestVersion());
+  let unreachableReason: string | undefined;
+  const latestVersion =
+    targetVersion ??
+    (await getLatestVersion((reason) => {
+      unreachableReason = reason;
+    }));
   if (latestVersion === null) {
-    return { status: 'unreachable', currentVersion, latestVersion: null };
+    return {
+      status: 'unreachable',
+      currentVersion,
+      latestVersion: null,
+      detail: unreachableReason,
+    };
   }
 
   // 只有「自动到最新」走版本比较；钉版本时 compareVersions 也能拦住「装等于当前」的无效操作，
