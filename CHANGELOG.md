@@ -66,6 +66,18 @@
 
 - **废除 npm `postinstall` 钩子（`scripts/postinstall.js`）**: 该钩子唯一功能是安装后打印一行 "Run 'polaris init'" 提示，CI 与本地开发（无 dist）场景均跳过，没有实际价值。现删除脚本，并同步移除 `package.json` 的 `postinstall` script 与 `files` 白名单条目（`scripts/` 目录从此不随 npm 包分发）。
 
+### Changed
+
+- **`.gitignore` 托管块放行范围扩展到依赖技能（openspec / superpowers）**: 项目根 `.gitignore` 的 polaris-flow 托管块此前只放行 Polaris 自身条目，init 一并装进平台目录的依赖技能（`skills/openspec-*`、superpowers 的无前缀技能目录、openspec 命令 `commands/openspec*` / `opsx-*`）在平台目录被整目录忽略的项目里始终处于被忽略状态，团队仓库无法跟踪。现托管块的 skills 段补放行 `openspec-*` 与 superpowers 全量技能清单（新增 `registry.ts` 的 `SUPERPOWERS_SKILL_NAMES`——superpowers 技能无公共前缀，只能逐个列出，上游加技能时同步该表；附带技能 archify / diagram-design 不在本次放行范围）、commands 段补放行 `openspec*` / `opsx-*`。已装用户重跑 init / update 即自动改写托管块。
+
+### Fixed
+
+- **superpowers 探测标记修正死标记 `request-code-review`**: 实际技能目录名是 `requesting-code-review`，原标记永远不命中（probe 是 `any` 命中所以未暴露）。已改为正确名称，并在依赖登记表测试中新增「探测标记 ⊆ 全量技能清单」防拼写漂移。
+
+### Tests
+
+- 补根 `.gitignore` 托管块测试：块内容含 openspec / superpowers / openspec 命令放行行（trae / cursor / claude 三布局）；同步行为测试预置 openspec 技能、superpowers 技能与 `opsx-*` 命令目录，断言其进入 git 待跟踪列表而 archify 与宿主配置保持忽略。
+
 ## What's Changed [0.16.0] - 2026-12-14
 
 ### Changed

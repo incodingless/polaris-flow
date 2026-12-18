@@ -1,7 +1,8 @@
 /**
  * 项目根 .gitignore「取消忽略 Polaris 资产」托管块测试。
  *
- * 覆盖三件事：托管块规则按平台布局生成；安装后 Polaris 文件能被 git 跟踪而其它文件保持忽略；
+ * 覆盖三件事：托管块规则按平台布局生成；安装后 Polaris 与依赖技能（openspec / superpowers）能被
+ * git 跟踪而其它文件保持忽略；
  * 平台目录未被忽略 / 被仓库外规则忽略 / 非 git 目录时不写托管块；卸载时整块撤掉。
  */
 import { execFileSync } from 'child_process';
@@ -15,6 +16,7 @@ import {
   buildPolarisUnignoreBlock,
   removePolarisUnignoreBlocks,
 } from '../../src/core/install/root-gitignore.js';
+import { SUPERPOWERS_SKILL_NAMES } from '../../src/core/deps/registry.js';
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
 
 const trae = PLATFORMS.find((p) => p.id === 'trae')!;
@@ -67,7 +69,7 @@ afterEach(async () => {
 });
 
 describe('buildPolarisUnignoreBlock', () => {
-  it('trae：技能放行 polaris* 目录，命令放行 psfl/ 目录，agent 逐个列出，无规则文件时不生成 rules 行', () => {
+  it('trae：技能放行 polaris* / openspec-* / superpowers 目录，命令放行 psfl/ 与 openspec 命令，agent 逐个列出', () => {
     const block = buildPolarisUnignoreBlock(trae, ['openspec-artifact-review-agent.md'], []);
 
     expect(block.startsWith(`${START_PREFIX}.trae >>>\n`)).toBe(true);
@@ -75,8 +77,16 @@ describe('buildPolarisUnignoreBlock', () => {
     expect(block).toContain('!.trae/\n.trae/*\n');
     // 三行式：必须先放行子目录，后面的放行才生效
     expect(block).toContain('!.trae/skills/\n.trae/skills/*\n!.trae/skills/polaris*\n');
+    expect(block).toContain('!.trae/skills/openspec-*\n');
+    for (const name of SUPERPOWERS_SKILL_NAMES) {
+      expect(block).toContain(`!.trae/skills/${name}\n`);
+    }
     expect(block).toContain('!.trae/commands/\n.trae/commands/*\n!.trae/commands/psfl/\n');
-    expect(block).toContain('!.trae/agents/\n.trae/agents/*\n!.trae/agents/openspec-artifact-review-agent.md\n');
+    expect(block).toContain('!.trae/commands/openspec*\n');
+    expect(block).toContain('!.trae/commands/opsx-*\n');
+    expect(block).toContain(
+      '!.trae/agents/\n.trae/agents/*\n!.trae/agents/openspec-artifact-review-agent.md\n',
+    );
     expect(block).not.toContain('.trae/rules/');
   });
 
@@ -84,6 +94,9 @@ describe('buildPolarisUnignoreBlock', () => {
     const block = buildPolarisUnignoreBlock(cursor, [], ['polaris-rule.mdc']);
 
     expect(block).toContain('!.cursor/commands/psfl-*.md\n');
+    expect(block).toContain('!.cursor/commands/openspec*\n');
+    expect(block).toContain('!.cursor/commands/opsx-*\n');
+    expect(block).toContain('!.cursor/skills/openspec-*\n');
     expect(block).not.toContain('!.cursor/commands/psfl/\n');
     expect(block).not.toContain('.cursor/agents/*');
     expect(block).toContain('!.cursor/rules/\n.cursor/rules/*\n!.cursor/rules/polaris-rule.mdc\n');
@@ -94,14 +107,23 @@ describe('buildPolarisUnignoreBlock', () => {
 
     expect(block).toContain('!.claude/skills/polaris*\n');
     expect(block).toContain('!.claude/commands/psfl/\n');
+    expect(block).toContain('!.claude/commands/openspec*\n');
   });
 });
 
 describe('syncRootGitignoreUnignore（经 installPolarisForPlatform）', () => {
   it(
-    '平台目录被根 .gitignore 忽略：写入托管块，只有 Polaris 文件出现在待跟踪列表',
+    '平台目录被根 .gitignore 忽略：写入托管块，Polaris 与依赖技能（openspec / superpowers）可跟踪',
     async () => {
       const dir = await makeRepo('.trae/\nnode_modules/\n');
+      // 预置依赖技能落盘产物：openspec 技能 + superpowers 无前缀技能 + openspec 命令
+      for (const skill of ['openspec-propose', ...SUPERPOWERS_SKILL_NAMES.slice(0, 2)]) {
+        await mkdir(path.join(dir, '.trae/skills', skill), { recursive: true });
+        await writeFile(path.join(dir, '.trae/skills', skill, 'SKILL.md'), 'test', 'utf-8');
+      }
+      await mkdir(path.join(dir, '.trae/commands'), { recursive: true });
+      await writeFile(path.join(dir, '.trae/commands', 'opsx-props.md'), 'test', 'utf-8');
+
       const { result } = await install(dir);
 
       expect(result.gitignore?.status).toBe('applied');
@@ -116,7 +138,11 @@ describe('syncRootGitignoreUnignore（经 installPolarisForPlatform）', () => {
         files.some((f) => f.startsWith('.trae/skills/polaris-coding-plan/')),
         'flat 布局的 Polaris 技能应可跟踪',
       ).toBe(true);
-      // 宿主配置文件与附带第三方技能不是 Polaris 资产，保持忽略
+      // 依赖技能与 openspec 命令同样可跟踪
+      expect(files).toContain('.trae/skills/openspec-propose/SKILL.md');
+      expect(files).toContain('.trae/skills/brainstorming/SKILL.md');
+      expect(files).toContain('.trae/commands/opsx-props.md');
+      // 宿主配置文件与附带第三方技能不是本次放行范围，保持忽略
       expect(files).not.toContain('.trae/hooks.json');
       expect(files.some((f) => f.startsWith('.trae/skills/archify/'))).toBe(false);
     },

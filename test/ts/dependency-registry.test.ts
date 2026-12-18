@@ -18,6 +18,8 @@ import {
   localPathComponentIds,
   pinExpectation,
   resolveInstallerId,
+  SUPERPOWERS_MARKERS,
+  SUPERPOWERS_SKILL_NAMES,
   trackedDependencyIds,
   type InstallMethod,
 } from '../../src/core/deps/registry.js';
@@ -117,6 +119,15 @@ describe('依赖登记表', () => {
 
   it('版本标记文件名是单一来源，probe 与写入共用', () => {
     expect(BUNDLED_REF_MARKER).toBe('.polaris-bundled-ref');
+  });
+
+  it('superpowers 探测标记都是真实技能目录名（防拼写漂移成永远不命中的死标记）', () => {
+    const names = new Set<string>(SUPERPOWERS_SKILL_NAMES);
+    for (const marker of SUPERPOWERS_MARKERS) {
+      expect(names.has(marker), `探测标记 ${marker} 不在全量技能清单里，probe 永远不会命中它`).toBe(
+        true,
+      );
+    }
   });
 
   it('Polaris 自身不在依赖表里（它随包分发，没有获取这一步）', () => {
