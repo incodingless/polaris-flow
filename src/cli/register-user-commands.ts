@@ -9,6 +9,7 @@ import type { Command } from 'commander';
 import { initCommand } from '../commands/init.js';
 import { updateCommand } from '../commands/update.js';
 import { uninstallCommand } from '../commands/uninstall.js';
+import { removeCommand } from '../commands/remove.js';
 import { doctorCommand } from '../commands/doctor.js';
 import { statusCommand } from '../commands/status.js';
 import { DEFAULT_DASHBOARD_PORT, dashboardCommand } from '../commands/dashboard.js';
@@ -26,7 +27,7 @@ function splitList(value: string): string[] {
 }
 
 /**
- * 注册 polaris 用户命令：init / status / dashboard / doctor / update / uninstall。
+ * 注册 polaris 用户命令：init / status / dashboard / doctor / update / uninstall / remove。
  */
 export function registerUserCommands(program: Command, lang: Languages): void {
   program
@@ -161,20 +162,44 @@ export function registerUserCommands(program: Command, lang: Languages): void {
   program
     .command('uninstall')
     .description(t(lang, 'cmdUninstallDesc'))
-    .argument('[path]', t(lang, 'argTargetDir'), process.cwd())
+    .option('--dry-run', t(lang, 'optDryRun'))
+    .addHelpText('after', `\n  ${t(lang, 'helpUninstallAfter').replaceAll('\n', '\n  ')}\n`)
+    .action(async (options) => {
+      try {
+        await uninstallCommand({ dryRun: options.dryRun });
+      } catch (error) {
+        if (error instanceof Error && error.name === 'ExitPromptError') {
+          console.log('\n  Cancelled.\n');
+          process.exit(0);
+        }
+        throw error;
+      }
+    });
+
+  program
+    .command('remove')
+    .description(t(lang, 'cmdRemoveDesc'))
     .option('--targets <items>', t(lang, 'optTargets'), splitList)
     .option('--keep-data', t(lang, 'optKeepData'))
     .option('--yes', t(lang, 'optYesUninstall'))
     .option('--dry-run', t(lang, 'optDryRun'))
     .option('--json', t(lang, 'optJson'))
-    .addHelpText('after', `\n  ${t(lang, 'helpUninstallAfter').replaceAll('\n', '\n  ')}\n`)
-    .action(async (path: string, options) => {
-      await uninstallCommand(path, {
-        targets: options.targets,
-        keepData: options.keepData,
-        yes: options.yes,
-        dryRun: options.dryRun,
-        json: options.json,
-      });
+    .addHelpText('after', `\n  ${t(lang, 'helpRemoveAfter').replaceAll('\n', '\n  ')}\n`)
+    .action(async (options) => {
+      try {
+        await removeCommand({
+          targets: options.targets,
+          keepData: options.keepData,
+          yes: options.yes,
+          dryRun: options.dryRun,
+          json: options.json,
+        });
+      } catch (error) {
+        if (error instanceof Error && error.name === 'ExitPromptError') {
+          console.log('\n  Cancelled.\n');
+          process.exit(0);
+        }
+        throw error;
+      }
     });
 }

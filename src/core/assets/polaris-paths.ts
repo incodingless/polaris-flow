@@ -19,9 +19,16 @@ export type TaskStorageSegment = 'tasks' | 'testcases';
 //         全局 ~/.polaris
 //---------------------------------
 
-/** 返回用户主目录下的 `~/.polaris` */
+/**
+ * 返回用户主目录下的 `~/.polaris`。
+ *
+ * 支持 `POLARIS_HOME_DIR` 覆盖：**单测必须用它**，否则框架卸载（`polaris uninstall`）
+ * 的测试会删掉用户真实的 `~/.polaris`。刻意做成函数而不是常量 ——
+ * 常量在模块加载时求值，测试来不及设环境变量（与 managed-projects 的
+ * `POLARIS_PROJECTS_FILE` 同一先例）。
+ */
 export function getPolarisHomeDir(): string {
-  return path.join(os.homedir(), '.polaris');
+  return process.env.POLARIS_HOME_DIR?.trim() || path.join(os.homedir(), '.polaris');
 }
 
 /** 返回 `~/.polaris/polaris.yaml` */

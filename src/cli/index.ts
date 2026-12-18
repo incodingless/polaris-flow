@@ -1,6 +1,6 @@
 /**
  * CLI 入口：按 bin 名分流。
- * - `polaris`：用户生命周期命令（init/status/dashboard/doctor/update/uninstall）
+ * - `polaris`：用户生命周期命令（init/status/dashboard/doctor/update/uninstall/remove）
  * - `polaris-flow`：hooks/scripts 运行时命令
  */
 import { Command } from 'commander';

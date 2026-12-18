@@ -67,7 +67,7 @@ SUPERPOWERS_REF=""
 REGISTRY="${NPM_REGISTRY:-$DEFAULT_REGISTRY}"
 # 默认输出目录：releases/ 下按版本号与生成日期建子目录（release-<version>-<YYYYMMDD>），`--out` 可显式覆盖
 pkg_version="$(node -p "require('./package.json').version" 2>/dev/null || echo unknown)"
-build_date="$(date +%Y%m%d)"
+build_date="$(date +%Y%m%d%H%M%S)"
 OUT_DIR="releases/release-${pkg_version}-${build_date}"
 DO_ZIP=false
 REFRESH=false

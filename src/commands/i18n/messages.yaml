@@ -433,21 +433,51 @@ uninstallNothing:
 uninstallNothingHint:
   en: (run polaris init first)
   zh: （先运行 polaris init 安装）
-uninstallNotInitFallback:
-  en: >-
-    This project is not initialized (no .polaris/config.yaml), so there are no
-    project assets to remove; falling back to uninstalling the global program
-    (--targets program).
-  zh: 该项目尚未执行 polaris init（缺 .polaris/config.yaml），没有项目级资产可卸载；转为卸载全局程序本体（--targets program）。
+uninstallFrameworkTitle:
+  en: Polaris Framework Uninstall
+  zh: Polaris 框架卸载
+uninstallAskProjects:
+  en: 'Also clean up Polaris from registered projects? (space to select, enter to confirm; none is fine)'
+  zh: 是否同步清理已注册项目中的 Polaris 内容？（空格选择，可不选，回车确认）
+uninstallNoRegisteredProjects:
+  en: No registered projects found; only the global program will be removed.
+  zh: 未发现已注册项目，将只卸载全局程序本体。
+uninstallFrameworkNonInteractive:
+  en: Framework uninstall is interactive-only (project multi-select + confirmation); run it in a terminal.
+  zh: 框架卸载必须交互执行（项目多选与确认），请在终端中运行。
+uninstallAskCompanions:
+  en: 'Also uninstall the companion global tools (OpenSpec, Superpowers, CodeGraph)?'
+  zh: 是否同时卸载全局软件（OpenSpec、Superpowers、CodeGraph）？
+uninstallCompanionsKept:
+  en: 'Keeping global companion tools: OpenSpec / Superpowers / CodeGraph (they can be removed later manually).'
+  zh: 保留全局软件：OpenSpec / Superpowers / CodeGraph（可稍后手动移除）。
+uninstallRegistryRemoved:
+  en: removed from the global project registry (~/.polaris/projects.json)
+  zh: 已移除全局项目注册表登记
+uninstallRegistryRemoveFailed:
+  en: 'Failed to update the global project registry: {error}'
+  zh: 更新全局项目注册表失败：{error}
 uninstallDryRunNote:
   en: '--dry-run: nothing was deleted.'
   zh: '--dry-run：未删除任何内容。'
+uninstallWorktreePrompt:
+  en: 'Also remove the worktree container .worktree/? It may contain unmerged worktrees'
+  zh: 是否同时移除 worktree 容器 .worktree/？其中可能含未合并的工作树
+uninstallWorktreeKept:
+  en: Keeping the worktree container .worktree/ (unmerged worktrees are untouched)
+  zh: 保留 worktree 容器 .worktree/（未合并的工作树不受影响）
+uninstallWorktreeDryRunNote:
+  en: 'Worktree container .worktree/ found: not asked under --dry-run; removal is opt-in at execution time (kept by default).'
+  zh: 存在 worktree 容器 .worktree/：--dry-run 不询问；实际执行时会单独询问是否移除（默认保留）。
 uninstallNonInteractive:
   en: 'Non-interactive environment: use --yes or --dry-run.'
   zh: 非交互环境：请使用 --yes 或 --dry-run。
 uninstallConfirm:
-  en: Delete the items above?
-  zh: 确认删除以上内容？
+  en: Confirm the uninstall above?
+  zh: 确认执行以上卸载？
+removeConfirm:
+  en: Polaris will be removed from this project. Delete the items above?
+  zh: 将从当前项目移除 Polaris，确认删除以上内容？
 uninstallCancelled:
   en: Cancelled, nothing was deleted.
   zh: 已取消，未删除任何内容。
@@ -475,6 +505,9 @@ uninstallSummaryDeleted:
 uninstallSummaryNpm:
   en: '{count} global npm package(s) uninstalled'
   zh: 'npm 全局包卸载 {count} 个'
+uninstallSummaryProjects:
+  en: '{count} registered project(s) cleaned'
+  zh: '已清理 {count} 个注册项目'
 uninstallSummaryHooks:
   en: '{count} hook entries removed'
   zh: 移除 hook 条目 {count} 条
@@ -506,8 +539,8 @@ dashboardStopHint:
   en: Press Ctrl+C to stop
   zh: 按 Ctrl+C 停止
 cliDescription:
-  en: 'Polaris workflow platform: init, status, dashboard, doctor, update, uninstall'
-  zh: Polaris 工作流平台：init、status、dashboard、doctor、update、uninstall
+  en: 'Polaris workflow platform: init, status, dashboard, doctor, update, uninstall, remove'
+  zh: Polaris 工作流平台：init、status、dashboard、doctor、update、uninstall、remove
 helpUsage:
   en: 'Usage:'
   zh: 用法：
@@ -620,11 +653,14 @@ helpUpdateDefault:
   en: "default scope: 'framework' (program + assets); 'deps' groups {deps}"
   zh: 默认范围：framework（程序本体 + 资产）；deps 组合 {deps}
 cmdUninstallDesc:
-  en: Uninstall Polaris components from a project
-  zh: 从项目卸载 Polaris 组件
+  en: Uninstall the Polaris framework (global program); optionally clean up registered projects
+  zh: 卸载 Polaris 框架（全局程序本体），可选同步清理已注册项目
+cmdRemoveDesc:
+  en: Opt the current project out of Polaris support (removes in-project Polaris artifacts)
+  zh: 将当前项目移出 Polaris 支持（移除项目内 Polaris 产物）
 optTargets:
-  en: "uninstall targets (comma-separated): 'assets' (default) | 'deps' | 'program' | 'all'"
-  zh: '卸载目标（逗号分隔）：assets（默认）| deps | program | all'
+  en: "remove targets (comma-separated): 'assets' (default) | 'deps' | 'all'"
+  zh: '移除目标（逗号分隔）：assets（默认）| deps | all'
 optKeepData:
   en: keep .polaris runtime data (tasks/sessions/metrics/archive)
   zh: 保留 .polaris 运行时数据（tasks/sessions/metrics/archive）
@@ -636,8 +672,23 @@ optDryRun:
   zh: 只列出将删除的路径，不实际删除
 helpUninstallAfter:
   en: |
-    targets: 'assets' = Polaris-owned files (default); 'deps' = openspec/codegraph in-project;
-             'program' = global ~/.polaris + npm -g polaris-flow/openspec/codegraph; 'all' = everything
+    interactive only (no --yes): asks whether to also uninstall the companion
+             global tools (OpenSpec / Superpowers / CodeGraph; kept by default),
+             then lets you multi-select registered projects to clean up (none
+             is fine); finally removes the global program (~/.polaris + npm -g
+             polaris-flow)
   zh: |
-    targets：assets = Polaris 自有文件（默认）；deps = 项目内 openspec/codegraph；
-             program = 全局 ~/.polaris + npm -g polaris-flow/openspec/codegraph；all = 全部
+    仅交互模式（无 --yes）：先询问是否同时卸载全局软件
+             （OpenSpec、Superpowers、CodeGraph，默认保留），再多选需同步
+             清理的已注册项目（可不选）；最后卸载全局程序
+             （~/.polaris + npm -g polaris-flow）
+helpRemoveAfter:
+  en: |
+    operates on the current working directory only; targets: 'assets' = Polaris-owned
+             files (default); 'deps' = openspec/codegraph in-project; 'all' = both.
+             The .worktree/ container is kept by default and only removed when
+             confirmed interactively
+  zh: |
+    仅针对当前项目（以执行路径为根）。targets：assets = Polaris 自有文件（默认）；
+             deps = 项目内 openspec/codegraph；all = 两者。
+             .worktree/ 容器默认保留，交互确认选择「是」才移除

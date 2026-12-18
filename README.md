@@ -10,7 +10,7 @@ Polaris Flow is an all-in-one workflow platform for AI coding environments. It p
 | **Workflow schema** | Ship and configure OpenSpec schemas (backend / frontend / test, etc.) | `assets/`, `src/core/` |
 | **Skills** | Bundle and distribute workflow skills (EN/ZH) to target platforms | `assets/skills/`, `assets/skills-zh/`, `assets/manifest.json` |
 | **Dashboard** | Local workbench: one process serves both the API and the web UI | `dashboard/` (frontend), `src/dashboard/` (API) |
-| **Lifecycle** | Status, doctor, update, uninstall | `src/commands/` |
+| **Lifecycle** | Status, doctor, update, uninstall, remove | `src/commands/` |
 
 ## Related repositories
 
@@ -44,7 +44,8 @@ User-facing CLI only (runtime hooks use `polaris-flow`):
 - `polaris dashboard` — start the local workbench (API + web UI on a single port; `--api-only` for frontend HMR dev)
 - `polaris doctor` — diagnose environment, schema, and skill installation
 - `polaris update` — update the program, workflow assets, and dependencies (scope selectable)
-- `polaris uninstall` — remove Polaris components from a project (scope selectable, assets by default)
+- `polaris uninstall` — uninstall the Polaris framework (global program); optionally clean up registered projects
+- `polaris remove` — opt the current project out of Polaris support (removes in-project Polaris artifacts; scope selectable, assets by default)
 
 Besides installing the workflow, `polaris init` does three more things: when the project is not under git yet, it asks for the main branch name (`main` / `master`; `main` under `--yes`) and runs `git init`; it creates the worktree container `.worktree/` inside the project (one sub-directory per task's worktree; registered in `.git/info/exclude`, never committed); and at the end it reminds you to run `git flow init` (reminder only, never run for you; gives the install command when git-flow is not installed).
 
@@ -70,21 +71,29 @@ Three layers, independently selectable; all by default.
 
 Examples: `polaris update --only skills,commands`, `polaris update --skip deps`, `polaris update --only assets --prune`
 
-### `polaris uninstall` scope
+### `polaris uninstall` framework uninstall
 
-Mirrors the three update layers; `assets` by default. Removal is destructive: it lists what would be removed and asks for confirmation, with `--yes` to skip and `--dry-run` to preview only.
+Removes the Polaris global program: `~/.polaris` (including the global project registry `projects.json`) plus global npm `polaris-flow` (located by actual install position, including the `~/.polaris/cli` candidate prefix and `npm link`-style symlinks).
+
+The uninstall **first asks whether to also uninstall the companion global tools (OpenSpec, Superpowers, CodeGraph)**: only on "yes" are they removed too (superpowers via `npx skills remove`); "no" (default) keeps all three. It then reads the project registry and lets you **multi-select** (space to toggle, none is fine) registered projects to clean up; selected projects get their Polaris content removed at both the `assets` and `deps` layers. Interactive only (no `--yes`); exits with an error in non-interactive terminals; `--dry-run` previews the plan without deleting.
+
+Examples: `polaris uninstall` (companion tools → multi-select projects → confirm), `polaris uninstall --dry-run`
+
+### `polaris remove` opt out of Polaris support
+
+Run `polaris remove` in the project root to opt the **current project** out of Polaris support (the working directory is the project root; no path argument). The command first checks whether Polaris artifacts exist: if they do, it announces "Polaris will be removed from this project", lists the plan, and asks for confirmation (`--yes` to skip, `--dry-run` to preview only); if not, it says so. Mirrors the update layers; `assets` by default.
 
 | Layer | Removes |
 |---|---|
-| `assets` | `.polaris/`, per-platform `skills/polaris`, `commands/psfl`, managed hook entries, the in-project `.worktree/` container |
+| `assets` | `.polaris/`, per-platform `skills/polaris`, `commands/psfl`, managed hook entries |
 | `deps` | in-project `openspec` / `codegraph` artifacts (`openspec/`, matching skills/commands) |
-| `program` | `~/.polaris` + global npm `polaris-flow` / `openspec` / `codegraph` |
 
-- `--targets assets|deps|program|all` (default `assets`); `--keep-data` keeps `.polaris` runtime data (tasks/sessions/metrics/archive); `--yes` / `--dry-run` / `--json`
+- `--targets assets|deps|all` (default `assets`); `--keep-data` keeps `.polaris` runtime data (tasks/sessions/metrics/archive); `--yes` / `--dry-run` / `--json`
+- After removal the project is unregistered from the global project registry (`~/.polaris/projects.json`); skipped when not registered, untouched under `--dry-run`
 - `agents` / `rules` are not removed (shared with user-owned content); `superpowers` is a standalone skill pack and is also left untouched
-- `.worktree/` may still hold unmerged worktrees — check that line in the plan before confirming
+- The `.worktree/` container is **kept by default** (it may hold unmerged worktrees): removal is opt-in via a separate interactive prompt; `--yes` and `--dry-run` never ask and always keep it
 
-Examples: `polaris uninstall --targets deps --dry-run`, `polaris uninstall --targets all --yes`
+Examples: `polaris remove --targets deps --dry-run`, `polaris remove --targets all --yes`
 
 ## License
 

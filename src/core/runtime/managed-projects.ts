@@ -10,9 +10,10 @@
  * `stale` 是运行期判定，每次读时算、不落盘。
  */
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
-import { join, dirname, basename } from 'node:path';
+import { join, dirname, basename, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 
 import { getPolarisConfigPath } from '../assets/polaris-paths.js';
 
@@ -224,6 +225,51 @@ export function removeProjectById(id: string): { ok?: boolean; error?: string } 
   writeProjects(store);
 
   return { ok: true };
+}
+
+/**
+ * 路径归一：优先 realpath（穿透符号链接，如 macOS 的 /tmp → /private/tmp；
+ * process.cwd() 返回的是真实路径而注册表里存的可能是链接形式），
+ * 目录不存在（realpath 失败）时退回 path.resolve（只做规范化）。
+ */
+function normalizeProjectPath(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+}
+
+/**
+ * `polaris remove` 成功后的注销入口：按项目路径移除注册条目。
+ *
+ * 与 `registerProject` 对称：路径未登记时视为成功（幂等，重复 remove 不报错）。
+ * 路径按 realpath/resolve 归一后比较（容忍软链形式、尾斜杠 / 相对形式的登记差异）；
+ * 被移除条目若是 defaultProjectId，顺延到剩余首项（与 removeProjectById 同语义）。
+ */
+export function unregisterProject(input: { path: string }): {
+  status: 'removed' | 'not-registered';
+  error?: string;
+} {
+  const projectPath = input.path?.trim();
+  if (!projectPath) {
+    return { status: 'not-registered', error: '项目路径不能为空' };
+  }
+
+  const target = normalizeProjectPath(projectPath);
+  const store = readProjects();
+  const idx = store.projects.findIndex((p) => normalizeProjectPath(p.path) === target);
+  if (idx === -1) {
+    return { status: 'not-registered' };
+  }
+
+  const [removed] = store.projects.splice(idx, 1);
+  if (removed && store.defaultProjectId === removed.id) {
+    store.defaultProjectId = store.projects[0]?.id ?? null;
+  }
+  writeProjects(store);
+
+  return { status: 'removed' };
 }
 
 export function deleteProject(body: string): { ok?: boolean; error?: string } {

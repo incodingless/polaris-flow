@@ -10,7 +10,7 @@ Polaris Flow 是面向 AI 编码环境的一站式工作流平台，覆盖**安�
 | **工作流配置** | 内置并配置 OpenSpec schema（backend / frontend / test 等） | `assets/`、`src/core/`                                        |
 | **Skills**     | 打包并向目标平台分发工作流 Skill（中英文）                 | `assets/skills/`、`assets/skills-zh/`、`assets/manifest.json` |
 | **Dashboard**  | 本地工作台：单进程在同一端口同时提供 API 与 Web UI         | `dashboard/`（前端）、`src/dashboard/`（API）                 |
-| **生命周期**   | status、doctor、update、uninstall 等运维命令               | `src/commands/`                                               |
+| **生命周期**   | status、doctor、update、uninstall、remove 等运维命令        | `src/commands/`                                               |
 
 ## 环境要求
 
@@ -37,7 +37,8 @@ node bin/polaris.js --version
 - `polaris dashboard` — 启动本地工作台（单进程单端口，API 与前端同端口；`--api-only` 供前端 HMR 开发）
 - `polaris doctor` — 诊断环境、schema 与 skill 安装状态
 - `polaris update` — 更新程序本体、工作流资产与第三方依赖（范围可选）
-- `polaris uninstall` — 从项目卸载 Polaris 组件（范围可选，默认仅 Polaris 自有资产）
+- `polaris uninstall` — 卸载 Polaris 框架（全局程序本体），可选同步清理已注册项目
+- `polaris remove` — 将当前项目移出 Polaris 支持（移除项目内 Polaris 产物，范围可选，默认仅 Polaris 自有资产）
 
 `polaris init` 除安装工作流外，还会做三件事：项目尚未纳入 git 时，让你选主干分支名（`main` / `master`，`--yes` 下取 `main`）并执行 `git init`；在项目内创建工作树容器 `.worktree/`（每个任务的工作树放一个子目录；已登记进 `.git/info/exclude`，不进版本库）；结束时提示执行 `git flow init`（只提示，不代跑；未装 git-flow 时给出安装命令）。此外可生成项目级 AI 协作文档 `AGENTS.md`（供 CodeBuddy / Claude Code / Cursor 等读取）：交互时勾选，或传 `--agents`；生成前会探测项目技术栈与常用命令，已存在时提示覆盖（`--overwrite` 强制覆盖、`--skip-existing` / `--yes` 跳过）。
 
@@ -63,21 +64,29 @@ node bin/polaris.js --version
 
 例：`polaris update --only skills,commands`、`polaris update --skip deps`、`polaris update --only assets --prune`
 
-### `polaris uninstall` 卸载范围
+### `polaris uninstall` 框架卸载
 
-与 update 三层对称，缺省仅 `assets`。删除是破坏性操作：默认列出待删路径并交互确认，`--yes` 跳过、`--dry-run` 只看不删。
+卸载 Polaris 全局程序本体：`~/.polaris`（含全局项目注册表 `projects.json`）+ npm 全局 `polaris-flow`（按实际安装位置探测，含 `~/.polaris/cli` 候选 prefix 与 `npm link` 式软链入口）。
 
-| 层        | 卸载内容                                                                            |
-| --------- | ----------------------------------------------------------------------------------- |
-| `assets`  | `.polaris/`、各平台 `skills/polaris`、`commands/psfl`、hooks 托管条目、项目内的 `.worktree/` |
-| `deps`    | `openspec` / `codegraph` 的项目内落盘（`openspec/`、对应 skills/commands）           |
-| `program` | `~/.polaris` + npm 全局 `polaris-flow` / `openspec` / `codegraph`                    |
+卸载开始时**先询问是否同时卸载全局软件（OpenSpec、Superpowers、CodeGraph）**：选择「是」才连带卸载（superpowers 走 `npx skills remove`），选择「否」（默认）则保留三者。随后读取项目注册表，**多选**（空格勾选、可不选）需同步清理的已注册项目；选中的项目按「资产 + deps」两层移除其 Polaris 内容。仅交互执行（无 `--yes`）；非交互终端直接报错退出；`--dry-run` 只列计划不删除。
 
-- `--targets assets|deps|program|all`（默认 `assets`）；`--keep-data` 保留 `.polaris` 运行时数据（tasks/sessions/metrics/archive）；`--yes` / `--dry-run` / `--json`
-- 不卸载 `agents` / `rules`（与用户自有内容共用目录，无法安全判定归属）；`superpowers` 是独立技能包，也不自动卸载
-- `.worktree/` 里可能还有没合并的工作树，删除前先看清清单里这一行
+例：`polaris uninstall`（询问伴随软件 → 多选项目 → 确认后卸载）、`polaris uninstall --dry-run`
 
-例：`polaris uninstall --targets deps --dry-run`、`polaris uninstall --targets all --yes`
+### `polaris remove` 项目退出 Polaris 支持
+
+在项目根目录执行 `polaris remove`，把**当前项目**移出 Polaris 支持（仅以执行路径为项目根，不接受路径参数）。命令先检查项目内是否存在 Polaris 组件：存在才提示「将从当前项目移除 Polaris」并列出清单交互确认（`--yes` 跳过、`--dry-run` 只看不删），不存在则照实说明。与 update 分层对称，缺省仅 `assets`。
+
+| 层       | 移除内容                                                                                     |
+| -------- | -------------------------------------------------------------------------------------------- |
+| `assets` | `.polaris/`、各平台 `skills/polaris`、`commands/psfl`、hooks 托管条目                         |
+| `deps`   | `openspec` / `codegraph` 的项目内落盘（`openspec/`、对应 skills/commands）                   |
+
+- `--targets assets|deps|all`（默认 `assets`）；`--keep-data` 保留 `.polaris` 运行时数据（tasks/sessions/metrics/archive）；`--yes` / `--dry-run` / `--json`
+- 移除完成后同步从全局项目注册表（`~/.polaris/projects.json`）中注销本项目（未登记则跳过，dry-run 不动注册表）
+- 不移除 `agents` / `rules`（与用户自有内容共用目录，无法安全判定归属）；`superpowers` 是独立技能包，也不自动移除
+- `.worktree/` 容器**默认保留**（其中可能含未合并的工作树）：交互时单独询问是否移除，选择「是」才删；`--yes` 与 `--dry-run` 不询问、一律保留
+
+例：`polaris remove --targets deps --dry-run`、`polaris remove --targets all --yes`
 
 ## Superpowers 安装与网络
 
