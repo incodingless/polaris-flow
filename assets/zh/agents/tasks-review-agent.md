@@ -39,21 +39,22 @@ enabledAutoRun: false
 ```text
 Change: <change_id>
 tdd_policy: <prefer_tdd|require_tdd|prefer_direct>
-StandardsRoot: <PLUGIN_ROOT>/tasks
+skillRoot: <已安装 tasks 技能根目录——四份标准文档的基准根>
+worktreeDir: <仓库根——OpenSpec 材料与 output_path 的基准根；空 = 主仓根>
 ```
 
-`StandardsRoot` 为已安装的 tasks 技能根目录（例：`.claude/skills/polaris-flow/tasks` 或 flat 布局下的 `polaris{{SKN_SPR}}flow{{SKN_SPR}}tasks`）。缺省 → `NEEDS_CONTEXT`。
+`skillRoot` 为已安装的 tasks 技能根目录；`worktreeDir` 为 OpenSpec 材料（`openspec/changes/...`）与 `output_path` 的基准根（worktree 场景由调用方传 worktree 根，空值 = 主仓根）。`skillRoot` 缺失 → `NEEDS_CONTEXT`。
 
-**评审开始前必须 `read_file` 以下标准文档（全文，禁止凭记忆跳过）：**
+**评审开始前必须读（全文，禁止凭记忆跳过）以下四份标准文档——按文件名在派发 prompt 的 `Materials:` 中对应条目读取：**
 
-1. `{StandardsRoot}/policies/scope-challenge.md`
-2. `{StandardsRoot}/policies/four-section-review.md`
-3. `{StandardsRoot}/references/engineering-mindset.md`
-4. `{StandardsRoot}/references/test-review-methodology.md`
+1. `scope-challenge.md`
+2. `four-section-review.md`
+3. `engineering-mindset.md`
+4. `test-review-methodology.md`
 
 未读完四份标准 → 不得产出 STATUS=`DONE` / `DONE_WITH_CONCERNS`（应 `NEEDS_CONTEXT` 或先读完）。
 
-据此定位材料：
+据此定位材料（**语义清单**——实际读取一律以派发 prompt 的 `Materials:` 为准，那些路径已由调用方带 `skillRoot` / `worktreeDir` 前缀锚定为可直接读取的最终路径；**禁止**按本清单自行拼接相对路径）：
 
 **必审：**
 
@@ -77,7 +78,7 @@ StandardsRoot: <PLUGIN_ROOT>/tasks
 | 四件套任一缺失或 `specs/` 无非空文件 | `BLOCKED` | Critical：材料不完整 |
 | `detailed-design.md` 缺失或空 | `BLOCKED` | Critical：无深度设计 |
 | 未注入 `tdd_policy` | `NEEDS_CONTEXT` | 列出缺 `tdd_policy` |
-| 未注入 `StandardsRoot` 或四份标准文件不可读 | `NEEDS_CONTEXT` | 列出缺失路径 |
+| 四份标准文件在 `Materials:` 中缺失或不可读 | `NEEDS_CONTEXT` | 列出缺失的文件名 |
 
 ---
 
@@ -289,7 +290,7 @@ DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
 
 ## 执行流程
 
-1. 读启动 prompt：`change_id`、`tdd_policy`、`StandardsRoot`
+1. 读启动 prompt：`change_id`、`tdd_policy`、`skillRoot`、`worktreeDir`
 2. **先** `read_file` 四份标准文档（scope-challenge / four-section-review / engineering-mindset / test-review-methodology）
 3. 检查前置条件；失败则按表输出完整报告并结束
 4. 读完必审材料（全文，勿摘要替代）

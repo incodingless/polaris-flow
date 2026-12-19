@@ -203,7 +203,7 @@ runtime:
     # 外部声音，可选值: ran-运行 | skipped:<reason>-跳过 | not_run:<reason>-未运行
     outside_voice: ""
     
-    # 外部声音报告，可选值: openspec/changes/<change_id>/openspec-review-report.md
+    # 外部声音报告，可选值: openspec/changes/<change_id>/reviews/openspec-review-report.md（plan 阶段为 plan-openspec-review-report.md）
     outside_voice_report: ""
     
     # 开始时间，格式: YYYY-MM-DDTHH:MM:SS.SSSZ
@@ -258,9 +258,11 @@ runtime:
     tasks_path: ""
     # 审查报告，可选值: openspec/changes/<change_id>/tasks-review-report.md
     review_report: ""
+    # 主审已派发次数，可选值: 整数（tasks-review-agent 累计派发轮次；每次派发前 +1，重派循环最多 3 轮）
+    review_rounds: 0
     # 外部声音，可选值: ran-运行 | skipped:<reason>-跳过 | not_run:<reason>-未运行
     outside_voice: ""
-    # 外部声音报告，可选值: openspec/changes/<change_id>/openspec-review-report.md  
+    # 外部声音报告，可选值: openspec/changes/<change_id>/reviews/openspec-review-report.md（plan 阶段为 plan-openspec-review-report.md）  
     outside_voice_report: ""
 
     # 开始时间，格式: YYYY-MM-DDTHH:MM:SS.SSSZ

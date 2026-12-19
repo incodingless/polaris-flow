@@ -78,13 +78,13 @@ openspec/changes/<change_id>/
 3. **派发**（调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch`；`agent` 取 probe 结果中 `id=openspec-artifact-generate-agent` 的项）
 
    - `task_type`: `doc_writing`
-   - `task_description`：填充 `./assets/generator-prompt.md`（`Change` / `Batch` / `Frozen` / `WorkingDir` / `RequirementType` / `Language` / `SourcePrompt`）—— 撰写规则与「intention 节 → 四件套」映射单源在该文件，**主代理不复制、不预读**
-   - `materials`（**只给路径**，主代理不先读）：
-     1. `openspec/changes/<change_id>/intention.md`（未迁入时用 `.polaris/tasks/<change_id>/intention.md`；**fallback 无 intention 时省略本项**，改由 `SourcePrompt` 承载）
-     2. `Frozen` 中列出的已冻结前序产物路径（`specs` 批传 `specs/` 目录）
-     3. 仅 `design` / `tasks` 批：`./templates/design-template.md` / `./templates/tasks-template.md`
+   - `task_description`：填充 `./assets/generator-prompt.md`（`Change` / `Batch` / `Frozen` / `WorkingDir` / `RequirementType` / `Language` / `SourcePrompt`）—— 撰写规则与「intention 节 → 四件套」映射单源在该文件（类 A：主仓根技能安装根下本技能 assets/，主代理自己读取填充，不作为派发入参路径传给 subagent），**主代理不复制、不预读**
+   - `materials`（**只给路径**，主代理不先读；按 subagent-dispatch「路径锚定规则」构造——类 B 锚 `$WORK_ROOT`、类 A 锚主仓根技能安装根，每项为可直接读取的最终绝对路径，subagent 端不做任何拼接）：
+     1. `<WorkingDir>/openspec/changes/<change_id>/intention.md`（未迁入时用 `<WorkingDir>/.polaris/tasks/<change_id>/intention.md`；**fallback 无 intention 时省略本项**，改由 `SourcePrompt` 承载）
+     2. `Frozen` 中列出的已冻结前序产物路径（落盘时即为绝对路径；`specs` 批传 `specs/` 目录）
+     3. 仅 `design` / `tasks` 批：本 skill `templates/design-template.md` / `templates/tasks-template.md` 的绝对路径（**类 A**：主仓根技能安装根下本技能 templates/，不随 worktree；nested = `$PLUGIN_ROOT/coding/plan/templates/...`，flat = `${SKILLS_ROOT}/polaris-coding-plan/templates/...`）
    - `constraints`：
-     - `output_path`：以该批 `openspec instructions` 返回的 `resolvedOutputPath` 为准（`specs` 为目录，至少一处非空 `spec.md`）
+     - `output_path`：以该批 `openspec instructions` 返回的 `resolvedOutputPath` 为准，主代理将其锚定为 `<WorkingDir>/` 下的绝对路径后再传入（`specs` 为目录，至少一处非空 `spec.md`）
      - **必须**先跑 `openspec instructions <batch> --change "<change_id>" --json`，按其 `template` / `instruction` / `context` / `rules` / `dependencies` 生成；**禁止**硬编码结构
      - 只写本批产物；**禁止**修改已冻结批次、`intention.md`、`review-log.md` 或其它任何文件
    - `language`: `$LANG`
@@ -176,10 +176,10 @@ openspec/changes/<change_id>/
 ### 4.2 派发并回读批内审查者
 
 - Agent：`openspec-artifact-review-agent`（须已安装；缺失 → 阻断，提示 `polaris-flow init/update`）
-- 派发前准备报告目录；失败则不得派发：
+- 派发前准备报告目录；失败则不得派发。目录与报告、日志的读写根一律 = 派发入参 `worktreeDir` 同根（worktree 模式 = worktree 根，否则主仓根，即 plan Step 2 的 `$WORK_ROOT`；不得用 `$REPO_ROOT`——worktree 模式下主仓没有本任务的 openspec 目录）：
 
   ```bash
-  mkdir -p "$REPO_ROOT/openspec/changes/$change_id/reviews"
+  mkdir -p "$WORK_ROOT/openspec/changes/$change_id/reviews"
   ```
 
 - 调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 派发（D-0 → D-1 / D-2，见该技能 `references/dispatch-execute.md`）
@@ -187,6 +187,8 @@ openspec/changes/<change_id>/
 **调用时必须告知审查者：**
 
 ```text
+Change: <change_id>
+worktreeDir: <工作区目录——OpenSpec 材料与 output_path 的基准根；空 = 主仓根>
 Batch: <proposal|specs|design|tasks>     # 本次审查的批次（批内不得用 all）
 NewlyCreated: <本批新创建/本轮待审的文件列表>
 Frozen: <已冻结批次列表；无则 none>
@@ -198,16 +200,16 @@ ReviewMode: per_batch
 
 - `task_type`: `doc_review`
 - `constraints`:
-  - `output_path: openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md`（由 `openspec-artifact-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+  - `output_path: <worktreeDir>/openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md`（由 `openspec-artifact-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
   - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改制品、输入材料、`review-log.md` 或其他任何文件
 - `language`: 跟随主会话语言
 
-**materials（按序；缺失则跳过并注明）：**
+**materials（按序；缺失则跳过并注明；构造时锚定为绝对路径——subagent 端不做任何拼接）：**
 
-1. 审查基线：`intention.md`（若有），否则主代理注入的 explore 背景段落
-2. `openspec/changes/<change_id>/logs/review-log.md`（若有；供对照上轮遗留）
+1. 审查基线：`<worktreeDir>/openspec/changes/<change_id>/intention.md`（若有），否则主代理注入的 explore 背景段落
+2. `<worktreeDir>/openspec/changes/<change_id>/logs/review-log.md`（若有；供对照上轮遗留）
 3. 本批新制品（及审查所需的已冻结前序制品全文或路径）：
-   - `proposal.md` / `specs/**` / `design.md` / `tasks.md`（按 Batch 与 Frozen 实际需要）
+   - `<worktreeDir>/openspec/changes/<change_id>/` 下 `proposal.md` / `specs/**` / `design.md` / `tasks.md`（按 Batch 与 Frozen 实际需要）
 
 审查者须：对照已冻结前序制品做一致性检查；对照 intention（或注入背景）检查承诺是否完整转录。
 
@@ -218,7 +220,7 @@ ReviewMode: per_batch
 
    ```bash
    sed -n '/<!-- review-glance:start -->/,/<!-- review-glance:end -->/p' \
-     "$REPO_ROOT/openspec/changes/$change_id/reviews/openspec-$batch-review-report.md"
+     "$WORK_ROOT/openspec/changes/$change_id/reviews/openspec-$batch-review-report.md"
    ```
 
    核对四项：`change_id`、`reviewed` 与本批实际文件一致、`counts` 与 🔴 条目、`consistency`。批内报告只输出本批 findings，不要求总体 Verdict。
@@ -244,7 +246,7 @@ ReviewMode: per_batch
 1. 文件已存在 → 只取尾部做锚点，**不读全文**：
 
    ```bash
-   tail -n 20 "openspec/changes/$change_id/logs/review-log.md"
+   tail -n 20 "$WORK_ROOT/openspec/changes/$change_id/logs/review-log.md"
    ```
 
    随后用 `Edit` 以上述尾部为 `old_string`、尾部 + 新条目为 `new_string` 追加。

@@ -45,7 +45,7 @@ Language: <输出语言>
 5. openspec status --change "<Change>" --json            # 自检本批已完成
 ```
 
-`design` 批严格按 `./templates/design-template.md` 的节名与节序；`tasks` 批严格按 `./templates/tasks-template.md` 的规则。
+`design` 批严格按派发 `materials` 中提供的 design 模板路径的节名与节序；`tasks` 批严格按 materials 中提供的 tasks 模板规则。模板路径以派发入参为准，**禁止**自行拼接或重解析（按 subagent-dispatch「路径锚定规则」）。
 
 ## 返回契约
 

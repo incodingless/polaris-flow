@@ -48,6 +48,21 @@ description: Subagent 派发执行技能。接收 platform、已选定的 agent�
 > - `default_subagent` → 派发宿主默认 subagent（不指定 agent 文件），走 D-2 内容注入型
 > - `inline` → 主代理在自己会话内执行 task_spec
 
+## 路径锚定规则（本节为唯一出处，所有调用方构造派发入参前必读）
+
+task_spec 中出现的一切路径（`materials`、`constraints.output_path`、`task_description` 内引用的路径）按两类锚定：
+
+| 类 | 覆盖范围 | 锚定根 |
+|---|---|---|
+| **类 A —— 技能内文档** | SKILL.md 自身的 `policies/`、`templates/`、`references/`、`prompts/`、`assets/` | **恒为主仓根技能安装根，与 worktree 无关**：nested = `$PLUGIN_ROOT/<family>/<skill>/...`（顶层技能省略 family）；flat = `${SKILLS_ROOT}/polaris-<family>-<skill>/...` |
+| **类 B —— 项目产物** | `openspec/`、`.polaris/` 下的一切读取与写入 | worktree 模式（state.yaml `isolation=worktree` / 交接 `worktree_path` 非空）→ **worktree 根**；否则 → 主仓根 |
+
+> 类 A 不随 worktree 的理由：技能只安装在主仓 `.<platform>/skills`，worktree 检出里没有这份文件——把它拼到 worktree 根下必然读不到。
+
+**主代理职责**（构造派发入参时）：把 `<worktreeDir>`、`<skillRoot>`、`./` 等占位与相对引用**代入实值**，`materials` 与 `output_path` 的每一项都必须是可直接读取/写入的最终绝对路径；**禁止**把占位符或相对路径原样传给 subagent 让其自行拼接。
+
+**subagent 职责**（执行时）：`materials` 给什么读什么、`output_path` 原样写入；**禁止**自行拼接、重解析或改写路径；路径读不到 → 返回 `NEEDS_CONTEXT` 并列出路径，不得猜路径。
+
 ## 输入
 
 | 参数 | 类型 | 必填 | 说明 |

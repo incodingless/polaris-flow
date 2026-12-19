@@ -122,6 +122,8 @@ export type TaskRuntimeTasksState = {
   plan_review_status?: string;
   tasks_path?: string;
   review_report?: string;
+  /** tasks-review-agent 已派发次数（重派「最多 3 轮」的唯一计数；每次派发前 +1，首次 = 1） */
+  review_rounds?: number;
   outside_voice?: string;
   outside_voice_report?: string;
   started_at?: string;

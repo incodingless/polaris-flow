@@ -739,6 +739,8 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 
 #### 15.4 派独立 subagent
 
+**工作区根**：记 `$WORK_ROOT` = intake 交接 `worktree_path` 非空时的 worktree 根，否则主仓根。本步 materials 与 `output_path` 中的 openspec 路径一律按 subagent-dispatch「路径锚定规则」**类 B** 锚定到 `$WORK_ROOT`（每项为可直接读取的最终绝对路径，subagent 端不做任何拼接）。
+
 调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch`，传入：
 
 | 参数 | 值 |
@@ -747,8 +749,8 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 | `agent` | `15.1` 结果（`null` = 宿主默认 subagent） |
 | `task_spec.task_type` | `code_review` |
 | `task_spec.task_description` | 对本次变更的 diff 做独立代码评审，找缺陷不找风格偏好 |
-| `task_spec.materials` | diff 内容 / 变更文件清单 / `tasks.md` / `specs/` 验收场景 / `detailed-design.md`（若存在） |
-| `task_spec.constraints.output_path` | `openspec/changes/<task_id>/code-review-report.md` |
+| `task_spec.materials` | diff 内容 / 变更文件清单 / `$WORK_ROOT/openspec/changes/<task_id>/tasks.md` / `$WORK_ROOT/openspec/changes/<task_id>/specs/` 验收场景 / `$WORK_ROOT/openspec/changes/<task_id>/detailed-design.md`（若存在；均类 B 锚定为最终绝对路径） |
+| `task_spec.constraints.output_path` | `$WORK_ROOT/openspec/changes/<task_id>/code-review-report.md` |
 | `task_spec.constraints` | 见下方「评审判据」与「硬约束」 |
 | `task_spec.language` | 跟随主会话 |
 
@@ -761,7 +763,7 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 5. **副作用与全局状态** —— 未声明的 I/O、隐式全局写入、跨模块的隐式耦合
 6. **模块边界**（`scope.yaml` 存在时）—— in_scope 改动是否新增对 out_of_scope 的引用（判据见 `./policies/boundary-scope.md`）
 
-> 需要更深的清单（Java/Spring 专项、OWASP 安全、代码异味）时，由 subagent 加载 `polaris{{SKN_SPR}}maintance{{SKN_SPR}}codereview` 的 `references/`（清单与 rubric）；**报告结构同样按该技能的 `templates/review-report.md`（唯一源，本节不复制其字段清单）**；**SonarQube 扫描的实现在该技能的 `SKILL.md` Step 3**（`references/` 不含实现），开关与门禁规则由 `15.3` 传入。均**不在此复制**。
+> 需要更深的清单（Java/Spring 专项、OWASP 安全、代码异味）时，由 subagent 加载 `polaris{{SKN_SPR}}maintance{{SKN_SPR}}codereview` 的 `references/`（清单与 rubric）；**报告结构同样按该技能的 `templates/review-report.md`（唯一源，本节不复制其字段清单）**；**SonarQube 扫描的实现在该技能的 `SKILL.md` Step 3**（`references/` 不含实现），开关与门禁规则由 `15.3` 传入。均**不在此复制**。上述技能内文档为**类 A** 路径：恒锚主仓根技能安装根，不随 worktree。
 
 **写进 `constraints` 的硬约束**：
 
@@ -777,7 +779,7 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 
 1. **回读校验**（派发成功时必做）：报告文件存在 + 模板 ★ 两行已填 + 每条发现带 `文件:行`。不完整 → 允许**重派一次**并附上缺什么；仍不完整 → 记 `NEEDS_CONTEXT`，走降级决策
 2. **校订 ★ 行**（内容由主代理按 `15.1` / `15.2` / `15.3` 的真实执行情况填，subagent 有误或缺失时照实改正）：`评审标识`＝`task_id`；`审查范围`＝base-ref + 变更文件数；`执行者`＝`独立 subagent（平台 / agent）` 或 `降级 · 非独立裁判`——**降级标记不得省略，也不得把降级写成独立评审**
-3. 落盘路径固定 `openspec/changes/<task_id>/code-review-report.md`（不另起文件名、不落 `.polaris/`）
+3. 落盘路径固定 `$WORK_ROOT/openspec/changes/<task_id>/code-review-report.md`（类 B 锚定，不另起文件名、不落 `.polaris/`）
 4. **SonarQube 回读**（`15.3` 选 B 时）：报告须含扫描结果与门禁判定；缺失 → 按第 1 条的不完整处理（重派一次 → 仍缺则走降级决策）
 
 #### 15.6 判定 + 写入 state
