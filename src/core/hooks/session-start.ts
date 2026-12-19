@@ -1,5 +1,6 @@
 /**
- * SessionStart hook 核心逻辑：环境自检、依赖 WARN、session_id、评审 agent model 注入。
+ * SessionStart hook 核心逻辑：环境自检、依赖 WARN、session_id、评审 agent model 注入、
+ * 工作目录映射（workDirs：task_id → worktree 感知工作根）推导。
  * 由 `polaris session-start` CLI 与 node 入口 session-start.mjs 调用。
  */
 import { randomBytes } from 'crypto';
@@ -22,6 +23,7 @@ import {
 import { fileExists } from '../../utils/file-system.js';
 import { writeYamlFromTemplate } from '../../utils/yaml-io.js';
 import { createHookIo, type HookIo } from './hook-io.js';
+import { getTaskList, loadWorkflowState, WORKFLOW_TASK_KINDS } from '../config/workflow-state.js';
 import {
   checkPluginPresence,
   getInstallHints,
@@ -76,6 +78,12 @@ export type SessionStartPaths = {
    * SKILL.md 内 `./` 相对引用的解析锚点：flat 布局下技能目录 = `${skillsRoot}/<frontmatter name>`。
    */
   skillsRoot: string;
+  /**
+   * 会话工作目录映射（worktree 感知）：key = 在途任务 `task_id`，value = 该任务的工作根——
+   * 游标条目 `worktree_path` 非空（已启用 worktree）→ 该 worktree 根；空 → 主仓根。
+   * 仅是启动时刻快照：任务交接的 `worktree_path` 与 `state.yaml: isolation` 是唯一真相，冲突以任务为准。
+   */
+  workDirs: Record<string, string>;
   /**
    * 宿主形态（`ide` | `cli`）。来源于 `.polaris/config.yaml` 的 `host_form`；
    * 未声明或无法解析 → `null`（消费方降级为双形式压缩提示）。
@@ -317,6 +325,31 @@ async function syncReviewAgents(
 }
 
 /**
+ * 推导会话工作目录映射（`workDirs`）：读主仓 `.polaris/workflow.yaml` 游标，
+ * 对每个在途任务（全部 kind）独立取值——游标条目 `worktree_path` 非空（已启用 worktree）
+ * → 该 worktree 根；空 → 主仓根。返回 `{ task_id: workDir }`；
+ * 游标读取或解析失败 → 空 map（非致命，SessionStart 不因此失败）。
+ */
+export async function resolveSessionWorkDirs(repoRoot: string): Promise<Record<string, string>> {
+  const workDirs: Record<string, string> = {};
+  try {
+    const state = await loadWorkflowState(repoRoot);
+    for (const kind of WORKFLOW_TASK_KINDS) {
+      for (const entry of getTaskList(state, kind)) {
+        const taskId = entry.task_id.trim();
+        if (!taskId) {
+          continue;
+        }
+        workDirs[taskId] = entry.worktree_path.trim() || repoRoot;
+      }
+    }
+  } catch {
+    return {};
+  }
+  return workDirs;
+}
+
+/**
  * 执行 SessionStart 全流程；返回计数与建议 exitCode（不直接 process.exit）。
  */
 export async function runSessionStart(
@@ -354,6 +387,7 @@ export async function runSessionStart(
     contextDir: platform.contextDir,
     pluginRoot,
     skillsRoot: getPlatformSkillsDir(platform, 'project', projectPath),
+    workDirs: await resolveSessionWorkDirs(projectPath),
     hostForm: null,
   };
 

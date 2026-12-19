@@ -59,7 +59,7 @@ task_spec 中出现的一切路径（`materials`、`constraints.output_path`、`
 
 > 类 A 不随 worktree 的理由：技能只安装在主仓 `.<platform>/skills`，worktree 检出里没有这份文件——把它拼到 worktree 根下必然读不到。
 
-**主代理职责**（构造派发入参时）：把 `<worktreeDir>`、`<skillRoot>`、`./` 等占位与相对引用**代入实值**，`materials` 与 `output_path` 的每一项都必须是可直接读取/写入的最终绝对路径；**禁止**把占位符或相对路径原样传给 subagent 让其自行拼接。
+**主代理职责**（构造派发入参时）：把 `<worktreeDir>`、`<skillRoot>`、`./` 等占位与相对引用**代入实值**，`materials` 与 `output_path` 的每一项都必须是可直接读取/写入的最终绝对路径；**禁止**把占位符或相对路径原样传给 subagent 让其自行拼接。task_description 中如携带 `workDir` 等工作目录键，其取值由调用方技能按自身的工作位置规则提供——本技能不推导、不校验工作目录。
 
 **subagent 职责**（执行时）：`materials` 给什么读什么、`output_path` 原样写入；**禁止**自行拼接、重解析或改写路径；路径读不到 → 返回 `NEEDS_CONTEXT` 并列出路径，不得猜路径。
 

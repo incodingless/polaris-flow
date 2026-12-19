@@ -315,7 +315,7 @@ describe('coding 评审报告直接落盘契约', () => {
 
     const env = {
       ...process.env,
-      WorkingDir: tmp,
+      workDir: tmp,
       Change: 't1',
       TemplateDir: path.join(tmp, 'tpl'),
       TasksLint: path.join(projectRoot, 'scripts/tasks-lint.mjs'),

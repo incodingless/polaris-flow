@@ -37,6 +37,7 @@ enabledAutoRun: false
 
 ```text
 Change: <change_id>
+workDir: <任务工作根实值——调用方按 task_id 从 SessionStart 注入的 $WORK_DIRS 查得>
 Stage: plan | design | tasks
 PrimaryReport: <主审报告最终路径（调用方锚定基准根后给出，如 <worktreeDir>/openspec/changes/<change_id>/tasks-review-report.md）>
 Materials:

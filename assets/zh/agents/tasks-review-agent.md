@@ -38,12 +38,11 @@ enabledAutoRun: false
 
 ```text
 Change: <change_id>
+workDir: <任务工作根实值——调用方按 task_id 从 SessionStart 注入的 $WORK_DIRS 查得；启用 worktree → worktree 根，否则主仓根>
 tdd_policy: <prefer_tdd|require_tdd|prefer_direct>
-skillRoot: <已安装 tasks 技能根目录——四份标准文档的基准根>
-worktreeDir: <仓库根——OpenSpec 材料与 output_path 的基准根；空 = 主仓根>
 ```
 
-`skillRoot` 为已安装的 tasks 技能根目录；`worktreeDir` 为 OpenSpec 材料（`openspec/changes/...`）与 `output_path` 的基准根（worktree 场景由调用方传 worktree 根，空值 = 主仓根）。`skillRoot` 缺失 → `NEEDS_CONTEXT`。
+`workDir` 是类 B 相对定位的基准根（下文语义清单的 `openspec/changes/...` 以它为根）；materials 与 `output_path` 一律由调用方锚定为可直接读取的最终绝对路径，优先按 materials 读取。
 
 **评审开始前必须读（全文，禁止凭记忆跳过）以下四份标准文档——按文件名在派发 prompt 的 `Materials:` 中对应条目读取：**
 
@@ -54,7 +53,7 @@ worktreeDir: <仓库根——OpenSpec 材料与 output_path 的基准根；空 =
 
 未读完四份标准 → 不得产出 STATUS=`DONE` / `DONE_WITH_CONCERNS`（应 `NEEDS_CONTEXT` 或先读完）。
 
-据此定位材料（**语义清单**——实际读取一律以派发 prompt 的 `Materials:` 为准，那些路径已由调用方带 `skillRoot` / `worktreeDir` 前缀锚定为可直接读取的最终路径；**禁止**按本清单自行拼接相对路径）：
+据此定位材料（**语义清单**——实际读取一律以派发 prompt 的 `Materials:` 为准，那些路径已由调用方锚定为可直接读取的最终绝对路径；**禁止**按本清单自行拼接相对路径）：
 
 **必审：**
 
@@ -290,7 +289,7 @@ DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
 
 ## 执行流程
 
-1. 读启动 prompt：`change_id`、`tdd_policy`、`skillRoot`、`worktreeDir`
+1. 读启动 prompt：`change_id`、`workDir`、`tdd_policy`
 2. **先** `read_file` 四份标准文档（scope-challenge / four-section-review / engineering-mindset / test-review-methodology）
 3. 检查前置条件；失败则按表输出完整报告并结束
 4. 读完必审材料（全文，勿摘要替代）

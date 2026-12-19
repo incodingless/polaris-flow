@@ -183,7 +183,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
    调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 工具判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=detailed-design-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
-   - `task_description`: 对 detailed-design 与各专项设计做独立评审，并按 `specialty-precheck.md` 比对「预检结论 vs 实际落盘」；评审标准在 `detailed-design-review-agent` 定义内（frontmatter 已载入）。
+   - `task_description`: 按 `detailed-design-review-agent` 输入契约填充——`change_id` + `workDir`（按 task_id 从 `$WORK_DIRS` 查表填充，查不到按交接 worktree_path 推导；agent 以它为类 B 相对定位基准根）+ 对 detailed-design 与各专项设计做独立评审、按 `specialty-precheck.md` 比对「预检结论 vs 实际落盘」；评审标准在 `detailed-design-review-agent` 定义内（frontmatter 已载入）。
    - `materials`（**类 B 锚定**：按 subagent-dispatch「路径锚定规则」，主代理把 `<worktreeDir>` 实值代入——worktree 模式 = worktree 根，否则主仓根——每项须为可直接读取的最终绝对路径，subagent 端不做任何拼接）：
      1. `<worktreeDir>/openspec/changes/<task_id>/detailed-design.md`（必审）
      2. `<worktreeDir>/openspec/changes/<task_id>/*-design.md`（有则必审的专项；排除四件套 `design.md`）
@@ -211,7 +211,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
    调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
-   - `task_description`: 填充后的 `./templates/outside-voice-prompt.tmpl.md`（`Change` / `Stage` / `PrimaryReport` + 主审 findings 摘录；摘录从刚落盘的 `reviews/design-review-report.md` 提取，**不含**用户对 findings 的采纳决策。`PrimaryReport` 填锚定后的最终路径 `<worktreeDir>/openspec/changes/<task_id>/reviews/design-review-report.md`）
+   - `task_description`: 填充后的 `./templates/outside-voice-prompt.tmpl.md`（`Change` / `workDir` / `Stage` / `PrimaryReport` + 主审 findings 摘录；`workDir` 按 task_id 从 `$WORK_DIRS` 查表填充，查不到按交接 worktree_path 推导。摘录从刚落盘的 `reviews/design-review-report.md` 提取，**不含**用户对 findings 的采纳决策。`PrimaryReport` 填锚定后的最终路径 `<worktreeDir>/openspec/changes/<task_id>/reviews/design-review-report.md`）
    - `materials`（构造时锚定，每项为可直接读取的最终路径）:
      1. `<worktreeDir>/openspec/changes/<task_id>/detailed-design.md`
      2. `<worktreeDir>/openspec/changes/<task_id>/*-design.md`（有则列，排除四件套 `design.md`）

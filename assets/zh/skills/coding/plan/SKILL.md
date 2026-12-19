@@ -261,15 +261,15 @@ mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/change
 
      ```text
      Change: <task_id>
-     WorkingDir: <Step 2 的 $WORK_ROOT>
+     workDir: <$WORK_DIRS 按 task_id 查得的实值（= Step 2 的 $WORK_ROOT；查不到按 state.yaml isolation / 交接 worktree_path 推导）>
      TemplateDir: <主仓根技能安装根下本技能 templates/ 目录绝对路径（类 A，不随 worktree；nested = $PLUGIN_ROOT/coding/plan/templates，flat = ${SKILLS_ROOT}/polaris-coding-plan/templates）>
      TasksLint: <$PLUGIN_ROOT/scripts/tasks-lint.mjs>
-     Intention: <intention.md 绝对路径 | none>
+     Intention: <present | none>
      OutputPath: <$WORK_ROOT/openspec/changes/<task_id>/reviews/openspec-artifact-mechanical-check-report.md>
      Language: <$LANG>
      ```
 
-   - `materials`（**只给路径**，主代理不先读；按 subagent-dispatch「路径锚定规则」构造——类 B 锚 `$WORK_ROOT`、类 A 锚主仓根技能安装根，每项为可直接读取的最终绝对路径）：四件套（`<WorkingDir>/openspec/changes/<task_id>/` 下 `proposal.md` / `design.md` / `tasks.md` / `specs/`）、`intention.md`（若有）、`<TemplateDir>/design-template.md`
+   - `materials`（**只给路径**，主代理不先读；按 subagent-dispatch「路径锚定规则」构造——类 B 锚 workDir（`$WORK_DIRS` 查表）、类 A 锚主仓根技能安装根，每项为可直接读取的最终绝对路径）：四件套（`<workDir>/openspec/changes/<task_id>/` 下 `proposal.md` / `design.md` / `tasks.md` / `specs/`）、`intention.md`（若有）、`<TemplateDir>/design-template.md`
    - `constraints`：
      - `output_path` 即 `OutputPath`；报告由 `openspec-artifact-mechanical-check-agent` 直接写入，只回报 `status` / `report_path` / `result`
      - 除写入 `output_path` 外，禁止修改四件套及任何其它文件；逐项执行、一项不漏，命令项以命令输出为依据
@@ -336,7 +336,7 @@ mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/change
    - `task_description`:
      ```text
      Change: <task_id>
-     worktreeDir: <工作区目录——OpenSpec 材料与 output_path 的基准根；空 = 主仓根>
+     workDir: <$WORK_DIRS 按 task_id 查得的实值；查不到按 Step 2 工作位置表推导>
      Batch: all
      ReviewMode: <per_batch|after_all>
      Frozen: <Mode A 下已冻结批次列表；Mode B 为 none 或 all-unfrozen>
@@ -370,7 +370,7 @@ mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/change
 
    ```text
    Change: <task_id>
-   worktreeDir: <工作区目录——OpenSpec 材料与 output_path 的基准根；空 = 主仓根>
+   workDir: <$WORK_DIRS 按 task_id 查得的实值>
    Segment: <1|2|3>
    ReviewMode: <per_batch|after_all>
    UpstreamSummary: <主代理抽取的上游决策摘要>
@@ -423,7 +423,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
    调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
-   - `task_description`: 填充后的 `./templates/outside-voice-prompt.tmpl.md`（`Change` / `Stage` / `PrimaryReport` + 主审 findings 摘录；摘录从刚落盘的 `reviews/openspec-artifact-review-report.md` 提取，**不含**用户对 findings 的采纳决策。`PrimaryReport` 填锚定后的最终路径 `<worktreeDir>/openspec/changes/<task_id>/reviews/openspec-artifact-review-report.md`）
+   - `task_description`: 填充后的 `./templates/outside-voice-prompt.tmpl.md`（`Change` / `workDir` / `Stage` / `PrimaryReport` + 主审 findings 摘录；`workDir` 按 task_id 从 `$WORK_DIRS` 查表填充，查不到按 Step 2 工作位置表推导。摘录从刚落盘的 `reviews/openspec-artifact-review-report.md` 提取，**不含**用户对 findings 的采纳决策。`PrimaryReport` 填锚定后的最终路径 `<worktreeDir>/openspec/changes/<task_id>/reviews/openspec-artifact-review-report.md`）
    - `materials`（**类 B 锚定**，按 subagent-dispatch「路径锚定规则」，每项为可直接读取的最终绝对路径）:
      1. `<worktreeDir>/openspec/changes/<task_id>/proposal.md`
      2. `<worktreeDir>/openspec/changes/<task_id>/design.md`

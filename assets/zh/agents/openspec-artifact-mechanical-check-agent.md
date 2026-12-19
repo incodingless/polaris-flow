@@ -19,10 +19,10 @@ enabledAutoRun: false
 
 ```text
 Change: <change_id>
-WorkingDir: <工作树根或主仓根>
+workDir: <任务工作根——调用方按 task_id 从 SessionStart 注入的 $WORK_DIRS 查得>
 TemplateDir: <plan 技能 templates/ 目录的绝对路径>
 TasksLint: <scripts/tasks-lint.mjs 的绝对路径>
-Intention: <intention.md 绝对路径 | none>
+Intention: <present | none>
 OutputPath: <终检报告的绝对路径>
 Language: <输出语言>
 ```
@@ -40,7 +40,7 @@ Language: <输出语言>
 ## 第一步：命令项（整段执行，保留每一行输出）
 
 ```bash
-cd "$WorkingDir"; CH=openspec/changes/$Change; D="$CH/design.md"; P="$CH/proposal.md"
+cd "$workDir"; CH=openspec/changes/$Change; D="$CH/design.md"; P="$CH/proposal.md"
 miss=""; for f in proposal.md design.md tasks.md; do [ -s "$CH/$f" ] || miss="$miss $f"; done
 SKIP=""; grep -qE '^skip_specs: *true' "$CH/.openspec.yaml" 2>/dev/null && SKIP=" (specs: skipped)"
 if [ -n "$SKIP" ]; then find "$CH/specs" -name '*.md' -size +0c 2>/dev/null | grep -q . && miss="$miss specs/(已声明 skip_specs 却存在文件)"
@@ -86,7 +86,7 @@ LINT_RESULT=$(node "$TasksLint" "$CH/tasks.md" 2>&1); echo "5 tasks-lint: exit=$
 
 | 项 | 读什么 | 判定 |
 |---|---|---|
-| 4.1 不突破硬约束 | `Intention≠none` 时：`intention.md` 的「前提」「下游约束」两节 + `design.md` | 方案突破了任一前提或下游约束 → FAIL，写明突破了哪条 |
+| 4.1 不突破硬约束 | `Intention≠none` 时：`intention.md`（路径取 `Materials:` 对应条目）的「前提」「下游约束」两节 + `design.md` | 方案突破了任一前提或下游约束 → FAIL，写明突破了哪条 |
 | 4.2 无代码级细节 | `design.md` 全文 | 出现表字段、具体错误码、方法名 / 类名、实现级伪码 → FAIL，写明所在节 |
 | 4.3 推荐依据 | `design.md` 的 `### 5.1` | 对比矩阵后没有推荐依据 → FAIL（命令部分已 FAIL 时沿用命令结论） |
 | 4.4 三项有实质内容 | `design.md` 的 `### 4.11` | 「过度设计风险 / 首版遗漏风险 / 最可能重构的部分」任一项只有标题没有内容 → FAIL（关键词命中不等于覆盖） |

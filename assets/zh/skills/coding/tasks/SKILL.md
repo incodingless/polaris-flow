@@ -25,7 +25,7 @@ version: 0.9
 - **禁止**主代理在覆写 `tasks.md` 前未 `read_file templates/tasks-template.md`
 - **禁止**另写 `docs/superpowers/plans/*.md` 或 `.polaris/tasks/*/implementation-plan.md` 作为主产物——**唯一**实施计划是 `openspec/changes/<task_id>/tasks.md`（覆写，不是并列第二份）
 - **禁止**跳过 `tasks-lint.mjs` 或脑补核对
-- **禁止**跳过 Step 7 主审：必须派发 `tasks-review-agent`，并注入本 skill 的 `skillRoot`（agent 须读完 `policies/` + `references/` 标准文档；禁止主代理自审冒充）—— ⚠️ **仅 `normal` / `strict` 档**；`tweak` 档**本档豁免**（见 Step 7）
+- **禁止**跳过 Step 7 主审：必须派发 `tasks-review-agent`，materials 锚定本 skill 的标准文档路径（agent 须读完 `policies/` + `references/` 标准文档；禁止主代理自审冒充）—— ⚠️ **仅 `normal` / `strict` 档**；`tweak` 档**本档豁免**（见 Step 7）
 - **禁止**跳过 Step 7 Outside Voice **询问**（按 `./policies/outside-voice.md`；用户可选跳过 OV，但不得由 AI 代决）—— ⚠️ 随 Step 7 一并仅在 `normal` / `strict` 档适用
 - **禁止**在本阶段编写业务实现代码 / 调用 `/opsx:apply`（那是 build）
 - **禁止**借机重写 `proposal.md` / 高层 `design.md` 的范围与架构结论；缺口只进 review 消化或回 design，不在 plan 静默改 Scope
@@ -349,8 +349,8 @@ LINT_EXIT=$?
    - `PLATFORM_DEGRADATION=inline|unsupported` → **阻断**（计划无独立主审不得进 build；与 design 可跳过主审不同）。不得 inline 假评审。**不派发 → 不涉及 probe**。
    - `SUPPORTS_SUBAGENT=true`（degradation 空）→ **仍须 probe（H10）**：调用 `polaris{{SKN_SPR}}subagent-probe`（传 `platform`），随后进 Step 7.1.2 派发固定 `tasks-review-agent`。
    - **缺注入** → 调用 `polaris{{SKN_SPR}}subagent-probe`（传入 `platform`；**优先读** `$SUBAGENT_PROBE_CACHE`，勿重复扫盘）。`inline` / `unsupported` → 同上阻断。
-2. **解析 skillRoot**：本 skill 安装根目录（含 `policies/`、`references/`、`prompts/`）。**类 A：恒为主仓根技能安装根，不随 worktree**。例：`$PLUGIN_ROOT/coding/tasks`（nested）或项目 skills 下的 `polaris{{SKN_SPR}}coding{{SKN_SPR}}tasks`（flat）。目录缺失 → 阻断，提示 `polaris init/update`。
-3. **派发**：注册名 / `subagent_type` = `tasks-review-agent`（init 已装到 `.<platform>/agents/`）。文件缺失 → 阻断。派发前准备报告目录；失败则不得派发。目录与报告的读写根一律 = 派发入参 `worktreeDir` 同根（记 `$WORK_ROOT` = worktree 模式的 worktree 根，否则主仓根；不得用 `$REPO_ROOT`——worktree 模式下主仓没有本任务的 openspec 目录）：
+2. **解析本 skill 安装根**（构造 materials 的类 A 基准，记 `$skillRoot`；含 `policies/`、`references/`、`prompts/`）。**类 A：恒为主仓根技能安装根，不随 worktree**。例：`$PLUGIN_ROOT/coding/tasks`（nested）或项目 skills 下的 `polaris{{SKN_SPR}}coding{{SKN_SPR}}tasks`（flat）。目录缺失 → 阻断，提示 `polaris init/update`。
+3. **派发**：注册名 / `subagent_type` = `tasks-review-agent`（init 已装到 `.<platform>/agents/`）。文件缺失 → 阻断。派发前准备报告目录；失败则不得派发。目录与报告的读写根一律 = materials / `output_path` 的锚定根（记 `$WORK_ROOT` = worktree 模式的 worktree 根，否则主仓根；不得用 `$REPO_ROOT`——worktree 模式下主仓没有本任务的 openspec 目录）：
 
    ```bash
    mkdir -p "$WORK_ROOT/openspec/changes/$task_id/reviews"
@@ -373,11 +373,10 @@ LINT_EXIT=$?
    - `task_description`:
      ```text
      Change: <task_id>
+     workDir: <$WORK_DIRS 按 task_id 查得的实值；查不到按交接 worktree_path 推导（启用 worktree → worktree 根，否则主仓根）>
      tdd_policy: <prefer_tdd|require_tdd|prefer_direct>
-     worktreeDir: <工作区目录——OpenSpec 材料与 output_path 的基准根；空 = 主仓根>
-     skillRoot: <本 skill 安装根目录——skill 内标准文档的基准根>
      ```
-   - `materials`（**构造时锚定**：skill 标准文档带 `<skillRoot>/` 前缀、OpenSpec 文档带 `<worktreeDir>/` 前缀，主代理把实值代入，每项须为可直接读取的最终路径——subagent 端不做任何拼接）：
+   - `materials`（**类 B / 类 A 锚定**：按 subagent-dispatch「路径锚定规则」，OpenSpec 文档锚 `$WORK_ROOT`、skill 标准文档锚本 skill 安装根，主代理把实值代入，每项须为可直接读取的最终绝对路径——subagent 端不做任何拼接）：
      1. `<skillRoot>/policies/scope-challenge.md`
      2. `<skillRoot>/policies/four-section-review.md`
      3. `<skillRoot>/references/engineering-mindset.md`
@@ -410,7 +409,7 @@ LINT_EXIT=$?
    调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
-   - `task_description`: 填充后的 `prompts/main-review-summary.tmpl.md`（`Change` / `Stage` / `PrimaryReport` + 主审 findings 五类摘录；摘录从刚落盘的 `reviews/tasks-review-report.md` 提取，**不含**用户对 findings 的采纳决策。`PrimaryReport` 填锚定后的最终路径 `<worktreeDir>/openspec/changes/<task_id>/reviews/tasks-review-report.md`）
+   - `task_description`: 填充后的 `prompts/main-review-summary.tmpl.md`（`Change` / `workDir` / `Stage` / `PrimaryReport` + 主审 findings 五类摘录；`workDir` 按 task_id 从 `$WORK_DIRS` 查表填充，查不到按交接 worktree_path 推导。摘录从刚落盘的 `reviews/tasks-review-report.md` 提取，**不含**用户对 findings 的采纳决策。`PrimaryReport` 填锚定后的最终路径 `<worktreeDir>/openspec/changes/<task_id>/reviews/tasks-review-report.md`）
    - `materials`（构造时锚定，每项为可直接读取的最终路径）:
      1. `<worktreeDir>/openspec/changes/<task_id>/proposal.md`
      2. `<worktreeDir>/openspec/changes/<task_id>/design.md`

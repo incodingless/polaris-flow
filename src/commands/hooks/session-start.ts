@@ -42,6 +42,12 @@ export type SessionRuntimePaths = {
   PLUGIN_ROOT: string;
   /** 技能安装根（`<contextDir>/skills`）；SKILL.md 内 `./` 相对引用的解析锚点 */
   SKILLS_ROOT: string;
+  /**
+   * 会话工作目录映射（worktree 感知快照）：JSON 对象，key = 在途任务 `task_id`，
+   * value = 该任务工作根（启用 worktree → worktree 根；否则主仓根）。
+   * 任务交接的 `worktree_path` / `state.yaml: isolation` 是唯一真相，与快照冲突时以任务为准。
+   */
+  WORK_DIRS: string;
   /** 技能布局：flat → 技能目录 = `${SKILLS_ROOT}/<name>`；nested → `${PLUGIN_ROOT}/<family>/<name>` */
   SKILLS_LAYOUT: 'flat' | 'nested';
   /** 平台是否支持 subagent（'true' | 'false'） */
@@ -83,6 +89,7 @@ export function toSessionRuntimeEnv(paths: SessionStartPaths): SessionRuntimePat
     PLATFORM_ID: paths.platformId,
     PLUGIN_ROOT: paths.pluginRoot,
     SKILLS_ROOT: paths.skillsRoot,
+    WORK_DIRS: JSON.stringify(paths.workDirs),
     SKILLS_LAYOUT: platform ? getSkillsLayout(platform) : 'nested',
     SUPPORTS_SUBAGENT: cap.supportsSubagent ? 'true' : 'false',
     PLATFORM_DEGRADATION: cap.platformDegradation ?? '',
@@ -106,6 +113,7 @@ export function formatSessionPathContext(
     //'=== polaris-flow ready ===',
     'Polaris runtime paths for this session (use these absolute paths in skills/shell):',
     `REPO_ROOT=${paths.REPO_ROOT}`,
+    `WORK_DIRS=${paths.WORK_DIRS}`,
     `PLATFORM_ID=${paths.PLATFORM_ID}`,
     `CONTEXT_DIR=${paths.CONTEXT_DIR}`,
     `PLUGIN_ROOT=${paths.PLUGIN_ROOT}`,
@@ -120,6 +128,7 @@ export function formatSessionPathContext(
     `subagent_agents_summary=count=${count}; ids=${ids}`,
     `Placeholders: never expand <repo_root> / <platform>.`,
     `Path resolution:`,
+    `- WORK_DIRS = JSON map task_id -> work dir snapshot at SessionStart (task with worktree enabled -> its worktree root; otherwise repo root). Task handover worktree_path / state.yaml isolation remain the source of truth - if a task disagrees with this snapshot, follow the task.`,
     `- Shell scripts & plugin common files (scripts/templates/hooks/scorers): always use $PLUGIN_ROOT absolute paths.`,
     `- Relative ./xxx in a SKILL.md resolves against that SKILL.md's own skill dir:`,
     `- SKILLS_LAYOUT=flat: \${SKILLS_ROOT}/<skill-name>   (<skill-name> = frontmatter "name" of that SKILL.md)`,
