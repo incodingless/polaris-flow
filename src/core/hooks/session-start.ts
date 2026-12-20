@@ -164,9 +164,9 @@ async function checkOpenspec(
     io.ok('openspec found');
     return true;
   }
-  if (presence.found && presence.result?.variant === 'openspec-cn') {
-    io.ok(`openspec-cn found (${presence.result.path})`);
-    io.hint('注意：下游 skill 调用裸名 openspec；请将 openspec-cn 软链/别名为 openspec');
+  if (presence.found && presence.result?.variant === 'openspec') {
+    io.ok(`openspec found (${presence.result.path})`);
+    io.hint('注意：下游 skill 调用裸名 openspec；请将 openspec 软链/别名为 openspec');
     return false;
   }
   io.warn('openspec CLI not found — polaris-flow 的 plan/design/build/ship 依赖 openspec 命令');

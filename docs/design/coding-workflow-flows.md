@@ -496,7 +496,7 @@ flowchart TD
     HC45 -->|"是"| H45["按 artifact-backfill 补 proposal / design / specs"]
     HC45 -->|"否"| H5
     H45 --> H5{"Step 5 OpenSpec 归档询问<br/>阻塞点"}
-    H5 -->|"A 立即归档"| H52["openspec-cn archive（失败不阻断交付）"]
+    H5 -->|"A 立即归档"| H52["openspec archive（失败不阻断交付）"]
     H5 -->|"B 暂不归档 / C 跳过"| H6
     H52 --> H6["Step 6 交付摘要"]
     H6 --> H61["6.1 主仓游标重置 + 清理<br/>ship-cleanup.sh 删 entry 与 tasks 档案"]
