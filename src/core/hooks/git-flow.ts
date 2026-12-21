@@ -1,9 +1,10 @@
 /**
- * GitFlow：git-flow 的检测与分支操作单点实现——读初始化配置、探测主干、
- * 建 git-flow 功能分支（起点 develop）、基于主干建 hotfix 分支、把指定分支
- * 合并回主干，以及本地分支列举、当前分支与工作区状态查询。
+ * GitFlow：分支管理的检测与操作单点实现——读 git-flow 初始化配置、解析基线分支、
+ * 为任务建功能分支（git-flow 模式起点 develop；未初始化走简单分支模式，基于主干）、
+ * 基于主干建 hotfix 分支、把指定分支合并回主干，以及本地分支列举、
+ * 当前分支与工作区状态查询。
  * 由 `polaris feature-branch-create` / `hotfix-branch-create` / `git-branch-merge`
- * 的命令包装、`worktree-create`（worktree.ts）与 `task-entry`（git-flow 准入）调用。
+ * 的命令包装与 `worktree-create`（worktree.ts）调用。
  * Polaris 只读 git-flow 写进仓库配置的键（gitflow.*），不调用 git-flow 命令本身。
  */
 import { execFileSync, type StdioOptions } from 'child_process';
@@ -67,9 +68,12 @@ export type FeatureBranchCreateResult = {
   exitCode: number;
   payload?: {
     feature_branch: string;
-    /** 实际用作起点的引用：本地 `<develop>`，本地没有时为 `origin/<develop>` */
+    /** 实际用作起点的引用：git-flow 模式为本地 `<develop>`（本地没有时 `origin/<develop>`）；简单模式为主干 */
     base_branch: string;
+    /** 功能分支的起点分支名：git-flow 模式 = `gitflow.branch.develop`；简单模式 = 主干（如 main） */
     develop: string;
+    /** 分支模式：`gitflow` = 已初始化 git-flow；`simple` = 未初始化，走简单分支模式 */
+    flow_mode: 'gitflow' | 'simple';
     /** true = 主目录已切到该分支（工作目录模式）；false = 只建分支（worktree 模式） */
     checked_out: boolean;
   };
@@ -108,6 +112,8 @@ export type WorkspaceStatus = {
   feature_prefix: string | null;
   /** 集成分支名（`gitflow.branch.develop`；未初始化为 null） */
   develop: string | null;
+  /** 基线分支名（功能分支的起点）：git-flow 模式 = develop 配置值；简单模式 = 主干；探测不到为 null */
+  base_branch: string | null;
   /** 当前检出的分支名；detached HEAD 时空串 */
   current_branch: string;
   /** 工作区是否有未提交变更（含未跟踪）；git 异常（如非仓库）时为 false */
@@ -331,6 +337,17 @@ export class GitFlow {
   }
 
   /**
+   * 解析基线分支（功能分支的起点）—— 两种分支模式的单点解析：
+   * - git-flow 模式（master + develop 配置键齐全）→ `gitflow.branch.develop` 配置值；
+   * - 简单分支模式（未初始化 git-flow）→ 主干（`resolveMainBranch`：origin/HEAD → 本地 main → master）。
+   * 模式判定只认 `gitflow.*` 配置键：未初始化时仓库里即使存在名为 develop 的分支也不作基线。
+   * 主干也探测不到（非仓库 / 空仓库）→ null，由调用方阻断。
+   */
+  resolveBaseBranch(): string | null {
+    return this.readConfig()?.develop ?? this.resolveMainBranch();
+  }
+
+  /**
    * git-flow 约定的功能分支名：`<feature 前缀><task_id>`。
    * 未初始化时前缀回落 `feature/`（仅作命名约定，不代表已初始化）。
    */
@@ -339,9 +356,11 @@ export class GitFlow {
   }
 
   /**
-   * 为任务建 git-flow 功能分支 `<feature 前缀><task_id>`，起点 develop。
+   * 为任务建功能分支 `<feature 前缀><task_id>`：git-flow 模式起点 develop，
+   * 简单分支模式（未初始化）起点为主干。前缀读 `gitflow.prefix.feature`，未初始化固定 `feature/`。
    *
-   * 分支已存在、未 git-flow 初始化、找不到 develop 时都失败并带原因，不替用户改用其它起点。
+   * 分支已存在、解析不到起点（git-flow 模式找不到 develop / 简单模式探测不到主干）时失败并带原因，
+   * 不替用户改用其它起点。
    * @param taskId 任务 id（`specify` finalize 敲定的正式目录名）
    * @param checkout true = 在主目录切到该分支（工作目录模式）；false = 只建分支不切换（worktree 模式）
    */
@@ -360,29 +379,25 @@ export class GitFlow {
     }
 
     const flow = this.readConfig();
-    if (!flow) {
-      return {
-        exitCode: 1,
-        message:
-          '项目未做 git flow 初始化（缺 gitflow.branch.master / gitflow.branch.develop），请先执行 git flow init',
-      };
-    }
-
-    const featureBranch = `${flow.featurePrefix}${taskId}`;
+    const featureBranch = this.featureBranchName(taskId);
     if (refExists(this.root, `refs/heads/${featureBranch}`)) {
       return { exitCode: 1, message: `分支 ${featureBranch} 已存在` };
     }
 
-    // 起点只认 develop：本地有就用本地，否则用远端跟踪分支
-    const baseBranch = refExists(this.root, `refs/heads/${flow.develop}`)
-      ? flow.develop
-      : refExists(this.root, `refs/remotes/origin/${flow.develop}`)
-        ? `origin/${flow.develop}`
-        : null;
+    // 起点单点解析：git-flow 模式只认 develop（本地 → 远端跟踪分支），简单模式一律主干
+    const baseBranch = flow
+      ? refExists(this.root, `refs/heads/${flow.develop}`)
+        ? flow.develop
+        : refExists(this.root, `refs/remotes/origin/${flow.develop}`)
+          ? `origin/${flow.develop}`
+          : null
+      : this.resolveMainBranch();
     if (!baseBranch) {
       return {
         exitCode: 1,
-        message: `找不到 ${flow.develop} 分支（本地与 origin 均无），无法确定功能分支的起点`,
+        message: flow
+          ? `找不到 ${flow.develop} 分支（本地与 origin 均无），无法确定功能分支的起点`
+          : '无法探测主干分支（需 origin/HEAD 或本地 main/master），无法确定功能分支的起点；请先 git init 并创建主干分支',
       };
     }
 
@@ -404,7 +419,8 @@ export class GitFlow {
       payload: {
         feature_branch: featureBranch,
         base_branch: baseBranch,
-        develop: flow.develop,
+        develop: flow ? flow.develop : baseBranch,
+        flow_mode: flow ? 'gitflow' : 'simple',
         checked_out: checkout,
       },
     };
@@ -519,7 +535,7 @@ export class GitFlow {
   }
 
   /**
-   * 仓库状态快照：一次取齐「git-flow 是否初始化 / 功能分支前缀 / 集成分支 /
+   * 仓库状态快照：一次取齐「git-flow 是否初始化 / 功能分支前缀 / 集成分支 / 基线分支 /
    * 当前分支 / 是否有未提交变更」。供技能流程的分支判断按 JSON 字段决策，
    * 替代在技能里解读裸 git 命令的退出码；git 异常（如非仓库）不抛错，脏区按 false 报。
    */
@@ -535,6 +551,7 @@ export class GitFlow {
       gitflow_initialized: flow !== null,
       feature_prefix: flow?.featurePrefix ?? null,
       develop: flow?.develop ?? null,
+      base_branch: this.resolveBaseBranch(),
       current_branch: this.currentBranch(),
       dirty,
     };

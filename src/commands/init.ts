@@ -274,7 +274,7 @@ function logWorktreeContainer(
 }
 
 /**
- * 提示用户为项目做 git-flow 初始化（只提示，不代跑）。
+ * 提示用户可选地为项目做 git-flow 初始化（只提示，不代跑；不启用时走简单分支模式）。
  */
 function hintGitFlowInit(log: Logger, lang: Languages): void {
   log(`\n  ${cyan('◆')}  ${t(lang, 'gitFlowHint')}`);

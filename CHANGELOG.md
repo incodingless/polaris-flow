@@ -1,5 +1,13 @@
 # Changelog
 
+## What's Changed [0.21.0] - 2026-12-21
+
+> 最后更新时间：2026-12-21 20:52
+
+### 修改
+
+- **git-flow 可选化：未初始化项目以「简单分支模式」跑通全链路**: 原把「已执行 `git flow init`」作为 coding 链路硬准入（task-entry exit 3、feature-branch-create 直接失败），未初始化项目完全无法跑工作流。现改为两种分支模式：已初始化（`gitflow.branch.master` / `gitflow.branch.develop` 配置键齐全）行为零变化（功能分支起点 develop、前缀读 `gitflow.prefix.feature`）；未初始化走**简单分支模式**——功能分支 `feature/<task_id>`、起点一律主干（模式判定只认 `gitflow.*` 配置键，仓库里即使存在名为 develop 的分支也不作基线）。运行时：`GitFlow` 新增 `resolveBaseBranch()` 单点解析（配置 develop > 主干 > null），`createFeatureBranch` 未初始化不再失败（payload 增 `flow_mode: 'gitflow' | 'simple'`，`develop` 字段两种模式都填实际起点，消费方无需分支判断），`snapshot()` 增 `base_branch` 字段；`task-entry` 删 git-flow 准入块（`.git` 检查保留）。技能：intake 删「git flow init 阻断」条目，改为照常建任务 + 按 `git-workspace-status` 的 `gitflow_initialized` 提示一次「建议 git flow init（可选）」不阻断；specify 4.2 的 `$DEVELOP` 泛化为基线分支 `$BASE`（读 `git-workspace-status` 的 `base_branch`，替代手拼 git config 链）、5.5.2 b-1「切回 develop」泛化为「切回基线分支 `$BASE`」、b-2 建 worktree 改为**显式传 `--branch`**（值 = state 记录的 `worktree.branch` 字面量——不再依赖脚本按当前配置现算缺省名，中途启用 git-flow 前缀变化后存量任务仍能对上已建分支）；ship 收尾合并提示按 `gitflow_initialized` 条件化（git-flow 项目 → `git flow feature finish`；简单模式 → 只说「自行合并」不给出具体命令，与 ship「不做分支管理」口径一致）；H9 措辞同步泛化。周边：init 的 `gitFlowHint` 改可选措辞（未启用将走简单分支模式）、verify-prep 删「不做的话 task-entry 会 exit 3」过期待办、README(-zh) 与 `docs/design/coding-workflow-flows.md` 同步「git-flow 可选」表述。测试：`resolveBaseBranch` 优先级（配置 develop > 本地 main > null）、简单模式建分支（基于主干且不受同名 develop 分支干扰）、未初始化建任务、切换场景两例（未初始化建 `feature/x` 后中途启用 git-flow：snapshot 翻转、存量分支名字与指向不动；存量分支 + 新前缀下显式 `--branch` 建 worktree 成功）。intake 0.11 → 0.12、specify 0.15 → 0.16、ship 0.6 → 0.7。
+
 ## What's Changed [0.20.0] - 2026-12-21
 
 > 最后更新时间：2026-12-21 20:19

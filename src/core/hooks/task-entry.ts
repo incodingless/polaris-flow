@@ -52,7 +52,6 @@ import {
   type WorkflowTaskKind,
 } from '../config/workflow-state.js';
 import { runTaskStateEntry } from './task-state-entry.js';
-import { GitFlow } from './git-flow.js';
 import { init } from './task.js';
 import {
   buildDispatchRow,
@@ -228,16 +227,6 @@ async function createTask(
     return {
       exitCode: 3,
       message: '项目未纳入 git 版本管理（未检测到 .git），请先执行 git init 完成初始化后再新建任务',
-    };
-  }
-
-  // Polaris 的分支管理建立在 git-flow 之上：每个任务一个功能分支、起点 develop。
-  // 未初始化就建任务，specify 出口无分支可建，所以在这里拦下并提示人工初始化
-  // （`git flow init` 是交互式的分支模型配置，不代跑）。
-  if (!GitFlow.for(repoRoot).isInitialized()) {
-    return {
-      exitCode: 3,
-      message: '项目未做 git flow 初始化，请先人工执行 git flow init 完成初始化后再新建任务',
     };
   }
 

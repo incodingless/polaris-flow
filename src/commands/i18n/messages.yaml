@@ -317,8 +317,8 @@ worktreeContainerFailed:
   en: 'Worktree container not created ({path}): {error}'
   zh: 'worktree 容器创建失败（{path}）：{error}'
 gitFlowHint:
-  en: Initialize git flow for the project. Sourcetree is recommended for Git Flow initialization.
-  zh: 请为项目初始化git flow。推荐使用sourcetree来做Git Flow初始化。
+  en: 'Optional: initialize git flow for the project (Sourcetree recommended). Without it Polaris runs in simple branch mode (feature/<task_id> based on the main branch).'
+  zh: 可选：为项目初始化 git flow（推荐 Sourcetree）。不启用时 Polaris 将走简单分支模式（feature/<task_id>，基于主干）。
 companionCliInUserDir:
   en: 'Companion CLIs installed to the user directory (global npm prefix is not writable). To run openspec / codegraph directly, add it to PATH:'
   zh: 伴生 CLI 已装到用户目录（全局 npm 前缀不可写）。要直接运行 openspec / codegraph，把它加进 PATH：

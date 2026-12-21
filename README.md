@@ -47,7 +47,7 @@ User-facing CLI only (runtime hooks use `polaris-flow`):
 - `polaris uninstall` — uninstall the Polaris framework (global program); optionally clean up registered projects
 - `polaris remove` — opt the current project out of Polaris support (removes in-project Polaris artifacts; scope selectable, assets by default)
 
-Besides installing the workflow, `polaris init` does three more things: when the project is not under git yet, it asks for the main branch name (`main` / `master`; `main` under `--yes`) and runs `git init`; it creates the worktree container `.worktree/` inside the project (one sub-directory per task's worktree; registered in `.git/info/exclude`, never committed); and at the end it reminds you to run `git flow init` (reminder only, never run for you; gives the install command when git-flow is not installed).
+Besides installing the workflow, `polaris init` does three more things: when the project is not under git yet, it asks for the main branch name (`main` / `master`; `main` under `--yes`) and runs `git init`; it creates the worktree container `.worktree/` inside the project (one sub-directory per task's worktree; registered in `.git/info/exclude`, never committed); and at the end it reminds you that `git flow init` is optional (reminder only, never run for you; without it Polaris runs tasks in simple branch mode — a `feature/<task_id>` branch off the main branch; gives the install command when git-flow is not installed).
 
 ### `polaris update` scope
 

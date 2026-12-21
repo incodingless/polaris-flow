@@ -36,7 +36,7 @@ async function tmpRepo(): Promise<string> {
     "lang: zh\nplatform: claude\nplugin_root: '.claude/skills/polaris'\n",
     'utf-8',
   );
-  // createTask 会校验项目已 git 化且已 git flow 初始化（任一不满足则 exit 3），故临时仓先配好
+  // createTask 会校验项目已纳入 git（未 git 化则 exit 3）；gitflow 配置代表已启用 git-flow 的项目
   execFileSync('git', ['init', '-q'], { cwd: dir });
   execFileSync('git', ['config', 'gitflow.branch.master', 'main'], { cwd: dir });
   execFileSync('git', ['config', 'gitflow.branch.develop', 'develop'], { cwd: dir });
@@ -55,7 +55,7 @@ async function tmpRepoNoGit(): Promise<string> {
   return dir;
 }
 
-/** 已 git 化但未做 git flow 初始化 —— 专测 git-flow 的阻断路径 */
+/** 已 git 化但未做 git flow 初始化 —— 专测简单分支模式（git-flow 可选后不再阻断） */
 async function tmpRepoNoGitFlow(): Promise<string> {
   const dir = await tmpRepoNoGit();
   execFileSync('git', ['init', '-q'], { cwd: dir });
@@ -194,7 +194,7 @@ describe('task-entry · create', () => {
     expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(0);
   });
 
-  it('已 git 化但未做 git flow 初始化 → exit 3，提示先 git flow init，且不建目录', async () => {
+  it('已 git 化但未做 git flow 初始化 → 照常建任务（简单分支模式，不阻断）', async () => {
     const repo = await tmpRepoNoGitFlow();
     const result = await runTaskEntry({
       kind: 'coding',
@@ -203,10 +203,11 @@ describe('task-entry · create', () => {
       repoRoot: repo,
     });
 
-    expect(result.exitCode).toBe(3);
-    expect(result.message).toContain('git flow init');
-    expect(result.payload).toBeUndefined();
-    expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(0);
+    expect(result.exitCode).toBe(0);
+    expect(result.payload?.action).toBe('create');
+    expect(result.payload?.task_id).toMatch(/^draft-/);
+    // 任务目录已建、游标已注册
+    expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(1);
   });
 
   it('磁盘有未注册的 draft 残留 → resolve-drafts（不替用户裁决）', async () => {

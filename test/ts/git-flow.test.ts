@@ -1,6 +1,7 @@
 /**
- * GitFlow 类：读 git-flow 初始化配置、为任务建功能分支（起点 develop）、
- * 本地分支列举与约定分支名。
+ * GitFlow 类：读 git-flow 初始化配置、解析基线分支（resolveBaseBranch：git-flow 模式 =
+ * develop 配置值，简单分支模式 = 主干）、为任务建功能分支（两种模式）、
+ * 本地分支列举与约定分支名，以及切换场景（未初始化建分支后中途启用 git-flow）。
  */
 import { execFileSync } from 'child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
@@ -206,7 +207,7 @@ describe('GitFlow.switchTo / stashPush', () => {
 });
 
 describe('GitFlow.snapshot', () => {
-  it('已初始化：五个字段一次取齐，分支与脏区如实', async () => {
+  it('已初始化：字段一次取齐（含 base_branch=develop），分支与脏区如实', async () => {
     const root = await initGitFlowRepo();
     git(root, ['branch', 'feature/one']);
     git(root, ['switch', '-q', 'feature/one']);
@@ -216,18 +217,39 @@ describe('GitFlow.snapshot', () => {
       gitflow_initialized: true,
       feature_prefix: 'feature/',
       develop: 'develop',
+      base_branch: 'develop',
       current_branch: 'feature/one',
       dirty: true,
     });
   });
 
-  it('非仓库目录：gitflow 字段为 false + null，不抛错', () => {
+  it('非仓库目录：gitflow 字段为 false + null（base_branch 也为 null），不抛错', () => {
     const status = GitFlow.for('/tmp/polaris-git-flow-not-a-repo').snapshot();
     expect(status.gitflow_initialized).toBe(false);
     expect(status.feature_prefix).toBeNull();
     expect(status.develop).toBeNull();
+    expect(status.base_branch).toBeNull();
     expect(status.current_branch).toBe('');
     expect(status.dirty).toBe(false);
+  });
+});
+
+describe('GitFlow.resolveBaseBranch', () => {
+  it('git-flow 模式：基线 = gitflow.branch.develop 配置值', async () => {
+    const root = await initGitFlowRepo();
+    expect(GitFlow.for(root).resolveBaseBranch()).toBe('develop');
+  });
+
+  it('简单分支模式（未初始化）：基线 = 主干（本地 main），即使仓库里存在 develop 分支也不认作基线', async () => {
+    // initGitFlowRepo 落了 develop 分支但随后 unset master 配置键 ⇒ 未初始化（模式判定只认配置键）
+    const root = await initGitFlowRepo((r) =>
+      git(r, ['config', '--unset', 'gitflow.branch.master']),
+    );
+    expect(GitFlow.for(root).resolveBaseBranch()).toBe('main');
+  });
+
+  it('非仓库 / 无主干：null', () => {
+    expect(GitFlow.for('/tmp/polaris-git-flow-not-a-repo').resolveBaseBranch()).toBeNull();
   });
 });
 
@@ -243,6 +265,7 @@ describe('GitFlow.createFeatureBranch', () => {
       feature_branch: 'feature/fix-login',
       base_branch: 'develop',
       develop: 'develop',
+      flow_mode: 'gitflow',
       checked_out: false,
     });
     expect(git(root, ['rev-parse', 'feature/fix-login']).trim()).toBe(developHead);
@@ -301,15 +324,65 @@ describe('GitFlow.createFeatureBranch', () => {
     expect(again.message).toContain('已存在');
   });
 
-  it('未做 git flow 初始化 → 失败并提示 git flow init', async () => {
-    const root = await initGitFlowRepo((r) =>
-      git(r, ['config', '--unset', 'gitflow.branch.master']),
-    );
+  it('未初始化（简单分支模式）：基于主干成功创建 feature/<id>，payload flow_mode=simple', async () => {
+    // unset master 配置键 ⇒ 未初始化；仓库里仍有 develop 分支，但简单模式一律以主干为起点（Q1）
+    const root = await initGitFlowRepo((r) => {
+      // HEAD 在 develop 上，用空提交制造与 main 的分叉，证明起点确实是主干而非同名分支
+      git(r, ['commit', '-q', '--allow-empty', '-m', 'on develop']);
+      git(r, ['config', '--unset', 'gitflow.branch.master']);
+    });
+    const mainHead = git(root, ['rev-parse', 'main']).trim();
 
     const result = GitFlow.for(root).createFeatureBranch('fix-login', false);
 
+    expect(result.exitCode).toBe(0);
+    expect(result.payload).toEqual({
+      feature_branch: 'feature/fix-login',
+      base_branch: 'main',
+      develop: 'main',
+      flow_mode: 'simple',
+      checked_out: false,
+    });
+    // 起点是主干（main），而非仓库里的 develop
+    expect(git(root, ['rev-parse', 'feature/fix-login']).trim()).toBe(mainHead);
+    expect(git(root, ['rev-parse', 'feature/fix-login']).trim()).not.toBe(
+      git(root, ['rev-parse', 'develop']).trim(),
+    );
+  });
+
+  it('未初始化且无主干（空仓库）→ 失败并提示先建主干', async () => {
+    const root = await makeProject();
+    git(root, ['init', '-q', '-b', 'main']);
+    git(root, ['config', 'user.email', 'test@example.com']);
+    git(root, ['config', 'user.name', 'test']);
+
+    const result = GitFlow.for(root).createFeatureBranch('fix-login', false);
     expect(result.exitCode).toBe(1);
-    expect(result.message).toContain('git flow init');
+    expect(result.message).toContain('主干');
+  });
+
+  it('切换场景：未初始化建 feature/x 后中途启用 git-flow（前缀改 feat/）——存量分支与 snapshot 不受影响', async () => {
+    const root = await initGitFlowRepo((r) => {
+      git(r, ['switch', '-q', 'main']); // develop 处于检出态，先切走才能删
+      git(r, ['branch', '-D', 'develop']); // 简单模式仓库：主干 + 在途 feature 分支
+      git(r, ['config', '--unset', 'gitflow.branch.master']);
+      git(r, ['config', '--unset', 'gitflow.branch.develop']);
+    });
+    expect(GitFlow.for(root).createFeatureBranch('task-x', false).exitCode).toBe(0);
+    const branchHead = git(root, ['rev-parse', 'feature/task-x']).trim();
+
+    // 中途 git flow init：补齐配置键且前缀改 feat/
+    git(root, ['config', 'gitflow.branch.master', 'main']);
+    git(root, ['config', 'gitflow.branch.develop', 'develop']);
+    git(root, ['config', 'gitflow.prefix.feature', 'feat/']);
+
+    const status = GitFlow.for(root).snapshot();
+    expect(status.gitflow_initialized).toBe(true);
+    expect(status.feature_prefix).toBe('feat/');
+    expect(status.base_branch).toBe('develop');
+    // 已建分支不受影响：名字与指向都原样保留（worktree.branch 记录值不重算）
+    expect(git(root, ['rev-parse', 'feature/task-x']).trim()).toBe(branchHead);
+    expect(GitFlow.for(root).localBranchExists('feature/task-x')).toBe(true);
   });
 
   it('task_id 不合法 / 缺参数 → 失败，不产生分支', async () => {
