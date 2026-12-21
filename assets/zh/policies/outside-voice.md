@@ -15,9 +15,9 @@
 
 | 阶段 | 主审 agent | 主审报告 |
 |------|------------|--------------------------|
-| plan | `openspec-artifact-review-agent` | `openspec/changes/<change_id>/reviews/openspec-plan-review-report.md` |
-| design  | `detailed-design-review-agent`  | `openspec/changes/<change_id>/reviews/openspec-design-review-report.md` |
-| tasks   | `tasks-review-agent`    | `openspec/changes/<change_id>/reviews/openspec-tasks-review-report.md` |
+| plan | `openspec-artifact-review-agent` | `openspec/changes/<change_id>/reviews/openspec-artifact-review-report.md` |
+| design  | `detailed-design-review-agent`  | `openspec/changes/<change_id>/reviews/design-review-report.md` |
+| tasks   | `tasks-review-agent`    | `openspec/changes/<change_id>/reviews/tasks-review-report.md` |
 
 然后：`read_file` 本文件（或已安装的 `./policies/outside-voice.md`），按下列步骤。
 
@@ -62,14 +62,11 @@ B. 跳过
 2. 调用 `polaris{{SKN_SPR}}subagent-dispatch` 派发 `openspec-ov-review-agent`（init 已装到 `.<platform>/agents/`），`agent` 取 probe 结果中 `id=openspec-ov-review-agent` 的项；填充后的模板作为 `task_spec.task_description`。
 3. `task_description` **必须**含：`Change`、`Stage`、`PrimaryReport`（主审报告路径）+ 主审 findings 摘录；`Materials` 由 `task_spec.materials` 数组承载（不含主审报告，因其已在 `PrimaryReport` 字段）。
 4. **禁止**把用户对主审发现 findings 的采纳/拒绝决策喂给 challenger（保独立性）。
+5. **增量模式（修订轮）**：主审因修订重跑而再次派 OV 时，`task_description` 追加一行 `RevisionScope: <本次修订点清单（修订的节 / 条目，逐条列出）>`；challenger 只核对「修订点是否引入新问题 + 修订是否波及未修订部分」，**不整份重新挑战**。首轮派发不带此行（整份挑战）。
 
 ## Step OV-4：回读与可信度门禁
 
-报告只能由 `openspec-ov-review-agent` 自写 `output_path`（由调用方在 `constraints.output_path` 注入，按阶段命名约定）：
-
-- `plan`：`openspec/changes/<change_id>/reviews/openspec-plan-review-report.md`
-- `design` ：`openspec/changes/<change_id>/reviews/openspec-design-review-report.md`
-- `tasks`：`openspec/changes/<change_id>/reviews/openspec-tasks-review-report.md`
+报告只能由 `openspec-ov-review-agent` 自写 `output_path`（由调用方在 `constraints.output_path` 注入，**以各阶段技能 SKILL.md 的 `output_path` 为唯一来源，本节不复制其拼写**）。
 
 主代理确认 `result.artifact_path` 指向本次 `output_path` 后 `read_file` 实际报告。路径不符、文件缺失或为空、SubAgent 以全文回报替代落盘，均视为无效 OV；**禁止**主代理代写、补写、格式化或覆盖报告。
 
@@ -90,4 +87,4 @@ B. 跳过
 
 1. 先处理主审 STATUS / Verdict（BLOCK / Critical 等）
 2. 再处理 OV 中与主审的 tension 及 P0/P1
-3. 修订产物后若触及主审范围 → 重跑主审 agent；OV 是否重跑另询用户（默认：主审重跑后再次询问 OV）。阶段技能声明了档位表时按其执行（`plan` 5.3：`strict` 直接重派 / `tweak` 不跑）。
+3. 修订产物后若触及主审范围 → 重跑主审 agent；OV 是否重跑按**档位表 + 上一轮是否已运行**裁定（阶段技能 `plan` 5.4 / `design` 5.3 / `tasks` Step 8 的口径为准）：仅当上一轮 OV 已运行（`outside_voice=ran`）才再派，且走 **OV-3 增量模式**（`RevisionScope` 限定修订点，不整份重新挑战）；上一轮未运行（首轮跳过 / 档位未执行）→ 修订轮不补问。

@@ -40,9 +40,17 @@ Change: <change_id>
 workDir: <任务工作根实值——调用方按 task_id 从 SessionStart 注入的 $WORK_DIRS 查得>
 Stage: plan | design | tasks
 PrimaryReport: <主审报告最终路径（调用方锚定基准根后给出，如 <worktreeDir>/openspec/changes/<change_id>/tasks-review-report.md）>
+RevisionScope: <可选——仅修订轮出现：本次修订点清单；出现 ⇒ 增量模式>
 Materials:
   - <最终可读路径清单（调用方锚定后给出；禁止自行拼接相对路径）>
 ```
+
+**RevisionScope（增量模式）**：主审因修订重跑而再次派 OV 时，调用方注入修订点清单。此时本 agent **不整份重新挑战**，只做两件事：
+
+1. 逐条核对修订点：本次修订是否引入新问题（对照修订后的产物与重跑后的主审报告）
+2. 波及检查：修订是否使此前已确认无问题的部分失效（引用漂移 / 上下游一致性）
+
+增量模式下 findings 只报这两类；首轮（无 `RevisionScope`）按完整五类盲区挑战。
 
 **Stage = plan 时典型材料：**
 

@@ -208,7 +208,7 @@ flowchart TD
 | `specify` 澄清 | 轻量调研（`policies/lite-clarify.md`：现场勘察 → 一次 6 项确认 → 信息不足则聚焦追问 ≤2 轮） | 完整探索 3.0–3.4 | 同 `normal` |
 | `specify` 出口 | **判档 + 推进**（🔴 全流程唯一的档位变更点） | 同 | 同 |
 | `plan` 的「深化 design?」决策点 | ⛔ 不在序列 | ⛔ **不提供**（`design` 不在本档序列）→ 直接落 `tasks` 并标 `design.status=skipped` | ✅ 提供（`design` 在序列内） |
-| `tasks` | 只读 `intention.md`（2.0 补建变更目录 + 迁入）；TDD **自动标注**；**免独立主审**（Step 7/8 本档豁免）+ **9.0 定稿确认** | 四件套；**询问 TDD**；独立主审 + OV | 同 + `detailed-design.md` |
+| `tasks` | 只读 `intention.md`（2.0 补建变更目录 + 迁入）；TDD **自动标注**；**免独立主审**（Step 7/8 本档豁免）+ **9.0 定稿确认** | 四件套；**询问 TDD**；独立主审 | 同 + `detailed-design.md`；OV 询问后可选 |
 | `build` | `inline` + `standard`（**不问**） | **询问**两项 | **询问**两项 |
 | `verify` | 不变（`verify_mode` 自动派生） | 同 | 同 |
 | `ship` | 不变（`artifact-backfill` 补齐四件套） | 同 | 同 |

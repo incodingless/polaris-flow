@@ -77,6 +77,30 @@ export async function runTasksLint(filePath: string): Promise<TasksLintResult> {
     violations.push(`${missing} 个 TDD 任务缺少 5 步子任务结构(N.M.1~N.M.5)`);
   }
 
+  // 批次（## N. 任务组）结构校验：无数字编号组头的文档跳过（兼容旧格式/非模板文档）
+  const batchHeaders: Array<{ num: number; lineIdx: number }> = [];
+  lines.forEach((l, i) => {
+    const matched = /^##\s+(\d+)\./.exec(l);
+    if (matched) batchHeaders.push({ num: Number(matched[1]), lineIdx: i });
+  });
+  if (batchHeaders.length > 0) {
+    batchHeaders.forEach((b, idx) => {
+      if (b.num !== idx + 1) {
+        violations.push(`批次编号不连续: ## ${b.num}. 应为 ## ${idx + 1}.`);
+      }
+    });
+    for (let i = 0; i < batchHeaders.length; i += 1) {
+      const start = batchHeaders[i].lineIdx + 1;
+      const end = i + 1 < batchHeaders.length ? batchHeaders[i + 1].lineIdx : lines.length;
+      const topTasks = lines
+        .slice(start, end)
+        .filter((l) => /^\s*-\s*\[[ x]\]\s*\d+\.\d+\s/.test(l)).length;
+      if (topTasks > 8) {
+        violations.push(`批次 ## ${batchHeaders[i].num}. 顶层任务 ${topTasks} 个，超过单批上限 8`);
+      }
+    }
+  }
+
   if (violations.length === 0) {
     return { exitCode: 0, pass: true, violations: [] };
   }

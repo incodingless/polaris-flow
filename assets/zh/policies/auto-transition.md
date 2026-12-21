@@ -139,17 +139,17 @@ polaris-flow state next <change-name>
 `<SKILL>` 填 `state next` 输出的**技能全名**，`<mode>` 填 `workflow.mode`（`tweak` / `normal` / `strict`），
 均**不得写死**。
 
-**手动转交（`NEXT: manual`）**：
+#### 手动转交（`NEXT: manual`）
 
 ```markdown
 **[<族> <技能>] <阶段名>完成，状态已落盘。**
 
 - **衔接模式**：手动转交。
 - **下一步**：<SKILL> 阶段。
-- **操作**：新开会话，从入口技能 <mode> 进入 或者输入命令 /psfl{{CMD_SPR}}coding{{CMD_SPR}}resume，intake 会转交到 <SKILL> 阶段。
+- **操作**：手动新开会话，从入口技能 <mode> 进入 或者输入命令 /psfl{{CMD_SPR}}coding{{CMD_SPR}}resume，intake 会转交到 <SKILL> 阶段。
 ```
 
-**自动转交（`NEXT: auto`）**：
+#### 自动转交（`NEXT: auto`）
 
 ```markdown
 **[<族> <技能>] <阶段名>完成，状态已落盘。**
@@ -159,7 +159,7 @@ polaris-flow state next <change-name>
 - **操作**：压缩上下文（<CONTEXT_COMPRESSION_ACTION>）完成后回复「继续」，随即自动转交 <SKILL> 阶段。
 ```
 
-**只告知（prd / testing / prototype / debug 四族）**：
+#### 只告知（prd / testing / prototype / debug 四族）
 
 这四族没有 `intake`，衔接不经调度层：`manual` 由用户新开会话后自己加载 `<SKILL>`；
 `auto` 由本技能在用户确认压缩后**直接加载 `<SKILL>`**（全协议唯一允许直接加载下一技能的地方）。
@@ -168,7 +168,7 @@ polaris-flow state next <change-name>
 **[<族> <技能>] <阶段名>完成，状态已落盘。**
 
 - **下一步**：<SKILL> 阶段。
-- **操作**：（`NEXT: manual`）请新开会话后加载 <SKILL>；（`NEXT: auto`）请压缩上下文（<CONTEXT_COMPRESSION_ACTION>），完成后回复「继续」。
+- **操作**：（`NEXT: manual`）请新开会话后加载 <SKILL>；/（`NEXT: auto`）请压缩上下文（<CONTEXT_COMPRESSION_ACTION>），完成后回复「继续」。
 ```
 
 - **跨技能**（`<SKILL>` ≠ 本技能）→ 按上方三套之一输出；

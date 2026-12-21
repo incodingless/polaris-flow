@@ -75,12 +75,26 @@ while IFS= read -r h; do
 done < <(sed -n '/^## 模板正文/,/^## 强制规则/p' "$TemplateDir/design-template.md" | grep -E '^#{2,3} ' | grep -vE '^## (模板正文|强制规则)$')
 [ -z "$miss" ] && echo "6 design 节序: OK" || echo "6 design 节序: FAIL$miss"
 LINT_RESULT=$(node "$TasksLint" "$CH/tasks.md" 2>&1); echo "5 tasks-lint: exit=$?"; echo "$LINT_RESULT" | head -20
+miss=""
+for f in $(find "$CH/specs" -name '*.md' -size +0c 2>/dev/null); do
+  b=$(basename "$f")
+  grep -qE '^### Scenario' "$f" && miss="$miss $b:场景头3个#(静默丢失)"
+  nreq=$(grep -cE '^### Requirement' "$f" || true)
+  nscn=$(grep -cE '^#### Scenario' "$f" || true)
+  [ "$nreq" -le "$nscn" ] || miss="$miss $b:${nreq}个Requirement仅${nscn}个Scenario"
+  P=$(grep -A4 '^## Purpose' "$f" 2>/dev/null || true)
+  if [ -n "$(printf '%s' "$P" | grep -E '\S')" ]; then
+    printf '%s' "$P" | grep -qiE '\bTBD\b|待补充|TODO' && miss="$miss $b:Purpose占位"
+  fi
+done
+if [ -n "$SKIP" ]; then echo "7 specs 结构: OK (specs: skipped)"; elif [ -n "$miss" ]; then echo "7 specs 结构: FAIL$miss"; else echo "7 specs 结构: OK"; fi
 ```
 
 - 第 1 项对 `specs/` 的要求以变更目录 `.openspec.yaml` 的 `skip_specs` 为准：声明了 `skip_specs: true` 则不要求 `specs/` 存在（输出 `OK (specs: skipped)`），但此时 `specs/` 下仍有文件则 FAIL（与 OpenSpec 的冲突校验同口径）
 - 不要开 `set -e` / `pipefail`：`grep -c` 计数为 0 时退出码为 1，管道需要继续往下跑
 - 第 6 项核对的是**结果**（`design.md` 的节名与节序是否遵循模板、允许末尾追加新节），不是「谁读过模板」
 - `tasks.md` 的任务组数量可变，不做节序比对，由第 5 项 `tasks-lint` 覆盖
+- 第 7 项为 spec 级结构判据（对齐 OpenSpec 官方 validate 的静默失败点）：场景头必须恰好 4 个 `#`（`### Scenario` 会**静默丢失场景**）；`### Requirement` 数不得超过 `#### Scenario` 数（每条需求至少一个场景）；`## Purpose` 存在时不得为空/占位（缺失不判 FAIL——本仓 spec 模板未强制该节）。SHALL/MUST 与 WHEN/THEN 措辞随 `requirement_type` 与语言而变，**不做机械判**，归语义主审（S2 正确性 / S4 歧义&可测）
 
 ## 第二步：语义项（只读必要范围）
 
@@ -92,7 +106,7 @@ LINT_RESULT=$(node "$TasksLint" "$CH/tasks.md" 2>&1); echo "5 tasks-lint: exit=$
 | 4.4 三项有实质内容 | `design.md` 的 `### 4.11` | 「过度设计风险 / 首版遗漏风险 / 最可能重构的部分」任一项只有标题没有内容 → FAIL（关键词命中不等于覆盖） |
 | 4.5 每个组件都有映射 | `design.md` 的 `### 4.12` | 任一行的业务场景或业务价值为空 / 占位 → FAIL，写明是哪个组件 |
 
-`Intention=none`（无 intention、仅用户原始 prompt 的 fallback）时：第 2、3 项的 FAIL 降为 `WARN(fallback)`，4.1 记 `relaxed(fallback)`；**第 1 项、4.2–4.5、第 5 项仍必须通过**。
+`Intention=none`（无 intention、仅用户原始 prompt 的 fallback）时：第 2、3 项的 FAIL 降为 `WARN(fallback)`，4.1 记 `relaxed(fallback)`；**第 1 项、4.2–4.5、第 5 项、第 7 项仍必须通过**。
 
 ## 判定
 
@@ -118,6 +132,7 @@ LINT_RESULT=$(node "$TasksLint" "$CH/tasks.md" 2>&1); echo "5 tasks-lint: exit=$
 - 4.5 业务-技术映射: <OK | FAIL …>
 - 5 tasks-lint: <OK | FAIL(exit=<n>)>
 - 6 design 节序: <OK | FAIL …>
+- 7 specs 结构: <OK | FAIL … | OK (specs: skipped)>
 - result: <PASS | FAIL>
 <!-- final-check-glance:end -->
 ```

@@ -141,7 +141,9 @@ triage:
   # 时间戳
   timestamp: ""
 
+####################
 # 工作树信息
+####################
 worktree:
   # 是否由 polaris-flow 创建
   created_by_polaris_flow: none
@@ -159,7 +161,6 @@ worktree:
 ####################
 # 产物信息 （运行态产物）
 ####################
-
 runtime:
 
   ####### specify阶段 #############
