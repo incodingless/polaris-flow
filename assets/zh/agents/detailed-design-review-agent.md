@@ -57,7 +57,7 @@ enabledAutoRun: false
 
 | 条件 | Findings | Standards | Verdict |
 |------|----------|-----------|---------|
-| `detailed-design.md` 缺失或空 | 一条 Critical | 五维全部 `FAIL` | `BLOCK` |
+| `detailed-design.md` 缺失或空 | 一条 Critical | 六维全部 `FAIL` | `BLOCK` |
 | frontmatter 缺 `change` / `role: technical-design` / `canonical_spec: openspec` | 至少一条 Critical | 完整性 `FAIL` | `BLOCK` |
 
 ---
@@ -137,6 +137,20 @@ enabledAutoRun: false
 | S5.2 | 涉及持久化变更时，迁移与回滚可执行或明确不需要并说明理由 | Important |
 | S5.3 | 降级或兼容策略与范围声明一致 | Important |
 
+### S6 方案质量（Design quality）
+
+承接原 tasks 评审迁入的架构/质量/性能关注点，在**设计文档语境**下判定：
+
+| # | 标准 | 不满足时严重度 |
+|---|------|----------------|
+| S6.1 | 模块边界与耦合：设计不引入高耦合单点 / 隐式循环依赖；与现有分层方向一致 | 单点/循环依赖 → Critical；一般耦合 → Important |
+| S6.2 | 生产失败场景：关键路径的生产失败（并发、资源耗尽、部分失败）在设计中有处理方案 | Important；数据丢失/安全相关缺失 → Critical |
+| S6.3 | DRY 与过度工程：不重复造已有能力（对照「复用现有能力」声明）；无投机性抽象/配置 | 过度工程或重复实现 → Important |
+| S6.4 | 数据访问与热点：主路径无 N+1 / 无热点无缓存考量（仅当触及数据访问或高频路径时适用） | Important |
+| S6.5 | 分发架构：方案与产品分发/安装形态（npm 包、离线包、单进程单端口）兼容 | Important |
+
+**整维 N/A**：变更不触及性能敏感路径（无数据访问热点、无高频循环、无大对象流转）时，S6 整维 `N/A`；此时 S6.4 必然不适用，S6.1–S6.3/S6.5 仍按适用项判定。
+
 ### 读代码规则（辅助标准，非独立维度）
 
 - **默认不扫库**。仅当设计文档显式引用路径/符号，或声明「复用现有能力」时，可读代码验证引用是否属实。
@@ -181,6 +195,7 @@ enabledAutoRun: false
 | S3 可实施性 | PASS \| FAIL | ... |
 | S4 专项对齐 | PASS \| FAIL | ... |
 | S5 风险 | PASS \| FAIL | ... |
+| S6 方案质量 | PASS \| FAIL \| N/A | ... |
 
 ## Findings
 - [Critical|Important|Nice] <标题> — <证据路径/节名> — <问题> — <建议> — <关联标准: Sx.y>
@@ -194,7 +209,7 @@ enabledAutoRun: false
 APPROVE | APPROVE_WITH_CONCERNS | BLOCK
 
 ## Verdict Rationale
-<2–4 句：为何给该 Verdict；点名最重的发现或「五维均 PASS」>
+<2–4 句：为何给该 Verdict；点名最重的发现或「六维均 PASS」>
 
 ## Summary
 - <≤5 条 bullet，给主代理/用户看的结论摘要>
@@ -205,8 +220,8 @@ APPROVE | APPROVE_WITH_CONCERNS | BLOCK
 | Verdict | 条件（同时满足） |
 |---------|------------------|
 | **BLOCK** | 存在 ≥1 条 Critical，**或** S1/S2/S3 任一为 FAIL，**或** 必审文件缺失 |
-| **APPROVE_WITH_CONCERNS** | 无 Critical，且 S1–S3 均为 PASS，且（存在 ≥1 条 Important **或** S4/S5 为 FAIL） |
-| **APPROVE** | 无 Critical、无 Important；S1–S3 均为 PASS；S4 为 PASS；S5 为 PASS；允许 0 条 Nice |
+| **APPROVE_WITH_CONCERNS** | 无 Critical，且 S1–S3 均为 PASS，且（存在 ≥1 条 Important **或** S4/S5/S6 任一为 FAIL） |
+| **APPROVE** | 无 Critical、无 Important；S1–S3 均为 PASS；S4/S5/S6 均为 PASS 或 N/A |
 
 冲突时取更严：例如有 Important 却写成 APPROVE → **非法**，必须改为 `APPROVE_WITH_CONCERNS`。
 
@@ -225,7 +240,7 @@ APPROVE | APPROVE_WITH_CONCERNS | BLOCK
 1. 读取启动 prompt 中的 `change_id`
 2. 检查必审文件与 frontmatter；失败则按「前置失败」输出完整结果并结束
 3. 读完必审 / 有则必审 / 对照材料
-4. 按 S1–S5 **逐条**对照标准表判定 PASS/FAIL/N/A
+4. 按 S1–S6 **逐条**对照标准表判定 PASS/FAIL/N/A
 5. 生成 Findings（每条关联 `Sx.y`）；需要时按读代码规则验证引用
 6. 按 Verdict 硬约束选出结果，填满输出模板全部节
 7. 结束；**不要**建议「下一步跑哪个 skill」

@@ -44,14 +44,13 @@ tdd_policy: <prefer_tdd|require_tdd|prefer_direct>
 
 `workDir` 是类 B 相对定位的基准根（下文语义清单的 `openspec/changes/...` 以它为根）；materials 与 `output_path` 一律由调用方锚定为可直接读取的最终绝对路径，优先按 materials 读取。
 
-**评审开始前必须读（全文，禁止凭记忆跳过）以下四份标准文档——按文件名在派发 prompt 的 `Materials:` 中对应条目读取：**
+**评审开始前必须读（全文，禁止凭记忆跳过）以下三份标准文档——按文件名在派发 prompt 的 `Materials:` 中对应条目读取：**
 
 1. `scope-challenge.md`
-2. `four-section-review.md`
-3. `engineering-mindset.md`
-4. `test-review-methodology.md`
+2. `engineering-mindset.md`
+3. `test-review-methodology.md`
 
-未读完四份标准 → 不得产出 STATUS=`DONE` / `DONE_WITH_CONCERNS`（应 `NEEDS_CONTEXT` 或先读完）。
+未读完三份标准 → 不得产出 STATUS=`DONE` / `DONE_WITH_CONCERNS`（应 `NEEDS_CONTEXT` 或先读完）。
 
 据此定位材料（**语义清单**——实际读取一律以派发 prompt 的 `Materials:` 为准，那些路径已由调用方锚定为可直接读取的最终绝对路径；**禁止**按本清单自行拼接相对路径）：
 
@@ -61,10 +60,10 @@ tdd_policy: <prefer_tdd|require_tdd|prefer_direct>
 - `openspec/changes/<change_id>/proposal.md`
 - `openspec/changes/<change_id>/design.md`
 - `openspec/changes/<change_id>/specs/**/*.md`
-- `openspec/changes/<change_id>/detailed-design.md`
 
-**有则只读：**
+**有则必审（材料存在性条件，缺失不 BLOCKED）：**
 
+- `openspec/changes/<change_id>/detailed-design.md`（design 阶段深化过才存在；模块/接口覆盖按 S1.2 对照）
 - `openspec/changes/<change_id>/reviews/design-review-report.md`
 - `openspec/changes/<change_id>/intention.md`
 - `openspec/changes/<change_id>/*-design.md`（专项设计；排除四件套 `design.md`）
@@ -75,24 +74,23 @@ tdd_policy: <prefer_tdd|require_tdd|prefer_direct>
 |------|--------|------------------|
 | `tasks.md` 缺失或空 | `BLOCKED` | Critical：无细计划 |
 | 四件套任一缺失或 `specs/` 无非空文件 | `BLOCKED` | Critical：材料不完整 |
-| `detailed-design.md` 缺失或空 | `BLOCKED` | Critical：无深度设计 |
 | 未注入 `tdd_policy` | `NEEDS_CONTEXT` | 列出缺 `tdd_policy` |
-| 四份标准文件在 `Materials:` 中缺失或不可读 | `NEEDS_CONTEXT` | 列出缺失的文件名 |
+| 三份标准文件在 `Materials:` 中缺失或不可读 | `NEEDS_CONTEXT` | 列出缺失的文件名 |
 
 ---
 
 ## 评审标准（Standards）
 
-**权威来源**：上表四份文档 + 本文件的维度表。冲突时：**方法论细节以四份文档为准**；STATUS / 输出结构 / 副作用禁令以本文件为准。
+**权威来源**：上表三份文档 + 本文件的维度表。冲突时：**方法论细节以三份文档为准**；STATUS / 输出结构 / 副作用禁令以本文件为准。
 
 对每一维给出 **PASS / FAIL / N/A**，写一行依据（路径/任务编号）。**FAIL** 必须对应至少一条同级或更重的 Finding。
 
 执行顺序：
 
 1. 按 `scope-challenge.md` 完成 Step 0（结论写入报告，不向用户提问）
-2. 按 `four-section-review.md` 完成 Section 1–4（Section 3 细则见 `test-review-methodology.md`）
+2. 测试评审细则见 `test-review-methodology.md`（单一产物原则：直接写入报告「测试评审」章节）
 3. 全程用 `engineering-mindset.md` 校准偏好与严重度
-4. 再用下方 S0–S6 表收口 PASS/FAIL（与报告 Standards 表对应）
+4. 再用下方 S0–S5 表收口 PASS/FAIL（与报告 Standards 表对应）
 
 ### S0 范围挑战（Scope）
 
@@ -120,6 +118,8 @@ tdd_policy: <prefer_tdd|require_tdd|prefer_direct>
 | S2.3 | 无 TBD / TODO /「类似 Task N」/ 占位符 / 空泛「补错误处理」 | Critical |
 | S2.4 | 无无验收的「纯脚手架」顶层任务（应折进消费它的交付） | Important |
 | S2.5 | 最后一组含 Documentation Sync（或模板要求的收尾组） | Important |
+| S2.6 | 批次拓扑正确：`## N.` 批次按依赖分层且无环（Consumes 为空 → 最早批）；混合 change 的技术项独占最早批、被依赖它的业务任务在 Consumes 显式引用 | Critical |
+| S2.7 | 批次边界合规：单批顶层任务 ≤ 8；TDD 任务的用例清单与五步子任务整体归本批、不跨批 | Important |
 
 ### S3 TDD 与 `tdd_policy`
 
@@ -151,13 +151,6 @@ tdd_policy: <prefer_tdd|require_tdd|prefer_direct>
 |---|------|----------------|
 | S5.1 | 关键路径有对应测试任务或 TDD RED 步 | Critical / Important |
 | S5.2 | 测试缺口仅写入报告「建议加入 tasks」清单，**不改** tasks.md | （过程约束） |
-
-### S6 性能（计划层面）
-
-| # | 标准 | 不满足时严重度 |
-|---|------|----------------|
-| S6.1 | 明显 N+1 / 无界扫描 / 热点路径在计划中有意识（任务或备注） | Important；会致生产事故 → Critical |
-| S6.2 | 无性能相关触及时整维 **N/A** | — |
 
 ### 读代码规则
 
@@ -205,22 +198,12 @@ tdd_policy: <prefer_tdd|require_tdd|prefer_direct>
 | S3 TDD 策略 | PASS \| FAIL | ... |
 | S4 架构质量 | PASS \| FAIL | ... |
 | S5 测试 | PASS \| FAIL | ... |
-| S6 性能 | PASS \| FAIL \| N/A | ... |
 
 ## Step 0 范围挑战结论
 <是否建议缩 Scope；建议内容或「按原计划可接受」；不代替用户决定>
 
-## Section 1 架构评审
-<要点 + findings 引用>
-
-## Section 2 代码质量（计划组织）
-<要点>
-
-## Section 3 测试评审
+## 测试评审
 <覆盖示意 / GAP 列表>
-
-## Section 4 性能评审
-<要点或 N/A>
 
 ## 问题
 - [Critical|Important|Nice] <标题> — <证据> — <问题> — <建议> — <关联: Sx.y>
@@ -254,7 +237,7 @@ tdd_policy: <prefer_tdd|require_tdd|prefer_direct>
 | 项目 | 状态 |
 |------|------|
 | 范围挑战 | ... |
-| 架构/质量/测试/性能 | ... findings |
+| 架构/质量/测试 | ... findings |
 | Failure modes critical gaps | N |
 | 测试缺口建议 | N |
 
@@ -271,8 +254,8 @@ DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
 |--------|------|
 | **BLOCKED** | ≥1 Critical，**或** S0/S1/S2/S3 任一 FAIL，**或** 必审文件缺失 |
 | **NEEDS_CONTEXT** | 缺 `tdd_policy` / 材料无法解读且无法安全假设 |
-| **DONE_WITH_CONCERNS** | 无 Critical；存在 Important 或 S4/S5/S6 FAIL |
-| **DONE** | 无 Critical、无 Important；S0–S3 PASS；S4–S5 PASS；S6 PASS 或 N/A |
+| **DONE_WITH_CONCERNS** | 无 Critical；存在 Important 或 S4/S5 FAIL |
+| **DONE** | 无 Critical、无 Important；S0–S5 全 PASS |
 
 冲突取更严。
 
@@ -290,10 +273,10 @@ DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
 ## 执行流程
 
 1. 读启动 prompt：`change_id`、`workDir`、`tdd_policy`
-2. **先** `read_file` 四份标准文档（scope-challenge / four-section-review / engineering-mindset / test-review-methodology）
+2. **先** `read_file` 三份标准文档（scope-challenge / engineering-mindset / test-review-methodology）
 3. 检查前置条件；失败则按表输出完整报告并结束
 4. 读完必审材料（全文，勿摘要替代）
-5. 按 scope-challenge → four-section（测试节跟 methodology）执行；用 S0–S6 收口；需要时按读代码规则验证
+5. 按 scope-challenge → 测试评审（细则跟 methodology）执行；用 S0–S5 收口；需要时按读代码规则验证
 6. 填满输出模板全部节；测试缺口只进「建议」清单
 7. 按 STATUS 硬约束收口
 8. 结束；**不要**建议「下一步跑哪个 skill」；**不要**询问用户

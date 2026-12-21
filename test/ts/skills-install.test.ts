@@ -470,7 +470,7 @@ describe('validateSkillAssetsNoCrossSkillParentRefs', () => {
 
   it('技能内 ../references/ 与省略号 .../ 不误报', async () => {
     const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-ref-within-'));
-    const fullPath = path.join(tmpDir, 'four-section-review.md');
+    const fullPath = path.join(tmpDir, 'scope-challenge.md');
     await writeFile(
       fullPath,
       '详见 `../references/test-review-methodology.md`；路径形如 `openspec/.../tasks.md`\n',
@@ -478,7 +478,7 @@ describe('validateSkillAssetsNoCrossSkillParentRefs', () => {
     );
 
     const violations = await findSkillAssetRefViolations(
-      makeAssets('coding/tasks/policies/four-section-review.md', fullPath),
+      makeAssets('coding/tasks/policies/scope-challenge.md', fullPath),
     );
     expect(violations).toEqual([]);
   });

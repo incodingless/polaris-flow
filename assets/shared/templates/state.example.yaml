@@ -22,7 +22,10 @@ install-time: "2026-06-25T02:05:29.066Z"
 main-repo-root: "<project_root>"
 
 # 工作树容器（项目内目录）
-worktree-dir: "<project_root>/.worktree"
+# worktree-dir: "<project_root>/.worktree"
+
+# 工作目录（如果启用了worktree，则为worktree路径； 否则为项目根目录）
+work-dir: ""
 
 ####################
 # 运行配置 
@@ -91,21 +94,36 @@ workflow:
   
   # 命中的守门/升档信号编号列表
   signals: []
+
+  ##### 档位变动 #######
+  mode_change:
+    # 变更前档位
+    before: ""
+    # 变更后档位
+    after: ""
+    # 变更原因，填写变更原因（如 "U1,U5" 或 "D2,D4"）
+    reason: ""
   
   # 降档原因（仅 mode=strict 降档时填写，如 "D1',D3'")
-  downgrade_reason: ""
+  # downgrade_reason: ""
   
   # 降档目标，可选值: tweak-小修改 | normal-常规 | strict-全栈
-  downgrade_target: ""
+  # downgrade_target: ""
   
   # 升档原因（命中的信号编号，如 "U1,U5" 或 "D2,D4"）
-  upgrade_reason: ""
+  # upgrade_reason: ""
   
   # 升档目标（与 workflow.mode 同值域），可选值: normal-常规 | strict-深度
-  upgrade_target: ""
-  
+  # upgrade_target: ""
+
+  # 开始时间，格式: YYYY-MM-DDTHH:MM:SS.SSSZ
+  started_at: ""
+
   # 完成时间，格式: YYYY-MM-DDTHH:MM:SS.SSSZ
   finished_at: ""
+
+# 是否有详细设计，可选值: true-有 | false-无
+with_detailed_design: ""
 
 # 制品审查模式，可选值: after_all -全部生成后审查 | per_batch -每批次生成后审查。默认 per_batch
 artifact_review_mode: "per_batch"
@@ -135,7 +153,9 @@ triage:
   # 时间戳
   timestamp: ""
 
+####################
 # 工作树信息
+####################
 worktree:
   # 是否由 polaris-flow 创建
   created_by_polaris_flow: none
@@ -153,7 +173,6 @@ worktree:
 ####################
 # 产物信息 （运行态产物）
 ####################
-
 runtime:
 
   ####### specify阶段 #############

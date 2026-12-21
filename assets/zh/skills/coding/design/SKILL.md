@@ -206,7 +206,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
 
 1. `read_file` `./policies/outside-voice.md` 并按其执行。
 2. 按复杂度给出建议，decision-point：**A 启动** / **B 跳过**（AI 不得代决）。
-3. 用户选 A → 填充 `./templates/outside-voice-prompt.tmpl.md`，派发 `openspec-ov-review-agent`。
+3. 用户选 A → 填充 `./templates/outside-voice-prompt.tmpl.md`，派发 `openspec-ov-review-agent`（修订轮重派时按 outside-voice.md OV-3 增量模式追加 `RevisionScope` 修订点清单）。
 
    调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
@@ -232,7 +232,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
 
 1. 主审 `Verdict`：`BLOCK` / 未消化 Critical → 不得完成；`APPROVE_WITH_CONCERNS` → decision-point 确认或修订。
 2. 若有 OV：与主审 tension / P0/P1 按 outside-voice 用户主权逐条决策；**禁止**自动改设计。
-3. 修订 `detailed-design.md` / 专项后 → 重跑 5.1（最多 3 轮）；主审重跑后再询 OV。
+3. 修订 `detailed-design.md` / 专项后 → 重跑 5.1（最多 3 轮）；主审重跑后仅当**上一轮 OV 已运行**（`runtime.design.outside_voice=ran`）才再派 OV（增量核验：OV 只核对「本次修订点是否引入新问题」，见 outside-voice.md OV-3 增量模式）；上一轮 OV 未运行（用户首轮跳过）→ 修订轮**不补问**。
 
 ### Step 6：完成 design 阶段
 

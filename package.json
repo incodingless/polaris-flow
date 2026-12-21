@@ -1,6 +1,6 @@
 {
   "name": "polaris-flow",
-  "version": "0.18.1",
+  "version": "0.19.0",
   "description": "All-in-one workflow platform for AI coding environments: OpenSpec workflow schemas, multi-workflow skills (coding, debug, PRD, testing, prototype), and a local dashboard",
   "keywords": [
     "polaris-flow",

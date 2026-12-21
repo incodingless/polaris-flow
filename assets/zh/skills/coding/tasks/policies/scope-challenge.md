@@ -1,7 +1,7 @@
 # Step 0：范围挑战（Scope Challenge）
 
 > 归属：`polaris{{SKN_SPR}}coding{{SKN_SPR}}tasks` 技能。由 **`tasks-review-agent`** 在评审入口执行。  
-> **一次性报告模式**：6 子节结论写入 Plan Review Report 的「Step 0 范围挑战结论」与相关 Findings；复杂度命中时**只给出缩 Scope 建议**，不向用户提问（决策由 plan skill 消化）。
+> **一次性报告模式**：6 子节结论写入 tasks-review-report.md 的「Step 0 范围挑战结论」与相关 Findings；复杂度命中时**只给出缩 Scope 建议**，不向用户提问（决策由 tasks skill 消化）。
 
 **评审任何东西之前**先完成以下 6 项。跳过会让后续 Section 1-4 失焦。
 
@@ -30,7 +30,7 @@
 - 提出达成核心目标的最小版本（缩 Scope 建议）
 - 严重度至少 Major；明显臆造模块 → Critical
 
-**不**在 agent 内询问用户是否缩减——由 plan skill 展示建议后 decision-point。
+**不**在 agent 内询问用户是否缩减——由 tasks skill 展示建议后 decision-point。
 
 ## 0.4 搜索检查
 
@@ -58,5 +58,5 @@
 
 ## 触发结果
 
-- **复杂度检查命中** → 报告写明缩 Scope 建议，再继续 Section 1-4（不阻塞后续节；STATUS 由 Findings 严重度决定）
+- **复杂度检查命中** → 报告写明缩 Scope 建议，再继续测试评审与 S0–S5 收口（不阻塞后续项；STATUS 由 Findings 严重度决定）
 - **未命中** → 6 项结论写入报告后直接进 Section 1-4

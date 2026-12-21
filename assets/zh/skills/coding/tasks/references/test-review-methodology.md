@@ -1,6 +1,6 @@
 # 测试评审方法论
 
-本文档是 **`polaris{{SKN_SPR}}coding{{SKN_SPR}}tasks`** 下 `tasks-review-agent` 在 Section 3「测试评审」中的详细执行规范（路径：`./references/test-review-methodology.md`）。
+本文档是 **`polaris{{SKN_SPR}}coding{{SKN_SPR}}tasks`** 下 `tasks-review-agent` 在「测试评审」中的详细执行规范（路径：`./references/test-review-methodology.md`）。
 
 > **场景分类语言单源**：分类口径以 `./references/test-case-checklist.md` 的 6 大类为唯一来源，本节不另起一套。反查每个 TDD 任务内联用例清单的分类覆盖（缺类 = 缺口；无对应场景应已标「无」），是本节的**首要落点**。
 
@@ -179,7 +179,7 @@ LLM 集成: [GAP] [→EVAL] Prompt 模板变更——需要 eval 测试
 
 **反查用例清单**：先按 `./references/test-case-checklist.md` 的 6 大类，检查每个 TDD 任务内联用例清单的分类覆盖（缺类 = 缺口；无对应场景应已标「无」），再与覆盖率图交叉，最后写入缺口清单。
 
-对图中识别出的每个 GAP，写入 Plan Review Report「建议加入 tasks 的测试缺口」（**不直接改** `tasks.md`）。要具体：
+对图中识别出的每个 GAP，写入 tasks-review-report.md「建议加入 tasks 的测试缺口」（**不直接改** `tasks.md`）。要具体：
 
 - **测试文件路径**：匹配现有命名约定
 - **测试要断言什么**：具体输入 → 预期输出/行为

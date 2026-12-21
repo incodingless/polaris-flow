@@ -1,5 +1,31 @@
 # Changelog
 
+## What's Changed [0.19.0] - 2026-12-21
+
+> 最后更新时间：2026-12-21 16:51
+
+### 修改
+
+- **coding 工作流 design / tasks 的 Outside Voice 改为按档位 + 复杂度选择**: 原 design / tasks 阶段在主审后统一「询问后可选」的 OV（`openspec-ov-review-agent`），对 `normal` 档也执行，与实际复杂度脱节、放大「反复评审」。现改为按档位分流——`tasks` Step 7.2 OV 新增档位表：`tweak` 本档豁免、`normal` **不执行**（不问不派发）、`strict` **询问后可选**（按复杂度建议 → decision-point A 启动 / B 跳过）；`design` Step 5.2 OV 保持「询问后可选」（design 仅 `strict` 档存在，天然 strict 可选）。`plan` Step 5.3 OV 档位表不变（`tweak` 不跑 / `normal` 询问 / `strict` 必须）。主审（plan / design / tasks 三个 review agent）全保留。同步：tasks HARD-GATE 档位分叉表拆分「独立主审」与「Outside Voice」两行、退出条件与恢复清单标注 OV 仅 `strict` 档；`docs/design/coding-workflow-flows.md` 的 tasks 档位差异表同步「OV 询问后可选」。tasks 技能 version 0.9 → 0.10。
+
+- **coding 族评审职责落点归位——哪个阶段产出的产物，评审规则就放在该阶段**: 原 tasks 主审（`tasks-review-agent`）经 four-section-review 同时评审架构（Section 1）、代码质量（Section 2）、性能（Section 4）——评的是**方案质量**而非**计划质量**，落点错位，且靠 `design_status` 运行时条件开关，同一评审 agent 的标准随运行时分叉。现规则整体迁移：`detailed-design-review-agent` 新增 **S6 方案质量维**（架构边界/耦合/单点、生产失败场景、DRY/过度工程、N+1/缓存/热点、分发架构；无性能触及时整维 N/A；Verdict 硬约束同步：S6 FAIL → APPROVE_WITH_CONCERNS 档），前置失败口径「五维」→「六维」；tasks 主审收口为计划质量（范围挑战 / 覆盖一致性 / 可执行性 / 批次拓扑 / TDD 标注 / 测试评审），删 S6 性能维与报告 Section 1/2/4 节，报告结构收口为 S0–S5，输入契约不再需要 `design_status`，`detailed-design.md` 转为「有则必审、缺失不 BLOCKED」。跳过深化的代价在 plan 6.1 B 分支显式声明：「跳过深化 ⇒ 本变更不做方案质量主审（高层方案已由 plan 主审 D4/U1 评审）」。plan SKILL version 0.10 → 0.11、tasks SKILL version 0.11 → 0.12，契约测试 `expectedVersions` 同步。
+
+- **OV 评审改增量模式：修订轮只核修订点，不再整份重新挑战**: 原主审因修订重跑后再派 OV 时整份重新盲审，与「修订点通常有限」的实际不成比例，放大多轮重复。现 `openspec-ov-review-agent` 输入契约新增 `RevisionScope`（修订点清单，仅修订轮注入）——增量模式下 challenger 只做两件事：逐条核对修订点是否引入新问题、波及检查（修订是否使此前已确认部分失效）；findings 只报这两类，首轮（无 `RevisionScope`）仍完整五类盲区挑战。修订轮 OV 是否重跑改为按「档位表 + 上一轮是否已运行」裁定：上一轮未运行（首轮跳过 / 档位未执行）→ 修订轮不补问；已运行 → 走增量模式。`outside-voice.md` 协议（OV-3 增量条款、OV-4 报告路径改为以各阶段 SKILL 为唯一来源不复制拼写、消化步骤 3）与 plan / design / tasks 三技能派发块同步。
+
+- **OV 主审 `NEEDS_CONTEXT` 分流：材料不足回填重派，不改产物不重跑**: 主审报告 `NEEDS_CONTEXT` 时不再视为需要改产物——按「材料漏带」处理，主代理核对派发 materials 补齐后原样重派（不改产物、不重跑 lint），与 BLOCKED（产物缺陷）的处置分开。
+
+- **tasks 主审新增批次拓扑评审关口（S2.6/S2.7）**: 补上批次维度无评审关口的缺口——批次按依赖分层且无环（Consumes 为空 → 最早批）、混合 change 技术项独占最早批且被业务任务显式引用、单批顶层任务 ≤ 8、TDD 任务的用例清单与五步子任务整体归批不跨批。writer 侧同步：tasks 6.1 自审增第 6 项批次自检、模板新增「### 7. 执行批次与分批边界」节、plan 粗骨架模板补「单批 ≤8」强制规则（lint 对粗骨架 / 细计划两态同判）。
+
+- **机械终检新增 spec 级结构判据**: 原清单无任何 spec 级判据。现新增两条机械判——场景头必须恰 4 个 `#`（官方明示 3 个 `#` 会静默丢失场景）、Requirement 数 ≤ Scenario 数；`## Purpose` 存在时查非空非占位（缺失不判 FAIL）。SHALL/MUST 与 WHEN/THEN 措辞随 `requirement_type` / 语言变化，不做机械判、归语义主审。plan 主审同步增判据：Open Questions 中影响 spec / 方案 / 拆解的问题必须已解决而非留白（D8 未决问题闭环）。顺带修复速览块模板 13 行与 plan SKILL 校验「共 14 行」的 off-by-one。
+
+### 移除
+
+- **删除 `tasks/policies/four-section-review.md`（「四节」名不副实）**: 原 Section 3（测试评审）方法论与 `test-review-methodology.md` 完整重复（7 步精简版 / 回归铁律 / 分类语言单源 / 单一产物原则在后者均有完整版），纯删除；Section 1/2/4 已迁 design 阶段 S6（见修改条）。连带命名与引用清理：评审报告更名 `tasks-review-report.md`、「由 plan skill 消化」→「tasks skill 消化」、报告节名去「Section N」编号锚、T3「细化归属 Plan 阶段」→「细化归属 tasks 阶段」。
+
+### 测试
+
+- **tasks-lint 新增批次机判与正反例**: lint 新增「批次编号连续」「单批顶层任务 ≤8」两条机判（无 `## N.` 数字组头的文档自动跳过，兼容旧格式与 plan 模板样例），补 4 个批次判据正反例；`coding-review-output-contract` 契约测试同步 plan 0.11 / tasks 0.12。
+
 ## What's Changed [0.18.1] - 2026-12-18
 
 > 最后更新时间：2026-12-21 10:33

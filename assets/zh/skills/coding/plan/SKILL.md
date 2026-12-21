@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}plan
 description: "基于已锁定的 intention.md 生成 OpenSpec 四件套（proposal / specs / design / tasks）并经独立评审。当用户要求生成提案、写规格契约、做方案设计、产出 OpenSpec 四件套时使用。不要用于：澄清需求（走 specify）、深化为详细技术设计（走 design）、拆实施任务（走 tasks）。"
-version: 0.10
+version: 0.11
 ---
 
 # Polaris 工作流 - 阶段：提案（plan）
@@ -410,15 +410,15 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 | `workflow.mode` | 同行评审 | 本步动作 |
 |---|---|---|
 | `tweak` | **不执行** | 不问、不派发；`runtime.plan.outside_voice=skipped:tier=tweak`，直接进 5.4 |
-| `normal` | **询问后执行** | 按 `./policies/outside-voice.md` OV-1 给复杂度建议 → OV-2 decision-point（**A 启动** / **B 跳过**）→ 选 A 走下方第 2 步 |
+| `normal` | **不执行** | 不问、不派发；`runtime.plan.outside_voice=skipped:tier=normal`，直接进 5.4 |
 | `strict` | **必须执行** | **不呈现跳过选项**，直接进第 2 步；宿主无独立 subagent（`inline`/`unsupported`）→ 阻断，提示换平台或由用户显式降档（不接受静默跳过） |
 
 > `tweak` 档通常**不进本技能**（`modePhases.tweak` 无 `plan`）；该行只对存量 / 回落任务（`workflow.mode=tweak` 且 `phase=plan`）生效，仍按「不执行」处理，不留询问。
 
 步骤：
 
-1. `read_file` `./policies/outside-voice.md`；`normal` 档按 OV-1 / OV-2 询问；`strict` 档跳过决策点（**不得**写成「已询问，用户选择跳过」）；`tweak` 档不询问、不派发，直接落 `skipped:tier=tweak` 后进 5.4。
-2. 填充 `./templates/outside-voice-prompt.tmpl.md`，派发 `openspec-ov-review-agent`。
+1. `read_file` `./policies/outside-voice.md`；`strict` 档跳过决策点（**不得**写成「已询问，用户选择跳过」）；`normal` / `tweak` 档不询问、不派发，直接落 `skipped:tier=<档>` 后进 5.4。
+2. 填充 `./templates/outside-voice-prompt.tmpl.md`，派发 `openspec-ov-review-agent`（修订轮重派时按 outside-voice.md OV-3 增量模式追加 `RevisionScope` 修订点清单）。
 
    调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
@@ -436,14 +436,14 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
    - `language`: 跟随主会话语言
 
 3. 按共享 Outside Voice 协议的 OV-4 回读实际报告并执行可信度门禁；通过后才消费，失败按协议作废。主代理不得代写、补写或覆盖 OV 报告。
-4. `normal` 档宿主无 subagent → 按协议跳过并标注；`strict` 档 → 按上方表格阻断。
+4. `normal` / `tweak` 档本步已整体跳过（5.3 档位表），不涉及宿主 subagent 能力；`strict` 档 → 按上方表格阻断。
 
 #### 5.4 消化
 
 1. 主审 `Verdict`：`BLOCK` / 未消化 Critical → **禁止**进 Step 6；修订四件套（必要时回 Step 4.4）→ **重跑 5.2 增量核验**（派发带 `PriorFindings`=R1 findings 清单 + 修订点，最多 3 轮）；修订后若动过四件套须先重跑 **5.1** 机械终检。
 2. `APPROVE_WITH_CONCERNS` → decision-point 确认或修订。
 3. OV tension / P0/P1 → 按 outside-voice 用户主权逐条决策；**禁止**自动改四件套。
-4. 主审重跑后，OV 按 5.3 档位表重做：`strict` 直接重派、`normal` 再询、`tweak` 不跑。
+4. 主审重跑后，OV 按 5.3 档位表重做：仅当**上一轮 OV 已运行**（`runtime.plan.outside_voice=ran`）时 `strict` 直接重派（增量核验：OV 只核对「本次修订点是否引入新问题」，见 outside-voice.md OV-3 增量模式）；上一轮 OV 未运行（首轮跳过 / `normal` / `tweak` 未执行）→ 修订轮**不补跑**。
 
 ### Step 6：完成 plan 阶段
 
@@ -492,10 +492,12 @@ plan 完成后，深度设计（design）是**可选**衔接阶段。**本决策
 四件套已锁定。是否需要把高层 design.md 深化为 detailed-design.md（含可选专项设计）？
 
 A. 是 — 需要深化设计，下一步进入深化设计阶段
-B. 否 — 不需要深化设计，下一步进入详细任何规划阶段
+B. 否 — 不需要深化设计，下一步进入详细任务规划阶段
 ```
 
 **推荐规则**（可附在选项旁，不强制）：涉及跨服务、数据模型、对外 API 契约、领域模型或高风险 → 推荐 A；四件套已把架构、模块、接口、数据流写清、无需专项展开 → 推荐 B。
+
+**B 的代价（显式接受）**：跳过深化 ⇒ 本变更不做方案质量主审（架构边界/耦合/单点、生产失败场景、DRY/过度工程、热点、分发架构等维度不执行评审）；高层方案已由 plan 主审 D4（设计合理性）/ U1（风险与失败模式）覆盖。
 
 **风险轴闸门（`risk_level=critical` 时）**：本决策点**只保留 A**，不呈现 B —— 高危变更必须深化设计，不得跳过。发问时须写明依据（如 `risk_level=critical（命中风险一票：安全 / 鉴权 / 权限）`）。降档须先由用户按 `./policies/decision-point.md` 显式下调 `risk_level`（两轴复核只升不降，`./policies/risk-signals.md` §4）。
 
@@ -516,7 +518,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
   --set runtime.design.status=skipped \
-  --set "runtime.design.review_report=skipped:用户选择跳过深度设计（四件套已足够指导细计划）"
+  --set "runtime.design.review_report=skipped:用户选择跳过深度设计（本变更不做方案质量主审；高层方案已由 plan 主审 D4/U1 评审）"
 
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --phase plan --next-phase tasks
@@ -537,7 +539,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 - 四件套存在且 Step 5.1 机械终检通过（含 `tasks-lint`）
 - Step 4.5 intention 已迁入或合法跳过
 - Step 5.2 主审已派发（或用户接受 SKIPPED）且无未消化 Critical
-- Outside Voice 已按 5.3 档位表处理（`strict` 已运行 / `normal` 已问询后 ran 或 skipped / `tweak` 已标 `skipped:tier=tweak`）
+- Outside Voice 已按 5.3 档位表处理（`strict` 已运行 / `normal` 已标 `skipped:tier=normal` / `tweak` 已标 `skipped:tier=tweak`）
 - Step 6.1 深化设计决策点已问询并记录
 - `phase=design`（深化）或 `phase=tasks` 且 `runtime.design.status=skipped`（跳过深化）
 
