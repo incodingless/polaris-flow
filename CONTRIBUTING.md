@@ -272,19 +272,32 @@ Use this shape:
 ```markdown
 ## What's Changed [x.y.z] - YYYY-MM-DD
 
-### Added
+> 最后更新时间: YYYY-MM-DD HH:MM
 
-- **Feature name**: Describe what changed and why.
+### 新增
 
-### Changed
+- YYYY-MM-DD HH:MM **Feature name**: Describe what changed and why.
 
-### Fixed
+### 修改
 
-### Tests
+- YYYY-MM-DD HH:MM **Feature name**: Describe feature changes and rationale.
 
-### Removed
+### 修复
 
-### Security
+- YYYY-MM-DD HH:MM **Feature name**: Describe fixed issues and rationale.
+
+### 移除
+
+- YYYY-MM-DD HH:MM **Feature name**: Describe removed features and rationale.
+
+### 测试
+
+- YYYY-MM-DD HH:MM **Feature name**: Describe added or changed test scenarios and coverage.
+
+### 安全
+
+- YYYY-MM-DD HH:MM **Feature name**: Describe fixed security issues and rationale.
+
 ```
 
 Guidelines:
@@ -293,6 +306,9 @@ Guidelines:
 - Start each entry with `- **Bold keyword**: `.
 - Describe behavior and rationale, not implementation trivia.
 - In `### Tests`, summarize coverage areas instead of listing every test case.
+- The title date is the version's first release date; when appending entries to
+  the same version, refresh the "Last updated" line below the title (local
+  timezone `YYYY-MM-DD HH:MM`) and keep the title date unchanged.
 
 ## Security
 

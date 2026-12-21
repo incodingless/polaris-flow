@@ -60,7 +60,7 @@ describe('coding 评审报告直接落盘契约', () => {
         start: '#### 5.2 主审',
         end: '#### 5.3 同行评审',
         agent: 'openspec-artifact-review-agent',
-        report: 'plan-review-report.md',
+        report: 'openspec-artifact-review-report.md',
         resultField: 'Verdict',
       },
       {
@@ -139,7 +139,7 @@ describe('coding 评审报告直接落盘契约', () => {
     expect(readback).toContain('**一次性**');
     expect(readback).toContain('报告只能由 `openspec-artifact-review-agent` 写入');
     expect(segmented).toContain('主代理从三份报告提取 findings、合成最终 Verdict');
-    expect(segmented).toContain('plan-review-report.md');
+    expect(segmented).toContain('openspec-artifact-review-report.md');
     expect(segmented).toContain('此最终汇总是主代理保留的落盘例外');
     expect(readback).toContain('**分段**');
     expect(readback).toContain('不要求跨段 Verdict');
@@ -154,7 +154,7 @@ describe('coding 评审报告直接落盘契约', () => {
     expect(dispatch.indexOf('mkdir -p')).toBeLessThan(dispatch.indexOf('load_skill'));
     expect(dispatch).toContain('`task_type`: `doc_review`');
     expect(dispatch).toContain(
-      'output_path: openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md',
+      'output_path: <worktreeDir>/openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md',
     );
     expect(dispatch).toContain('由 `openspec-artifact-review-agent` 直接写入完整报告');
     expect(dispatch).toContain('除写入 `output_path` 指定的评审报告外');
@@ -315,7 +315,7 @@ describe('coding 评审报告直接落盘契约', () => {
 
     const env = {
       ...process.env,
-      WorkingDir: tmp,
+      workDir: tmp,
       Change: 't1',
       TemplateDir: path.join(tmp, 'tpl'),
       TasksLint: path.join(projectRoot, 'scripts/tasks-lint.mjs'),

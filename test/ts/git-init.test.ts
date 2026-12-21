@@ -7,7 +7,7 @@ import os from 'os';
 import path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { isGitRepository, initRepo, MAIN_BRANCH_CHOICES } from '../../src/core/hooks/git-branch.js';
+import { isGitRepository, initRepo, MAIN_BRANCH_CHOICES } from '../../src/core/hooks/git-init.js';
 import { DEFAULT_MAIN_BRANCH, selectMainBranch } from '../../src/commands/prompts.js';
 
 const gitEnv = {

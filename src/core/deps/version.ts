@@ -66,10 +66,10 @@ export function extractSemver(raw: string): string | null {
 
 /**
  * 从 npm registry 获取最新版本。
- * 网络不可达时返回 null。
+ * 网络不可达时返回 null；`onError` 回传失败原因（见 `getLatestNpmVersion`）。
  */
-export function getLatestVersion(): Promise<string | null> {
-  return getLatestNpmVersion(PACKAGE_NAME);
+export function getLatestVersion(onError?: (reason: string) => void): Promise<string | null> {
+  return getLatestNpmVersion(PACKAGE_NAME, undefined, onError);
 }
 
 /** 检查是否有可用更新。registry 不可达时静默返回 checked: false。 */

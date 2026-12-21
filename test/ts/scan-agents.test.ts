@@ -12,7 +12,7 @@ import {
   getSubagentScanRelativeDirs,
   parseAgentFrontmatterHead,
   scanSubagents,
-} from '../../src/core/subagent/scan-agents.js';
+} from '../../src/core/platform/subagent/scan-agents.js';
 import { getSubagentProbeCachePath } from '../../src/core/assets/polaris-paths.js';
 
 /**

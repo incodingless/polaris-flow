@@ -31,7 +31,9 @@ enabledAutoRun: false
 
 ## 输入（由调用方注入）
 
-调用方启动 prompt 必须给出 `change_id`。你据此定位：
+调用方启动 prompt 必须给出 `change_id` 与 `workDir`（任务工作根实值——调用方按 task_id 从 SessionStart 注入的 `$WORK_DIRS` 查得；启用 worktree → worktree 根，否则主仓根）。你据此定位：
+
+> 下文所有 `openspec/changes/<change_id>/…` 相对路径一律以 `workDir` 为基准根；派发 materials 中给出的路径已是最终绝对路径，优先按 materials 读取。
 
 **必审：**
 

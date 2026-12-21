@@ -3,8 +3,12 @@
  *
  * 平台目录（如 `.trae/`）通常被项目的 `.gitignore` 整目录忽略。git 发现目录被忽略后不会进入该目录，
  * 目录内的 `.gitignore` 根本不会被读取 —— 取消忽略只能写在项目根 `.gitignore`：
- * 先重新纳入平台目录，再对其每个子目录做「放行目录 → 忽略全部内容 → 只放行 Polaris 的条目」，
+ * 先重新纳入平台目录，再对其每个子目录做「放行目录 → 忽略全部内容 → 只放行 Polaris 与依赖技能的条目」，
  * 其它文件保持原有的忽略状态。
+ *
+ * 放行范围 = Polaris 自身（skills / commands / agents / rules）+ init 会落进平台目录的
+ * 依赖技能：openspec（`skills/openspec-*`、`commands/openspec*` 与 `opsx-*`）与
+ * superpowers（`skills/<name>/`，无公共前缀，按 `registry.ts` 的全量清单逐个列出）。
  *
  * 只在平台目录确实被忽略时才写托管块：平台目录没被忽略时写入 `<ctx>/*` 反而会新增忽略。
  * 仅 project 范围生效；global 范围装在用户目录下，不涉及仓库。
@@ -16,6 +20,7 @@ import { readFile, writeFile } from 'fs/promises';
 
 import { getCommandLayout, type Platform } from '../platform/platforms.js';
 import { POLARIS_COMMAND_PREFIX, POLARIS_PLUGIN_NAME } from '../config/polaris-constants.js';
+import { SUPERPOWERS_SKILL_NAMES } from '../deps/registry.js';
 
 /** 托管块首行标记前缀；其后是平台目录名，一个平台目录对应一个托管块 */
 const BLOCK_START_PREFIX = '# >>> polaris-flow managed block: ';
@@ -52,15 +57,22 @@ export function buildPolarisUnignoreBlock(
     return [`!${dir}/`, `${dir}/*`, ...entries.map((entry) => `!${dir}/${entry}`)];
   };
 
-  // skills：nested 布局是 <ctx>/skills/polaris/**，flat 布局是 <ctx>/skills/polaris-<family>-<skill>/**
-  const skills = section(platform.skillsDir, [`${POLARIS_PLUGIN_NAME}*`]);
+  // skills：nested 布局是 <ctx>/skills/polaris/**，flat 布局是 <ctx>/skills/polaris-<family>-<skill>/**；
+  // 依赖技能同样平铺在 skills 根（与布局无关）：openspec-<workflow>/ 与 superpowers 的无前缀技能目录
+  const skills = section(platform.skillsDir, [
+    `${POLARIS_PLUGIN_NAME}*`,
+    'openspec-*',
+    ...SUPERPOWERS_SKILL_NAMES,
+  ]);
 
-  // commands：flat 直接落在命令目录下并带 psfl- 前缀；其余两种布局都在 psfl/ 目录内
+  // commands：flat 直接落在命令目录下并带 psfl- 前缀；其余两种布局都在 psfl/ 目录内。
+  // openspec 命令两种形态都放行：nested 布局落 commands/openspec/，flat 落 openspec-*.md，
+  // Trae / Cursor 落 opsx-*.md（模式不匹配时为惰性规则，无害）
   const commandEntry =
     getCommandLayout(platform) === 'flat'
       ? `${POLARIS_COMMAND_PREFIX}-*.md`
       : `${POLARIS_COMMAND_PREFIX}/`;
-  const commands = section(platform.commandsDir, [commandEntry]);
+  const commands = section(platform.commandsDir, [commandEntry, 'openspec*', 'opsx-*']);
 
   // agents / rules：文件名没有统一前缀，逐个列出
   const agents = agentFileNames.length > 0 ? section(platform.agentsDir, agentFileNames) : [];

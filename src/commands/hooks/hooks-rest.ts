@@ -10,12 +10,8 @@ import {
   type WorkflowTaskKind,
 } from '../../core/config/workflow-state.js';
 import { runTasksLint } from '../../core/hooks/tasks-lint.js';
-import {
-  createFeatureBranch,
-  createHotfixBranch,
-  mergeBranchToMain,
-} from '../../core/hooks/git-branch.js';
-import { create, commitAndRemove } from '../../core/hooks/worktree.js';
+import { GitFlow } from '../../core/hooks/git-flow.js';
+import { create, removeWorktree } from '../../core/hooks/worktree.js';
 import { draftCreateCommand } from './draft-create.js';
 import { intentionValidateCommand } from './intention-validate.js';
 import { taskFinalizeCommand } from './task-finalize.js';
@@ -36,9 +32,14 @@ export async function constitutionValidityCommand(projectPath?: string): Promise
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
 }
 
-/** worktree-create */
-export async function worktreeCreateCommand(changeId: string, mainRepoRoot: string): Promise<void> {
-  const result = await create(changeId, mainRepoRoot);
+/** worktree-create：检出指定分支（缺省按 git-flow 约定取 `<feature 前缀><task_id>`） */
+export async function worktreeCreateCommand(
+  changeId: string,
+  mainRepoRoot: string,
+  options: { branch?: string } = {},
+): Promise<void> {
+  const branch = options.branch?.trim() || GitFlow.for(mainRepoRoot).featureBranchName(changeId);
+  const result = await create(changeId, mainRepoRoot, branch);
   if (result.payload) {
     console.log(JSON.stringify(result.payload));
   }
@@ -48,17 +49,14 @@ export async function worktreeCreateCommand(changeId: string, mainRepoRoot: stri
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
 }
 
-/** worktree-commit-remove：worktree 内提交后 remove */
-export async function worktreeCommitRemoveCommand(
-  worktreePath: string,
-  message: string,
-): Promise<void> {
-  const result = await commitAndRemove(worktreePath, message);
+/** worktree-remove：清理已提交完成的 worktree（脏区阻断防丢代码；幂等） */
+export async function worktreeRemoveCommand(worktreePath: string): Promise<void> {
+  const result = await removeWorktree(worktreePath);
   if (result.payload) {
     console.log(JSON.stringify(result.payload));
   }
   if (result.message) {
-    console.error(`[worktree-commit-remove] 阻断：${result.message}`);
+    console.error(`[worktree-remove] 阻断：${result.message}`);
   }
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
 }
@@ -69,7 +67,7 @@ export async function featureBranchCreateCommand(
   repoRoot: string,
   options: { checkout?: boolean } = {},
 ): Promise<void> {
-  const result = createFeatureBranch(taskId, repoRoot, options.checkout === true);
+  const result = GitFlow.for(repoRoot).createFeatureBranch(taskId, options.checkout === true);
   if (result.payload) {
     console.log(JSON.stringify(result.payload));
   }
@@ -79,9 +77,9 @@ export async function featureBranchCreateCommand(
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
 }
 
-/** hotfix-branch-create：基于主干建 hotfix/<issue_id> 并切换 */
-export async function hotfixBranchCreateCommand(issueId: string, repoRoot: string): Promise<void> {
-  const result = await createHotfixBranch(issueId, repoRoot);
+/** hotfix-branch-create：基于主干建 hotfix/<version> 并切换（经典 git-flow：分支以版本号命名） */
+export async function hotfixBranchCreateCommand(version: string, repoRoot: string): Promise<void> {
+  const result = await GitFlow.for(repoRoot).createHotfixBranch(version);
   if (result.payload) {
     console.log(JSON.stringify(result.payload));
   }
@@ -91,14 +89,102 @@ export async function hotfixBranchCreateCommand(issueId: string, repoRoot: strin
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
 }
 
+/**
+ * hotfix-finish：经典 git-flow 的 hotfix 收尾——合主干、主干打 annotated tag、
+ * 回合 develop / release（存在时）、删除 hotfix 分支；全部本地操作不 push。
+ */
+export async function hotfixFinishCommand(version: string, repoRoot: string): Promise<void> {
+  const result = await GitFlow.for(repoRoot).hotfixFinish(version);
+  if (result.payload) {
+    console.log(JSON.stringify(result.payload));
+  }
+  if (result.message) {
+    console.error(`[hotfix-finish] 阻断：${result.message}`);
+  }
+  if (result.exitCode !== 0) process.exitCode = result.exitCode;
+}
+
+/**
+ * hotfix-version-suggest：只读建议下一个 hotfix 版本号（主干最新版本 tag 的末段+1）。
+ * 不动 git 状态，供 diagnose 询问版本号时生成建议值，替代 AI 手算。
+ */
+export async function hotfixVersionSuggestCommand(repoRoot: string): Promise<void> {
+  const result = await GitFlow.for(repoRoot).suggestHotfixVersion();
+  if (result.payload) {
+    console.log(JSON.stringify(result.payload));
+  }
+  if (result.message) {
+    console.error(`[hotfix-version-suggest] 阻断：${result.message}`);
+  }
+  if (result.exitCode !== 0) process.exitCode = result.exitCode;
+}
+
 /** git-branch-merge：将指定分支 merge --no-ff 进主干 */
 export async function gitBranchMergeCommand(sourceBranch: string, repoRoot: string): Promise<void> {
-  const result = await mergeBranchToMain(sourceBranch, repoRoot);
+  const result = await GitFlow.for(repoRoot).mergeBranchToMain(sourceBranch);
   if (result.payload) {
     console.log(JSON.stringify(result.payload));
   }
   if (result.message) {
     console.error(`[git-branch-merge] 阻断：${result.message}`);
+  }
+  if (result.exitCode !== 0) process.exitCode = result.exitCode;
+}
+
+/** git-branch-list：列本地分支（可按前缀过滤），供交互式选择目标分支 */
+export async function gitBranchListCommand(
+  repoRoot: string,
+  options: { prefix?: string } = {},
+): Promise<void> {
+  const branches = GitFlow.for(repoRoot).listLocalBranches(options.prefix ?? '');
+  console.log(JSON.stringify({ branches }));
+}
+
+/** git-branch-checkout：切换到已存在的本地分支（脏工作区阻断） */
+export async function gitBranchCheckoutCommand(branch: string, repoRoot: string): Promise<void> {
+  const result = await GitFlow.for(repoRoot).switchTo(branch);
+  if (result.payload) {
+    console.log(JSON.stringify(result.payload));
+  }
+  if (result.message) {
+    console.error(`[git-branch-checkout] 阻断：${result.message}`);
+  }
+  if (result.exitCode !== 0) process.exitCode = result.exitCode;
+}
+
+/** git-workspace-status：仓库状态快照（git-flow 初始化 / 当前分支 / 脏区），恒 exit 0 */
+export async function gitWorkspaceStatusCommand(repoRoot: string): Promise<void> {
+  const status = GitFlow.for(repoRoot).snapshot();
+  console.log(JSON.stringify(status));
+}
+
+/** git-stash-push：暂存当前工作区（含未跟踪文件），干净时不动 git */
+export async function gitStashPushCommand(
+  repoRoot: string,
+  options: { message?: string } = {},
+): Promise<void> {
+  const result = await GitFlow.for(repoRoot).stashPush(options.message);
+  if (result.payload) {
+    console.log(JSON.stringify(result.payload));
+  }
+  if (result.message) {
+    console.error(`[git-stash-push] 阻断：${result.message}`);
+  }
+  if (result.exitCode !== 0) process.exitCode = result.exitCode;
+}
+
+/** git-commit：在当前分支提交全部变更（含未跟踪文件），干净时不动 git；只做本地提交，不 push */
+export async function gitCommitCommand(
+  subject: string,
+  repoRoot: string,
+  options: { body?: string } = {},
+): Promise<void> {
+  const result = await GitFlow.for(repoRoot).commitAll(subject, options.body);
+  if (result.payload) {
+    console.log(JSON.stringify(result.payload));
+  }
+  if (result.message) {
+    console.error(`[git-commit] 阻断：${result.message}`);
   }
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
 }

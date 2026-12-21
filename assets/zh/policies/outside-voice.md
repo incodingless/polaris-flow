@@ -14,10 +14,10 @@
 主审已落盘且可读：
 
 | 阶段 | 主审 agent | 主审报告 |
-|------|------------|----------|
-| plan | `openspec-artifact-review-agent` | `openspec/changes/<change_id>/reviews/plan-review-report.md` |
-| design  | `detailed-design-review-agent`  | `openspec/changes/<change_id>/reviews/design-review-report.md` |
-| tasks   | `tasks-review-agent`    | `openspec/changes/<change_id>/reviews/tasks-review-report.md` |
+|------|------------|--------------------------|
+| plan | `openspec-artifact-review-agent` | `openspec/changes/<change_id>/reviews/openspec-plan-review-report.md` |
+| design  | `detailed-design-review-agent`  | `openspec/changes/<change_id>/reviews/openspec-design-review-report.md` |
+| tasks   | `tasks-review-agent`    | `openspec/changes/<change_id>/reviews/openspec-tasks-review-report.md` |
 
 然后：`read_file` 本文件（或已安装的 `./policies/outside-voice.md`），按下列步骤。
 
@@ -65,9 +65,11 @@ B. 跳过
 
 ## Step OV-4：回读与可信度门禁
 
-报告只能由 `openspec-ov-review-agent` 自写 `output_path`：
+报告只能由 `openspec-ov-review-agent` 自写 `output_path`（由调用方在 `constraints.output_path` 注入，按阶段命名约定）：
 
-`openspec/changes/<change_id>/reviews/openspec-review-report.md`
+- `plan`：`openspec/changes/<change_id>/reviews/openspec-plan-review-report.md`
+- `design` ：`openspec/changes/<change_id>/reviews/openspec-design-review-report.md`
+- `tasks`：`openspec/changes/<change_id>/reviews/openspec-tasks-review-report.md`
 
 主代理确认 `result.artifact_path` 指向本次 `output_path` 后 `read_file` 实际报告。路径不符、文件缺失或为空、SubAgent 以全文回报替代落盘，均视为无效 OV；**禁止**主代理代写、补写、格式化或覆盖报告。
 

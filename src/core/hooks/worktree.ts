@@ -1,6 +1,6 @@
 /**
- * Worktree 相关 hook 核心：为任务创建隔离 worktree、worktree 内提交并移除。
- * 由 `polaris worktree-create` / `worktree-commit-remove` 调用。
+ * Worktree 相关 hook 核心：为任务创建隔离 worktree、清理已收尾的 worktree。
+ * 由 `polaris worktree-create` / `worktree-remove` 调用。
  */
 import { execFileSync, type StdioOptions } from 'child_process';
 import { mkdir, rename } from 'fs/promises';
@@ -16,7 +16,7 @@ import {
 } from '../assets/polaris-paths.js';
 import { ensureWorktreeContainer } from '../install/layout.js';
 import { fileExists } from '../../utils/file-system.js';
-import { readGitFlowConfig } from './git-branch.js';
+import { GitFlow } from './git-flow.js';
 import { runTaskStateEntry } from './task-state-entry.js';
 
 export type CreateResult = {
@@ -25,12 +25,13 @@ export type CreateResult = {
   message?: string;
 };
 
-export type CommitRemoveResult = {
+export type RemoveWorktreeResult = {
   exitCode: number;
   payload?: {
     worktree_path: string;
+    /** worktree 检出时所在的分支（分支保留，不随 worktree 删除） */
     branch: string;
-    committed: boolean;
+    /** true = 已移除；false = 路径本就不存在（幂等，不动 git） */
     removed: boolean;
   };
   message?: string;
@@ -54,41 +55,24 @@ function git(cwd: string, args: string[], opts: GitOpts = {}): string {
 }
 
 /**
- * 本地分支是否存在。
- */
-function localBranchExists(cwd: string, branch: string): boolean {
-  try {
-    git(cwd, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], {
-      stdio: 'ignore',
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * 当前检出的分支名；detached HEAD 时为空串。
- */
-function currentBranch(cwd: string): string {
-  try {
-    return git(cwd, ['branch', '--show-current']).trim();
-  } catch {
-    return '';
-  }
-}
-
-/**
- * 为任务创建隔离 worktree，检出**已存在**的 git-flow 功能分支。
+ * 为任务创建隔离 worktree，检出**指定**的本地分支（分支须已存在）。
  *
- * 分支由 `feature-branch-create` 事先建好（起点 develop），本函数不建分支：
- * `git worktree add <项目>/.worktree/<task_id> <feature 前缀><task_id>`。
- * 主仓任务目录拷进 worktree，主仓副本改名为 `<task_id>.snapshot` 作只读快照；
+ * 不预设分支名——由调用方决定检出哪个分支（git-flow 约定的 `<feature 前缀><task_id>`
+ * 只是 CLI 层的缺省值，见 `register-runtime-commands`）。分支存在与否、是否是
+ * git-flow 分支均不限定；git-flow 配置只用于错误提示里「切回 develop」的措辞。
+ * 主仓任务目录（若已存在）拷进 worktree，主仓副本改名为 `<task_id>.snapshot` 作只读快照；
  * state.yaml 的 `worktree:` 块在同一次调用内写入。
  */
-export async function create(taskId: string, mainRepoRoot: string): Promise<CreateResult> {
-  if (!taskId || !mainRepoRoot) {
-    return { exitCode: 1, message: '用法: worktree-create <task_id> <main_repo_root>' };
+export async function create(
+  taskId: string,
+  mainRepoRoot: string,
+  branch: string,
+): Promise<CreateResult> {
+  if (!taskId || !mainRepoRoot || !branch?.trim()) {
+    return {
+      exitCode: 1,
+      message: '用法: worktree-create <task_id> <main_repo_root> --branch <branch>',
+    };
   }
 
   // task_id 会拼进容器下的目录名，非法字符会拼出越界路径
@@ -100,32 +84,25 @@ export async function create(taskId: string, mainRepoRoot: string): Promise<Crea
   }
 
   const root = path.resolve(mainRepoRoot);
-  const flow = readGitFlowConfig(root);
-  if (!flow) {
-    return {
-      exitCode: 1,
-      message: '项目未做 git flow 初始化，请先执行 git flow init',
-    };
-  }
-
-  // 容器在项目内 `.worktree/`（部分 AI 平台禁止访问项目目录以外的路径），
-  // 建容器时一并登记进 .git/info/exclude，不往 .gitignore 写、不产生提交
+  const flow = GitFlow.for(root).readConfig();
   const targetPath = getWorktreePath(root, taskId);
-  const targetBranch = `${flow.featurePrefix}${taskId}`;
+  const targetBranch = branch.trim();
   const changesSrc = getTaskDir(root, taskId);
   const snapshotPath = getTaskSnapshotDir(root, taskId);
 
-  if (!localBranchExists(root, targetBranch)) {
+  if (!GitFlow.for(root).localBranchExists(targetBranch)) {
     return {
       exitCode: 1,
-      message: `分支 ${targetBranch} 不存在，请先执行 feature-branch-create`,
+      message: `分支 ${targetBranch} 不存在，请先创建该分支`,
     };
   }
-  // 同一分支不能同时在两处检出：主目录还停在目标分支上时先切回 develop
-  if (currentBranch(root) === targetBranch) {
+  // 同一分支不能同时在两处检出：主目录还停在目标分支上时先切走
+  if (GitFlow.for(root).currentBranch() === targetBranch) {
     return {
       exitCode: 1,
-      message: `主目录当前检出着 ${targetBranch}，请先切回 ${flow.develop} 再创建 worktree`,
+      message: flow
+        ? `主目录当前检出着 ${targetBranch}，请先切回 ${flow.develop} 再创建 worktree`
+        : `主目录当前检出着 ${targetBranch}，请先切到其它分支再创建 worktree`,
     };
   }
   if (await fileExists(targetPath)) {
@@ -212,23 +189,21 @@ export async function create(taskId: string, mainRepoRoot: string): Promise<Crea
 }
 
 /**
- * 在 worktree 内 `git add -A` + `commit`（已干净则跳过提交），再从主仓 `worktree remove`。
- * 不 push、不删分支。
+ * 清理已收尾的 worktree：从主仓 `git worktree remove`。
+ * 提交已前移到 `patch` 修复收尾，本函数**不提交**——脏区（含未跟踪文件）阻断防丢代码，
+ * 须回 patch 补确认与提交后再清理；分支保留不删；路径不存在则幂等跳过（removed=false）。
  */
-export async function commitAndRemove(
-  worktreePath: string,
-  commitMessage: string,
-): Promise<CommitRemoveResult> {
-  if (!worktreePath || !commitMessage?.trim()) {
+export async function removeWorktree(worktreePath: string): Promise<RemoveWorktreeResult> {
+  if (!worktreePath?.trim()) {
     return {
       exitCode: 1,
-      message: '用法: worktree-commit-remove <worktree_path> --message <msg>',
+      message: '用法: worktree-remove <worktree_path>',
     };
   }
 
   const wt = path.resolve(worktreePath);
   if (!(await fileExists(wt))) {
-    return { exitCode: 1, message: `worktree 路径不存在: ${wt}` };
+    return { exitCode: 0, payload: { worktree_path: wt, branch: '', removed: false } };
   }
 
   let mainRepo: string;
@@ -243,23 +218,18 @@ export async function commitAndRemove(
     return { exitCode: 1, message: `无法解析主仓或当前分支: ${detail}` };
   }
 
-  let committed = false;
   let dirty: string;
   try {
     dirty = git(wt, ['status', '--porcelain']).trim();
   } catch {
     return { exitCode: 1, message: 'git status 异常' };
   }
-
   if (dirty) {
-    try {
-      git(wt, ['add', '-A'], { stdio: 'pipe' });
-      git(wt, ['commit', '-m', commitMessage.trim()], { stdio: 'pipe' });
-      committed = true;
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      return { exitCode: 1, message: `worktree 内提交失败: ${detail}` };
-    }
+    return {
+      exitCode: 1,
+      message:
+        'worktree 存在未提交的变动——提交已前移到 patch 修复收尾，请回 patch 1.6 补确认与提交后再清理（防丢代码）',
+    };
   }
 
   try {
@@ -271,11 +241,10 @@ export async function commitAndRemove(
       const detail = err instanceof Error ? err.message : String(err);
       return {
         exitCode: 1,
-        message: `git worktree remove 失败（已提交=${committed}）: ${detail}`,
+        message: `git worktree remove 失败: ${detail}`,
         payload: {
           worktree_path: wt,
           branch,
-          committed,
           removed: false,
         },
       };
@@ -287,7 +256,6 @@ export async function commitAndRemove(
     payload: {
       worktree_path: wt,
       branch,
-      committed,
       removed: true,
     },
   };

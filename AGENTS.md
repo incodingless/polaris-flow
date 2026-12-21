@@ -101,11 +101,11 @@ pnpm test           # 单元测试
 
 保留 `.sh` 的边界（均为非运行时链，各自执行环境本就自带 shell）：
 
-- `install.sh`（根目录）= Linux 用户分发入口，Linux 正常自带 bash，保留
+- `scripts/install.sh` / `scripts/install.ps1` = 用户分发入口（打包时由 package.sh 拷入离线包），保留
 - `devops/*.sh` = 维护者构建 / 发布 / 打包，开发者本机有 shell，保留
 - `test/shell/*.sh` = 测试脚本，保留
 
-新增脚本先判「运行时 vs 非运行时」：运行时（hook / 技能 / scorer / 安装辅助）→ `.mjs`；仅落在 `install.sh` / `devops/` / `test/shell/` 三类非运行时链才允许 `.sh`。
+新增脚本先判「运行时 vs 非运行时」：运行时（hook / 技能 / scorer / 安装辅助）→ `.mjs`；仅落在 `scripts/`（分发入口）/ `devops/` / `test/shell/` 三类非运行时链才允许 `.sh`。
 
 脚本必须跨平台兼容（macOS / Linux / Windows Git Bash）：
 
@@ -114,13 +114,12 @@ pnpm test           # 单元测试
 - 所有可选 grep 结果加 `|| true` 防止 `pipefail` 误杀
 - 新增脚本必须加入 `beforeEach` 的拷贝列表和 manifest.json
 
-脚本位置（按「面向谁」分三类，不要混放）：
+脚本位置（按「面向谁」分类，不要混放）：
 
-- **根目录** = 用户分发入口：`install.sh` / `install.ps1`（用户单独下载执行）
-- **`devops/`** = 维护者的构建·发布·打包脚本：`dev.sh`（入口：状态看板 + 命令菜单）、`build.js` / `build.sh`（构建）、`publish.sh`（发布到 Nexus）、`package.sh`（离线安装包打包）、`prepublish-check.js`（发布前密钥扫描）、`polaris-preseed.cjs`（bundle 预种）、`sync-bundled-skills.mjs`（附带技能版本检查与升级）
+- **`scripts/`** = 用户分发入口与内部工具：`install.sh` / `install.ps1`（用户分发入口，package.sh 打包时拷入离线包根）、`check_state_yaml_three_way.py`（state 模板/TS 类型/技能引用三方一致性校验，已接入 CI）
+- **`devops/`** = 维护者的构建·发布·打包脚本：`dev.sh`（入口：状态看板 + 命令菜单）、`build.js` / `build.sh`（构建）、`publish.sh`（发布到 Nexus）、`package.sh`（离线安装包打包，产物输出到 `releases/`）、`prepublish-check.js`（发布前密钥扫描）、`polaris-preseed.cjs`（bundle 预种）、`sync-bundled-skills.mjs`（附带技能版本检查与升级）
 - **`devops/vendor/`** = **外部引入组件的本地后备副本**（`superpowers/`、`bundled-skills/`、`tgz/`）：优先从 GitHub / npm 拉取，本地副本只为网络慢或下载超时时保住一次安装成功率；**不提交 git**（`.gitignore: devops/vendor/*`）。`package.sh` 负责把它们打进 `release/components/` 随离线包分发。
-- **`scripts/`** = 运行时安装辅助与内部工具：`postinstall.js`（npm 钩子）、`check_state_yaml_three_way.py`（state 校验）等
-- 判据：用户单独下载执行的放根目录；维护者构建/发布/打包放 `devops/`；运行时安装辅助与内部工具放 `scripts/`
+- 判据：用户分发入口与内部工具放 `scripts/`；维护者构建/发布/打包放 `devops/`
 
 ## 脚本依赖关系
 
@@ -137,28 +136,3 @@ skill 优化时只写中文版本（`assets/zh/skills/`）；英文版（`assets
 - `gate`（阶段性检查/阻塞点）→ 根据语境用“协议”“阶段”“检查”“阻塞点”等，如 `debug gate` → “异常调试协议”
 - 修饰词性质的 `proactive/active` → “主动式”，如 `proactive context compression` → “主动式上下文压缩”，不写作“主动压缩门”
 - 英文版保持原术语（如 Debug Gate），仅中文版需要遵循本规范
-
-## Changelog 规范
-
-每次代码产生变更你都应该在完成后写Changelog，并确定是否需要升级版本号，版本号只会比master分支的版本号大一个版本，你需要确定一下当前master的版本号后做决定
-
-如果当前已经有了一个比master大的版本Changelog，则应该追加到同一个版本的Changelog条目下
-
-如果修改的是Skill内容，完成后追加Changelog
-
-文件：`CHANGELOG.md`，新版本条目置顶。
-
-```
-## What's Changed [x.y.z] - YYYY-MM-DD
-
-### Added / Changed / Fixed / Tests / Removed / Security
-
-- **功能名**: 描述做了什么以及为什么
-```
-
-要点：
-- 版本号与 `package.json` 的 `version` 字段一致
-- 每条以 `- **粗体关键词**: ` 开头，后接具体变更内容
-- 按类型分组：Added → Changed → Fixed → Tests → Removed → Security
-- 描述侧重 **行为变更**（what + why），不是实现细节
-- `### Tests` 条目汇总新增测试覆盖的场景，不逐条列出测试用例

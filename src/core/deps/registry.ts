@@ -184,7 +184,30 @@ export const SUPERPOWERS_MARKERS = [
   'writing-plans',
   'test-driven-development',
   'subagent-driven-development',
-  'request-code-review',
+  'requesting-code-review',
+] as const;
+
+/**
+ * superpowers 全量技能目录名。npx skills CLI 与 git 镜像 / 本地保底通道都把技能
+ * 平铺落平台 skills 根（`<ctx>/skills/<name>/`），目录无公共前缀，做根 `.gitignore`
+ * 放行时只能逐个列出；上游新增技能时需同步本表（漏了只会导致该技能保持被忽略）。
+ */
+export const SUPERPOWERS_SKILL_NAMES = [
+  'brainstorming',
+  'diagnosing-superpowers',
+  'dispatching-parallel-agents',
+  'executing-plans',
+  'finishing-a-development-branch',
+  'receiving-code-review',
+  'requesting-code-review',
+  'subagent-driven-development',
+  'systematic-debugging',
+  'test-driven-development',
+  'using-git-worktrees',
+  'using-superpowers',
+  'verification-before-completion',
+  'writing-plans',
+  'writing-skills',
 ] as const;
 
 /**

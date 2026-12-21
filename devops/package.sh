@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Polaris Flow 离线安装包打包脚本（维护者侧）。
 #
-# 产出 release-<version>-<YYYYMMDD>/ 目录（安装介质），可整体 zip 后分发给内网用户：
-#   release-<version>-<YYYYMMDD>/
-#   ├─ install.sh            # 与仓库根同源（构建时拷入，不 fork）
+# 产出 releases/release-<version>-<YYYYMMDD>/ 目录（安装介质），可整体 zip 后分发给内网用户：
+#   releases/release-<version>-<YYYYMMDD>/
+#   ├─ install.sh            # 与 scripts/ 同源（构建时拷入，不 fork）
 #   ├─ install.ps1
 #   ├─ config.ini            # 扁平 KEY=VALUE（用户可编辑）
 #   ├─ bundle-manifest.json  # 组件版本清单（install.sh 记录 plugins 段用）
@@ -46,7 +46,7 @@
 #   --codegraph <ver>    钉 Codegraph 版本（默认 latest）
 #   --superpowers <ref>  superpowers 的 tag/分支（默认自动取 >= minVersion 的最新 tag）
 #   --registry <url>     npm pack 拉包源，同时作为 config.ini 的默认 npm-registry
-#   --out <dir>          输出目录（默认 release-<version>-<YYYYMMDD>/）
+#   --out <dir>          输出目录（默认 releases/release-<version>-<YYYYMMDD>/）
 #   --refresh            忽略 vendor 缓存，强制重新 clone superpowers + npm pack
 #   --zip                打包完成后生成 <out>.zip
 
@@ -65,10 +65,10 @@ OPENSPEC_VERSION=""
 CODEGRAPH_VERSION=""
 SUPERPOWERS_REF=""
 REGISTRY="${NPM_REGISTRY:-$DEFAULT_REGISTRY}"
-# 默认输出目录名带上版本号与生成日期（release-<version>-<YYYYMMDD>），`--out` 可显式覆盖
+# 默认输出目录：releases/ 下按版本号与生成日期建子目录（release-<version>-<YYYYMMDD>），`--out` 可显式覆盖
 pkg_version="$(node -p "require('./package.json').version" 2>/dev/null || echo unknown)"
-build_date="$(date +%Y%m%d)"
-OUT_DIR="release-${pkg_version}-${build_date}"
+build_date="$(date +%Y%m%d%H%M%S)"
+OUT_DIR="releases/release-${pkg_version}-${build_date}"
 DO_ZIP=false
 REFRESH=false
 
@@ -89,7 +89,7 @@ usage() {
   --codegraph <ver>     钉 Codegraph 版本（默认 latest）
   --superpowers <ref>   superpowers 的 tag/分支（默认自动取 >= minVersion 的最新 tag）
   --registry <url>      npm pack 拉包源 + config.ini 默认 npm-registry
-  --out <dir>           输出目录（默认 release-<version>-<YYYYMMDD>/）
+  --out <dir>           输出目录（默认 releases/release-<version>-<YYYYMMDD>/）
   --refresh             忽略 vendor 缓存，强制重新拉取组件
   --zip                 打包完成后生成 <out>.zip
   -h|--help             显示帮助
@@ -298,8 +298,8 @@ openspec_version="$(pack_cli "$OPENSPEC_PACKAGE" "$OPENSPEC_VERSION" "$OUT_DIR/c
 codegraph_version="$(pack_cli "$CODEGRAPH_PACKAGE" "$CODEGRAPH_VERSION" "$OUT_DIR/components" "codegraph")"
 
 # --- 4. 组装 install.sh / install.ps1 / 预种脚本 ---
-cp "$ROOT/install.sh" "$OUT_DIR/install.sh"
-cp "$ROOT/install.ps1" "$OUT_DIR/install.ps1"
+cp "$ROOT/scripts/install.sh" "$OUT_DIR/install.sh"
+cp "$ROOT/scripts/install.ps1" "$OUT_DIR/install.ps1"
 cp "$ROOT/devops/polaris-preseed.cjs" "$OUT_DIR/polaris-preseed.cjs"
 
 # --- 5. config.ini（扁平 KEY=VALUE，用户可编辑） ---
@@ -338,7 +338,7 @@ fs.writeFileSync(process.env.MANIFEST, JSON.stringify(m, null, 2) + "\n");
 # --- 6.5 使用者文档与变更记录（拷入 docs/releases 成品 + 仓库根 CHANGELOG，随包分发）---
 # 离线包自带「怎么装、怎么用」：安装手册（双平台）、命令使用说明、使用帮助、使用者速查卡。
 # 缺失只告警不中断 —— PDF 是本地生成物（.gitignore 排除），没有源文件的人打不出来，
-# 不应因此让整包打包失败。清单写死而非 glob：release-<version>-<YYYYMMDD>/ 里出现别的文档不该被自动带出去。
+# 不应因此让整包打包失败。清单写死而非 glob：releases/release-<version>-<YYYYMMDD>/ 里出现别的文档不该被自动带出去。
 # 计数用标量而非 ${#arr[@]}：macOS 自带 bash 3.2 对空数组 + set -u 会报 unbound variable。
 DOCS_SRC="$ROOT/docs/releases"
 RELEASE_DOCS=(
@@ -386,12 +386,12 @@ if [ "$DO_ZIP" = true ]; then
   tar_flavor="$(tar --version 2>/dev/null | head -1 || true)"
   case "$tar_flavor" in
     *bsdtar*)
-      (cd "$OUT_DIR" && tar -a -cf "../${OUT_DIR}.zip" .) || die "zip 打包失败"
+      (cd "$OUT_DIR" && tar -a -cf "$ROOT/${OUT_DIR}.zip" .) || die "zip 打包失败"
       ;;
     *)
       warn "当前 tar 不是 bsdtar（GNU tar 不支持 -a 打 zip），回退到 zip"
       warn "中文文件名在 Windows 上解压可能乱码；建议在 macOS 上打 zip"
-      (cd "$OUT_DIR" && zip -rq "../${OUT_DIR}.zip" .) || die "zip 打包失败"
+      (cd "$OUT_DIR" && zip -rq "$ROOT/${OUT_DIR}.zip" .) || die "zip 打包失败"
       ;;
   esac
 fi

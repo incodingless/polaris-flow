@@ -22,13 +22,13 @@ export type PluginFindResult = {
   path: string;
   variant?: string;
   version?: string;
-  /** openspec-cn 等需别名提示时为 true */
+  /** openspec 等需别名提示时为 true */
   warn?: boolean;
 };
 
 export type PluginPresenceResult = {
   ok: boolean;
-  /** 找到但有告警（如仅 openspec-cn）时 ok 仍为 false，与 shell 退出语义一致 */
+  /** 找到但有告警（如仅 openspec）时 ok 仍为 false，与 shell 退出语义一致 */
   found: boolean;
   result?: PluginFindResult;
 };
@@ -315,14 +315,14 @@ async function findOpenspecGlobal(
       version: readCliVersion('openspec'),
     };
   }
-  if (isCmdAvailable('openspec-cn')) {
-    const cmdPath = resolveCommandPath('openspec-cn');
+  if (isCmdAvailable('openspec')) {
+    const cmdPath = resolveCommandPath('openspec');
     return {
       scope: 'global',
       kind: 'cli',
       path: cmdPath,
-      variant: 'openspec-cn',
-      version: readCliVersion('openspec-cn'),
+      variant: 'openspec',
+      version: readCliVersion('openspec'),
       warn: true,
     };
   }
@@ -349,13 +349,13 @@ async function findOpenspecProject(
       version: readCliVersion(localOpenspec),
     };
   }
-  const localCn = path.join(repoRoot, 'node_modules', '.bin', 'openspec-cn');
+  const localCn = path.join(repoRoot, 'node_modules', '.bin', 'openspec');
   if (await fileExists(localCn)) {
     return {
       scope: 'project',
       kind: 'cli',
       path: localCn,
-      variant: 'openspec-cn',
+      variant: 'openspec',
       version: readCliVersion(localCn),
       warn: true,
     };
@@ -391,7 +391,7 @@ export async function findPlugin(
 }
 
 /**
- * 检测 plugin 是否就绪；openspec-cn 仅找到时 found=true 但 ok=false（需别名告警）。
+ * 检测 plugin 是否就绪；openspec 仅找到时 found=true 但 ok=false（需别名告警）。
  */
 export async function checkPluginPresence(
   platform: Platform,
@@ -451,15 +451,15 @@ export function getInstallHints(platformId: string, pluginName: PluginName): str
   return [
     '接受以下任一上游（任一存在即视为通过）：',
     "  - 官方版：@fission-ai/openspec   → 二进制 'openspec'",
-    "  - 社区版：@studyzy/openspec-cn   → 二进制 'openspec-cn'（中文/镜像）",
+    "  - 社区版：@studyzy/openspec   → 二进制 'openspec'（中文/镜像）",
     '要求 Node.js >= 20.19.0',
     '安装方式（任选其一）：',
     '  - 官方全局：     npm install -g @fission-ai/openspec@latest',
-    '  - 社区全局：     npm install -g @studyzy/openspec-cn',
-    '  - pnpm 全局：    pnpm add -g @fission-ai/openspec   # 或 @studyzy/openspec-cn',
+    '  - 社区全局：     npm install -g @studyzy/openspec',
+    '  - pnpm 全局：    pnpm add -g @fission-ai/openspec   # 或 @studyzy/openspec',
     '  - 临时使用：     npx -y @fission-ai/openspec <subcommand>',
-    "安装后用 'openspec --version' 或 'openspec-cn --version' 验证",
-    '详情：https://github.com/Fission-AI/OpenSpec  /  https://www.npmjs.com/package/@studyzy/openspec-cn',
+    "安装后用 'openspec --version' 或 'openspec --version' 验证",
+    '详情：https://github.com/Fission-AI/OpenSpec  /  https://www.npmjs.com/package/@studyzy/openspec',
     '（缺失不阻断会话，但 openspec 相关阶段会失败）',
   ];
 }

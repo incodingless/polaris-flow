@@ -1,5 +1,5 @@
 /**
- * git-branch：hotfix 创建 + 指定分支合并进主干。
+ * GitFlow：hotfix 创建 + 指定分支合并进主干。
  */
 import { execFileSync } from 'child_process';
 import { mkdtemp, writeFile } from 'fs/promises';
@@ -7,12 +7,7 @@ import os from 'os';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 
-import {
-  createHotfixBranch,
-  mergeBranchToMain,
-  resolveMainBranch,
-  sanitizeIssueId,
-} from '../../src/core/hooks/git-branch.js';
+import { GitFlow, sanitizeIssueId } from '../../src/core/hooks/git-flow.js';
 
 const gitEnv = {
   ...process.env,
@@ -49,19 +44,19 @@ function currentBranch(root: string): string {
   }).trim();
 }
 
-describe('git-branch sanitizeIssueId', () => {
+describe('GitFlow sanitizeIssueId', () => {
   it('保留 Jira 单号风格并清洗空格', () => {
     expect(sanitizeIssueId('PROJ-123')).toBe('PROJ-123');
     expect(sanitizeIssueId('  foo bar  ')).toBe('foo-bar');
   });
 });
 
-describe('git-branch createHotfixBranch', () => {
+describe('GitFlow createHotfixBranch', () => {
   it('干净工作区：基于 main 创建 hotfix/<id> 并切换', async () => {
     const root = await initRepo();
-    expect(resolveMainBranch(root)).toBe('main');
+    expect(GitFlow.for(root).resolveMainBranch()).toBe('main');
 
-    const result = await createHotfixBranch('PROJ-123', root);
+    const result = await GitFlow.for(root).createHotfixBranch('PROJ-123');
     expect(result.exitCode).toBe(0);
     expect(result.payload).toEqual({
       main_branch: 'main',
@@ -74,7 +69,7 @@ describe('git-branch createHotfixBranch', () => {
     const root = await initRepo();
     await writeFile(path.join(root, 'dirty.txt'), 'x\n', 'utf-8');
 
-    const result = await createHotfixBranch('PROJ-1', root);
+    const result = await GitFlow.for(root).createHotfixBranch('PROJ-1');
     expect(result.exitCode).toBe(1);
     expect(result.message).toMatch(/未提交/);
     expect(result.payload).toBeUndefined();
@@ -85,29 +80,29 @@ describe('git-branch createHotfixBranch', () => {
     const root = await initRepo();
     execFileSync('git', ['branch', 'hotfix/PROJ-9'], { cwd: root, stdio: 'pipe', env: gitEnv });
 
-    const result = await createHotfixBranch('PROJ-9', root);
+    const result = await GitFlow.for(root).createHotfixBranch('PROJ-9');
     expect(result.exitCode).toBe(1);
     expect(result.message).toMatch(/已存在/);
   });
 
   it('缺少参数时失败', async () => {
-    const result = await createHotfixBranch('', '/tmp');
+    const result = await GitFlow.for('/tmp').createHotfixBranch('');
     expect(result.exitCode).toBe(1);
     expect(result.message).toMatch(/用法/);
   });
 });
 
-describe('git-branch mergeBranchToMain', () => {
+describe('GitFlow mergeBranchToMain', () => {
   it('将 hotfix 分支 --no-ff 合并进 main 并停留在 main', async () => {
     const root = await initRepo();
-    const created = await createHotfixBranch('H-1', root);
+    const created = await GitFlow.for(root).createHotfixBranch('H-1');
     expect(created.exitCode).toBe(0);
 
     await writeFile(path.join(root, 'fix.txt'), 'fix\n', 'utf-8');
     execFileSync('git', ['add', 'fix.txt'], { cwd: root, stdio: 'pipe', env: gitEnv });
     execFileSync('git', ['commit', '-m', 'fix'], { cwd: root, stdio: 'pipe', env: gitEnv });
 
-    const merged = await mergeBranchToMain('hotfix/H-1', root);
+    const merged = await GitFlow.for(root).mergeBranchToMain('hotfix/H-1');
     expect(merged.exitCode).toBe(0);
     expect(merged.payload).toEqual({
       main_branch: 'main',
@@ -125,24 +120,24 @@ describe('git-branch mergeBranchToMain', () => {
 
   it('脏工作区合并失败', async () => {
     const root = await initRepo();
-    await createHotfixBranch('H-2', root);
+    await GitFlow.for(root).createHotfixBranch('H-2');
     await writeFile(path.join(root, 'dirty.txt'), 'x\n', 'utf-8');
 
-    const result = await mergeBranchToMain('hotfix/H-2', root);
+    const result = await GitFlow.for(root).mergeBranchToMain('hotfix/H-2');
     expect(result.exitCode).toBe(1);
     expect(result.message).toMatch(/未提交/);
   });
 
   it('源分支不存在时失败', async () => {
     const root = await initRepo();
-    const result = await mergeBranchToMain('hotfix/missing', root);
+    const result = await GitFlow.for(root).mergeBranchToMain('hotfix/missing');
     expect(result.exitCode).toBe(1);
     expect(result.message).toMatch(/不存在/);
   });
 
   it('源分支与主干相同时失败', async () => {
     const root = await initRepo();
-    const result = await mergeBranchToMain('main', root);
+    const result = await GitFlow.for(root).mergeBranchToMain('main');
     expect(result.exitCode).toBe(1);
     expect(result.message).toMatch(/相同/);
   });

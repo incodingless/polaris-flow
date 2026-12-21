@@ -108,7 +108,7 @@
 - `proposal.md` 含问题背景、目标、范围、非目标
 - `design.md` 含架构决策、方案选型，且含 `## 2. 前提` / `## 3. 原则与依据` / `## 5. 未选方案及拒绝理由`
 
-**失败处理**：不阻断交付。按 `polaris{{SKN_SPR}}coding{{SKN_SPR}}ship` 现有规则处置——`runtime.ship.archive=failed`，写入 `archive_error`，`openspec/changes/<change_id>/` 保持原位，照常进入 Step 7.1 清游标。用户可事后手动补齐并运行 `openspec-cn archive <change_id>`。
+**失败处理**：不阻断交付。按 `polaris{{SKN_SPR}}coding{{SKN_SPR}}ship` 现有规则处置——`runtime.ship.archive=failed`，写入 `archive_error`，`openspec/changes/<change_id>/` 保持原位，照常进入 Step 7.1 清游标。用户可事后手动补齐并运行 `openspec archive <change_id>`。
 
 **禁止**：因补齐失败而回滚已完成的分支合并与 worktree 合回。
 

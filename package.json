@@ -1,14 +1,16 @@
 {
   "name": "polaris-flow",
-  "version": "0.16.0",
-  "description": "All-in-one Polaris workflow platform: install, OpenSpec schema, skills, and dashboard for AI coding environments",
+  "version": "0.18.1",
+  "description": "All-in-one workflow platform for AI coding environments: OpenSpec workflow schemas, multi-workflow skills (coding, debug, PRD, testing, prototype), and a local dashboard",
   "keywords": [
     "polaris-flow",
     "openspec",
     "skills",
     "workflow",
+    "debug",
     "dashboard",
-    "schema"
+    "schema",
+    "ai-coding"
   ],
   "license": "MIT",
   "type": "module",
@@ -20,7 +22,6 @@
     "dist",
     "bin",
     "assets",
-    "scripts/postinstall.js",
     "!dist/**/*.test.js",
     "!dist/**/__tests__"
   ],
@@ -37,8 +38,7 @@
     "format": "prettier --write src/",
     "format:check": "prettier --check src/",
     "prepare": "husky && pnpm run build",
-    "prepublishOnly": "node devops/prepublish-check.js && pnpm run build",
-    "postinstall": "node scripts/postinstall.js"
+    "prepublishOnly": "node devops/prepublish-check.js && pnpm run build"
   },
   "lint-staged": {
     "src/**/*.{ts,tsx,js,mjs,cjs,json,md,yaml,yml}": "prettier --write"

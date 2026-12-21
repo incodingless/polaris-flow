@@ -19,6 +19,7 @@ import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { addProject, listProjects } from '../../src/dashboard/api/projects.js';
+import { registerProject } from '../../src/core/runtime/managed-projects.js';
 
 let registryDir: string;
 let registryFile: string;
@@ -96,6 +97,50 @@ describe('addProject（D4：必须是 polaris-flow 项目）', () => {
 
   it('坏 JSON → 报错而不是抛异常', () => {
     expect(addProject('{oops').error).toBeTruthy();
+  });
+});
+
+describe('registerProject（init 成功后的自动登记）', () => {
+  it('已 init 的目录 → 登记，listProjects 可见且成为默认项目；别名缺省取目录名', async () => {
+    const dir = await initProject('auto');
+    const res = registerProject({ path: dir });
+
+    expect(res.error).toBeUndefined();
+    expect(res.status).toBe('registered');
+    expect(res.project?.name).toBe(path.basename(dir));
+    expect(res.project?.id).toBeTruthy();
+    expect(res.project?.createdAt).toBeTruthy();
+
+    const listed = listProjects('');
+    expect(listed.projects).toHaveLength(1);
+    expect(listed.projects[0]?.path).toBe(dir);
+    expect(listed.defaultProjectId).toBe(res.project?.id);
+  });
+
+  it('未 init 的目录 → 拒绝登记，且不落表', async () => {
+    const dir = await plainDir('uninit');
+    const res = registerProject({ path: dir });
+
+    expect(res.error).toMatch(/不是 polaris-flow 项目/);
+    expect(listProjects('').projects).toHaveLength(0);
+  });
+
+  it('同路径重复 init → 幂等：status=exists，不新增条目、不改已有别名', async () => {
+    const dir = await initProject('dup');
+    registerProject({ path: dir, name: '用户起的别名' });
+
+    const second = registerProject({ path: dir });
+    expect(second.status).toBe('exists');
+    expect(second.project?.name).toBe('用户起的别名');
+
+    const listed = listProjects('');
+    expect(listed.projects).toHaveLength(1);
+  });
+
+  it('显式传 name → 用显式别名', async () => {
+    const dir = await initProject('named');
+    const res = registerProject({ path: dir, name: '  自定义名  ' });
+    expect(res.project?.name).toBe('自定义名');
   });
 });
 

@@ -29,12 +29,15 @@ enabledAutoRun: false
 
 ```text
 Change: <change_id>
+workDir: <任务工作根实值——调用方按 task_id 从 SessionStart 注入的 $WORK_DIRS 查得；启用 worktree → worktree 根，否则主仓根>
 Batch: all               # 一次性齐套主审
 Segment: <1|2|3>         # 分段主审（Batch 与 Segment 二选一，不同时出现）
 ReviewMode: <per_batch|after_all>
 UpstreamSummary: <…>     # 仅分段出现：主代理抽取的上游决策摘要（scope/非目标/需求标题清单/关键决策/待决问题）
 PriorFindings: <…>       # 仅 R2 增量核验出现：R1 findings 清单（编号+严重度+一句话+修订点）
 ```
+
+`workDir` 是类 B 相对定位的基准根：下文的 `openspec/changes/<change_id>/…` 与存量 `openspec/specs/…`、`AGENTS.md` 一律以它为根；materials 中的路径已是最终绝对路径，优先按 materials 读取。
 
 下表是**全量审查（`Batch: all`）**的必审/可审清单。分批 / 分段审查时，只审主智能体告知的本批 / 本段对应文件，其余为「已冻结上游」或「摘要基线」，不重读。
 

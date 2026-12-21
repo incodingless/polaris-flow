@@ -20,10 +20,12 @@ enabledAutoRun: false
 ```text
 Change: <change_id>
 Batch: <proposal | specs | design | tasks>
-WorkingDir: <worktree 路径或主仓根>
+workDir: <任务工作根——调用方按 task_id 从 SessionStart 注入的 $WORK_DIRS 查得；启用 worktree → worktree 根，否则主仓根>
 Frozen: <已冻结前序批次列表；无则 none>
 Language: <输出语言>
 ```
+
+命令（`openspec status` / `openspec instructions`）一律以 `workDir` 为执行目录；materials 已是最终绝对路径，正文自己读。
 
 `materials` 已给路径：`intention.md`、已冻结前序产物、`design` / `tasks` 批还含对应模板。**自己读，调用方不会把正文塞给你。**
 
@@ -45,7 +47,7 @@ Language: <输出语言>
 5. openspec status --change "<Change>" --json            # 自检本批已完成
 ```
 
-`design` 批严格按 `./templates/design-template.md` 的节名与节序；`tasks` 批严格按 `./templates/tasks-template.md` 的规则。
+`design` 批严格按派发 `materials` 中提供的 design 模板路径的节名与节序；`tasks` 批严格按 materials 中提供的 tasks 模板规则。模板路径以派发入参为准，**禁止**自行拼接或重解析（按 subagent-dispatch「路径锚定规则」）。
 
 ## 返回契约
 

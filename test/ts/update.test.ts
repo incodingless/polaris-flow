@@ -273,4 +273,32 @@ describe('runUpdate', () => {
       process.exitCode = savedExitCode;
     }
   });
+
+  it('npm registry 不可达：人类可读输出里带上 npm 的真实报错行', async () => {
+    const projectPath = await makeInstalledProject();
+    const savedExitCode = process.exitCode;
+    const lines: string[] = [];
+    const logSpy = vi.spyOn(console, 'log').mockImplementation((line: string) => {
+      lines.push(String(line));
+    });
+
+    updatePolarisProgramMock.mockResolvedValueOnce({
+      status: 'unreachable',
+      currentVersion: '0.0.0-test',
+      latestVersion: null,
+      detail: 'npm error code E401',
+    });
+
+    try {
+      await runUpdate(projectPath, { only: ['framework'] });
+
+      // 「无法访问 npm registry」本身不区分网络 / 鉴权 / 404，必须跟一行原因
+      expect(lines.some((line) => line.includes('无法访问 npm registry'))).toBe(true);
+      expect(lines.some((line) => line.includes('↳ npm error code E401'))).toBe(true);
+      expect(process.exitCode).toBe(1);
+    } finally {
+      logSpy.mockRestore();
+      process.exitCode = savedExitCode;
+    }
+  });
 });

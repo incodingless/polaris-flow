@@ -1,3 +1,7 @@
+/**
+ * Skill 与产物的语言模型（domain 层）：skill 语言（en / zh，对应 assets 目录名）与
+ * 产物语言（en / zh-CN）的映射与解析。纯类型与纯函数，无 I/O。
+ */
 type SkillLanguageId = 'en' | 'zh';
 type ArtifactLanguageId = 'en' | 'zh-CN';
 

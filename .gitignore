@@ -24,11 +24,8 @@ node_modules/
 # Build output
 dist/
 
-# 离线安装包打包产物（devops/package.sh 输出，目录名带版本+日期）
-release/
-release-*/
-release.zip
-release-*.zip
+# 离线安装包打包产物（devops/package.sh 输出，releases/release-<版本>-<日期>/）
+releases/
 
 devops/vendor/*
 

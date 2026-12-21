@@ -188,7 +188,8 @@ export async function installPolarisForPlatform(
       )
     : emptyStats();
 
-  // 3.4.1 项目根 .gitignore：平台目录被忽略时追加托管块，只放行 Polaris 自己的文件
+  // 3.4.1 项目根 .gitignore：平台目录被忽略时追加托管块，放行 Polaris 自身条目与
+  //     依赖技能（openspec / superpowers，清单见 root-gitignore.ts）
   //     （update 新增 agent 时规则要跟着变，所以每次都同步而不是只在首次写入）
   let gitignore: UnignoreSyncResult | undefined;
   if (

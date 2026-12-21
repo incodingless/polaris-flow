@@ -12,9 +12,9 @@ version: 0.6
 - **禁止**跳过 Step 1（ship lock）进入后续步骤（H11）
 - **禁止**跳过 Step 2.5 的提交确认：未提交改动不得被 `git worktree remove --force` 丢弃；本流程是 coding 链路里唯一执行 `git commit` 的阶段（build / verify 按约定不提交）
 - **禁止**在 `worktree.created_by_polaris_flow=true` 时，跳过 Step 4.5 的产物合回（`policies/polaris-sync.md`）直接 `git worktree remove`（H9）
-- **禁止**未按 `./policies/decision-point.md` 询问用户就执行 `/opsx:archive` / `openspec-cn archive`
+- **禁止**未按 `./policies/decision-point.md` 询问用户就执行 `/opsx:archive` / `openspec archive`
 - **禁止**因 archive 失败回滚已完成的 worktree 合回；失败时**不做归档**（不声称 archived、不移动 openspec 目录），照常进入 Step 7.1
-- **tweak 快速工作流**：`workflow.mode=tweak` 时**必须**执行 Step 5.5 产物补齐；**禁止**跳过补齐直接 `openspec-cn archive`，**禁止**因补齐失败阻断交付收尾
+- **tweak 快速工作流**：`workflow.mode=tweak` 时**必须**执行 Step 5.5 产物补齐；**禁止**跳过补齐直接 `openspec archive`，**禁止**因补齐失败阻断交付收尾
 - **禁止**本阶段编写业务实现代码；终验失败 → 回 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}verify`（必要时再回 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}build`）
 - **H8**（状态行）：每个 Step 入口输出 `[polaris-flow 开发]交付 - 进入Step <N>: <动作>`
 </HARD-GATE>
@@ -43,7 +43,7 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 > **链路**：`specify → plan → (design 可选) → tasks → build → verify → **ship**`（tweak 快速工作流为 `tweak → **ship**`）。
 > 本阶段交付与归档；不再做 Constitution / scorer（那是 verify / tweak 出口检查）。
 >
-> **tweak 档差异**：tweak 只产出 `change-brief.md` + `tasks.md`，没有 proposal / design / specs。归档前必须由本阶段按 `./policies/artifact-backfill.md` 补齐四件套（Step 5.5），否则 `openspec-cn archive` 会失败。
+> **tweak 档差异**：tweak 只产出 `change-brief.md` + `tasks.md`，没有 proposal / design / specs。归档前必须由本阶段按 `./policies/artifact-backfill.md` 补齐四件套（Step 5.5），否则 `openspec archive` 会失败。
 
 ## 输入：接收 `intake` 交接
 
@@ -214,7 +214,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 输出：`[polaris-flow 开发]交付 - 产物补齐：<done | 无需补齐 | 失败：<reason>>（源：change-brief.md）`
 
-**失败处理**：不阻断交付收尾。记录 `backfill=failed:<reason>`，照常进入 Step 6——用户可在归档询问时选择「暂不归档（B）」，事后手动补齐再跑 `openspec-cn archive <task_id>`。
+**失败处理**：不阻断交付收尾。记录 `backfill=failed:<reason>`，照常进入 Step 6——用户可在归档询问时选择「暂不归档（B）」，事后手动补齐再跑 `openspec archive <task_id>`。
 
 ### Step 6：OpenSpec 归档（强制询问，主代理执行）
 
@@ -229,7 +229,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 #### 6.2 用户选 A
 
 ```bash
-openspec-cn archive "$task_id" --yes
+openspec archive "$task_id" --yes
 ```
 
 | 结果 | 处理 |
@@ -237,11 +237,11 @@ openspec-cn archive "$task_id" --yes
 | 成功（含 warnings） | `runtime.ship.archive=archived`，写入 `archive_path`；warnings 追加到 Step 7 摘要 |
 | exit ≠ 0 | **不做归档**：保持 `openspec/changes/<task_id>/` 原位；`runtime.ship.archive=failed`，写入 `archive_error`；摘要注明失败原因。不阻断交付收尾 |
 
-无论成功或失败，进入 Step 7（含 6.1）。用户若要事后补归档，可手动 `openspec-cn archive <task_id>`。
+无论成功或失败，进入 Step 7（含 6.1）。用户若要事后补归档，可手动 `openspec archive <task_id>`。
 
 #### 6.3 用户选 B / C
 
-- **B** → `runtime.ship.archive=deferred`；提示稍后手动 `openspec-cn archive <task_id>` 或 `/opsx:archive`
+- **B** → `runtime.ship.archive=deferred`；提示稍后手动 `openspec archive <task_id>` 或 `/opsx:archive`
 - **C** → `runtime.ship.archive=skipped`
 
 然后进入 Step 7（含 6.1）。

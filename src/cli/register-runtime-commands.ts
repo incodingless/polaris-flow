@@ -17,14 +17,21 @@ import {
   featureBranchCreateCommand,
   harnessSyncCommand,
   hotfixBranchCreateCommand,
+  hotfixFinishCommand,
+  hotfixVersionSuggestCommand,
   gitBranchMergeCommand,
+  gitBranchListCommand,
+  gitBranchCheckoutCommand,
+  gitWorkspaceStatusCommand,
+  gitStashPushCommand,
+  gitCommitCommand,
   shipCleanupCommand,
   taskFinalizeCommand,
   taskInitCommand,
   tasksLintCommand,
   intentionValidateCommand,
   worktreeCreateCommand,
-  worktreeCommitRemoveCommand,
+  worktreeRemoveCommand,
 } from '../commands/hooks/hooks-rest.js';
 
 /** hooks/scripts 薄包装经 `_polaris-cli.mjs` 追加的平台选项 */
@@ -327,22 +334,27 @@ export function registerRuntimeCommands(program: Command): void {
 
   program
     .command('worktree-create')
-    .description('Create isolated git worktree for a task on its existing feature branch')
+    .description('Create an isolated git worktree checking out the given branch')
     .argument('<task_id>', 'task id')
     .argument('<main_repo_root>', 'main repo root')
+    .option(
+      '--branch <branch>',
+      'local branch to check out in the worktree (default: git-flow feature branch <prefix><task_id>)',
+    )
     .option(...PLATFORM_OPTION)
-    .action(async (taskId: string, mainRepoRoot: string) => {
-      await worktreeCreateCommand(taskId, mainRepoRoot);
+    .action(async (taskId: string, mainRepoRoot: string, options: { branch?: string }) => {
+      await worktreeCreateCommand(taskId, mainRepoRoot, options);
     });
 
   program
-    .command('worktree-commit-remove')
-    .description('Commit all changes in a worktree then git worktree remove')
+    .command('worktree-remove')
+    .description(
+      'Remove a committed worktree (blocks on dirty tree to prevent code loss; idempotent)',
+    )
     .argument('<worktree_path>', 'worktree absolute or relative path')
-    .requiredOption('-m, --message <msg>', 'commit message')
     .option(...PLATFORM_OPTION)
-    .action(async (worktreePath: string, options: { message: string }) => {
-      await worktreeCommitRemoveCommand(worktreePath, options.message);
+    .action(async (worktreePath: string) => {
+      await worktreeRemoveCommand(worktreePath);
     });
 
   program
@@ -361,12 +373,37 @@ export function registerRuntimeCommands(program: Command): void {
 
   program
     .command('hotfix-branch-create')
-    .description('Create hotfix/<issue_id> from main/master and check it out')
-    .argument('<issue_id>', 'issue id (e.g. PROJ-123)')
+    .description(
+      'Create hotfix/<version> from main/master and check it out (classic git-flow: branch named by version)',
+    )
+    .argument('<version>', 'hotfix version (e.g. 1.3.1)')
     .argument('<repo_root>', 'repository root')
     .option(...PLATFORM_OPTION)
-    .action(async (issueId: string, repoRoot: string) => {
-      await hotfixBranchCreateCommand(issueId, repoRoot);
+    .action(async (version: string, repoRoot: string) => {
+      await hotfixBranchCreateCommand(version, repoRoot);
+    });
+
+  program
+    .command('hotfix-finish')
+    .description(
+      'Classic git-flow hotfix finish: merge into main, tag on main, back-merge develop and release/* (when present), delete the hotfix branch; local only, no push',
+    )
+    .argument('<version>', 'hotfix version (e.g. 1.3.1)')
+    .argument('<repo_root>', 'repository root')
+    .option(...PLATFORM_OPTION)
+    .action(async (version: string, repoRoot: string) => {
+      await hotfixFinishCommand(version, repoRoot);
+    });
+
+  program
+    .command('hotfix-version-suggest')
+    .description(
+      'Read-only: suggest the next hotfix version (latest version tag on main, last segment +1)',
+    )
+    .argument('<repo_root>', 'repository root')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string) => {
+      await hotfixVersionSuggestCommand(repoRoot);
     });
 
   program
@@ -377,6 +414,56 @@ export function registerRuntimeCommands(program: Command): void {
     .option(...PLATFORM_OPTION)
     .action(async (sourceBranch: string, repoRoot: string) => {
       await gitBranchMergeCommand(sourceBranch, repoRoot);
+    });
+
+  program
+    .command('git-branch-list')
+    .description('List local branches (optionally filtered by prefix) as JSON')
+    .argument('<repo_root>', 'repository root')
+    .option('--prefix <prefix>', 'only list branches starting with this prefix')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string, options: { prefix?: string }) => {
+      await gitBranchListCommand(repoRoot, options);
+    });
+
+  program
+    .command('git-branch-checkout')
+    .description('Switch to an existing local branch (blocks on dirty worktree)')
+    .argument('<branch>', 'existing local branch to switch to')
+    .argument('<repo_root>', 'repository root')
+    .option(...PLATFORM_OPTION)
+    .action(async (branch: string, repoRoot: string) => {
+      await gitBranchCheckoutCommand(branch, repoRoot);
+    });
+
+  program
+    .command('git-workspace-status')
+    .description('Snapshot repo workspace status (git-flow init, current branch, dirty) as JSON')
+    .argument('<repo_root>', 'repository root')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string) => {
+      await gitWorkspaceStatusCommand(repoRoot);
+    });
+
+  program
+    .command('git-stash-push')
+    .description('Stash working tree changes including untracked files (no-op when clean)')
+    .argument('<repo_root>', 'repository root')
+    .option('-m, --message <msg>', 'stash message for later identification')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string, options: { message?: string }) => {
+      await gitStashPushCommand(repoRoot, options);
+    });
+
+  program
+    .command('git-commit')
+    .description('Commit all changes on the current branch (no-op when clean; local only, no push)')
+    .argument('<subject>', 'commit subject (first line)')
+    .argument('<repo_root>', 'repository root')
+    .option('--body <body>', 'commit body (second -m paragraph)')
+    .option(...PLATFORM_OPTION)
+    .action(async (subject: string, repoRoot: string, options: { body?: string }) => {
+      await gitCommitCommand(subject, repoRoot, options);
     });
 
   program
