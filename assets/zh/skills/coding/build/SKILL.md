@@ -257,7 +257,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
    单批派发: 实施 tasks.md 全部任务（含 Documentation Sync）
    TDD: 严格遵守 tasks.md 内每个 task 的 <!-- TDD 任务 --> / <!-- 非 TDD 任务 -->；禁止全局跳过 RED。
    Review mode (final, by parent): <off|standard|thorough> — 你不必在 apply 循环内派发 reviewer。
-   workDir: <$WORK_DIRS 按 task_id 查得的实值（启用 worktree → worktree 根，否则主仓根）>
+   workDir: <$WORK_DIRS 按 task_id 查得的实值（= state.yaml `work_dir`；为空回退：启用 worktree → worktree 根，否则主仓根）>
    ```
 
 2. **派发一个 fresh subagent**（复用 Step 3 的 `dispatch` 结论），`prompt` = 组装结果。运行期间**不得干预**，只收最终汇报。
@@ -288,7 +288,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
    本批: ## N（编号 N.1 ~ N.M）
    TDD: 严格遵守 tasks.md 内每个 task 的 <!-- TDD 任务 --> / <!-- 非 TDD 任务 -->；禁止全局跳过 RED。
    Review mode (final, by parent): <off|standard|thorough> — 你不必在 apply 循环内派发 reviewer。
-   workDir: <$WORK_DIRS 按 task_id 查得的实值（启用 worktree → worktree 根，否则主仓根）>
+   workDir: <$WORK_DIRS 按 task_id 查得的实值（= state.yaml `work_dir`；为空回退：启用 worktree → worktree 根，否则主仓根）>
    ```
 
 2. **派发一个 fresh subagent**（复用 Step 3 的 `dispatch` 结论），`prompt` = 组装结果。运行期间**不得干预**，只收最终汇报。

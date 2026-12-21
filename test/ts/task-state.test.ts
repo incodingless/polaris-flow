@@ -49,8 +49,10 @@ describe('task-state', () => {
     expect(wf?.mode).toBe('sdd');
     expect(wf?.status).toBe('');
     expect(wf?.signals).toEqual([]);
-    expect(wf?.downgrade_reason).toBe('');
-    expect(wf?.upgrade_target).toBe('');
+    expect(wf?.mode_change).toEqual({ before: '', after: '', reason: '' });
+    expect(wf?.started_at).toBe('');
+    expect(state.enable_deep_design).toBe(false);
+    expect(state.work_dir).toBe('');
     expect(state).not.toHaveProperty('workflow_state');
   });
 
@@ -183,8 +185,10 @@ describe('task-state', () => {
         '      - U1',
         'runtime:',
         '  tweak:',
-        '    upgrade_reason: "U1"',
-        '    upgrade_target: normal',
+        '    mode_change:',
+        '      before: sdd',
+        '      after: tweak',
+        '      reason: "U1"',
         '  build:',
         '    status: in_progress',
         'workflow_state:',
@@ -198,8 +202,7 @@ describe('task-state', () => {
     expect(loaded?.workflow?.mode).toBe('tweak');
     expect(loaded?.workflow?.status).toBe('in_progress');
     expect(loaded?.workflow?.signals).toEqual(['U1']);
-    expect(loaded?.workflow?.upgrade_reason).toBe('U1');
-    expect(loaded?.workflow?.upgrade_target).toBe('normal');
+    expect(loaded?.workflow?.mode_change).toEqual({ before: 'sdd', after: 'tweak', reason: 'U1' });
     expect(loaded?.workflow).not.toHaveProperty('tweak');
     expect(loaded?.workflow).not.toHaveProperty('normal');
     expect(loaded?.runtime).not.toHaveProperty('tweak');

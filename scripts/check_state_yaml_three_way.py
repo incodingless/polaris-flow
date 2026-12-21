@@ -224,7 +224,10 @@ def main():
     for seg, sub in skill_workflow:
         if not sub:
             continue
-        # workflow 已扁平，两段路径（workflow.tweak.signals）一律是旧结构残留
+        # workflow.mode_change.{before,after,reason} 是合法的两段引用（嵌套子块，模板/TS 已定义）
+        if seg == "mode_change" and sub in {"before", "after", "reason"}:
+            continue
+        # 其余两段路径（workflow.tweak.signals）一律是旧结构残留
         bad_workflow.append(f"{seg}.{sub}")
     if bad_workflow:
         print(f"❌ 技能 workflow.{sorted(bad_workflow)[:8]} 不在模板/TS（共 {len(bad_workflow)} 条）")

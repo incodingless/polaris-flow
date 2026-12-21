@@ -20,7 +20,7 @@ enabledAutoRun: false
 ```text
 Change: <change_id>
 Batch: <proposal | specs | design | tasks>
-workDir: <任务工作根——调用方按 task_id 从 SessionStart 注入的 $WORK_DIRS 查得；启用 worktree → worktree 根，否则主仓根>
+workDir: <任务工作根——调用方按 task_id 从 SessionStart 注入的 $WORK_DIRS 查得；= state.yaml `work_dir`，为空回退：启用 worktree → worktree 根，否则主仓根>
 Frozen: <已冻结前序批次列表；无则 none>
 Language: <输出语言>
 ```

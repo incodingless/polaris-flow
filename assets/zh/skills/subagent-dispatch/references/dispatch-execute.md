@@ -206,7 +206,7 @@ You are executing commands. Run the specified commands. Write the exact command 
    并在 `artifact_path` 回报**实际使用的**路径。**下文各 task_type 增强里凡出现 "Report …" 字样，
    一律按本条执行**：写入产出路径后只报路径，不把内容贴回。
 9. **路径锚定**：`materials` 与 `output_path` 中的路径必须是调用方按 SKILL.md「路径锚定规则」锚定后的
-   **最终绝对路径**（类 A 技能内文档恒锚主仓根安装根；类 B 项目产物按 worktree 感知锚定）。
+   **最终绝对路径**（类 A 技能内文档恒锚主仓根安装根；类 B 项目产物锚 state.yaml `work_dir`，为空时按锚定规则回退推导）。
    subagent 端**禁止**拼接或重解析路径；路径读不到 → 回 `NEEDS_CONTEXT` 并列出路径，不得猜路径。
 
 ## agent=null 的两个分支

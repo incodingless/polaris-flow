@@ -23,9 +23,9 @@ describe('initPolarisConfig', () => {
       expect(configRaw).not.toContain('<project_root>');
       expect(configRaw).not.toContain('<project_parent>');
       const config = parseYaml(configRaw) as Record<string, unknown>;
-      expect(config['worktree-dir']).toBe(getWorktreeRoot(tmp));
+      expect(config['worktree-dir']).toBeUndefined();
       const layout = config.layout as Record<string, unknown>;
-      expect(layout.worktree).toBe(getWorktreeRoot(tmp));
+      expect(layout['worktree-dir']).toBe(getWorktreeRoot(tmp));
       expect(layout.openspec).toBe(path.join(tmp, 'openspec'));
       expect((layout.tasks as { root: string }).root).toBe(path.join(tmp, '.polaris', 'tasks'));
       expect((layout.docs as { root: string }).root).toBe(path.join(tmp, 'docs'));

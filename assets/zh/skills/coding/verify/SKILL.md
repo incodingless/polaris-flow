@@ -739,7 +739,7 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 
 #### 15.4 派独立 subagent
 
-**工作区根**：记 `$WORK_ROOT` = `$WORK_DIRS` 按 task_id 查得的实值（SessionStart 注入的 JSON map；查不到 → intake 交接 `worktree_path` 非空取 worktree 根，否则主仓根）。本步 materials 与 `output_path` 中的 openspec 路径一律按 subagent-dispatch「路径锚定规则」**类 B** 锚定到 `$WORK_ROOT`（每项为可直接读取的最终绝对路径，subagent 端不做任何拼接），并在 `task_description` 中带 `workDir: <$WORK_ROOT 实值>`。
+**工作区根**：记 `$WORK_ROOT` = `$WORK_DIRS` 按 task_id 查得的实值（SessionStart 注入的 JSON map，首选 state.yaml `work_dir`；查不到 → intake 交接 `worktree_path` 非空取 worktree 根，否则主仓根）。本步 materials 与 `output_path` 中的 openspec 路径一律按 subagent-dispatch「路径锚定规则」**类 B** 锚定到 `$WORK_ROOT`（每项为可直接读取的最终绝对路径，subagent 端不做任何拼接），并在 `task_description` 中带 `workDir: <$WORK_ROOT 实值>`。
 
 调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch`，传入：
 

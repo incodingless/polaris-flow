@@ -415,13 +415,12 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
   --set workflow.mode=<目标档> \
   --set workflow.status=<upgraded|downgraded> \
-  --set workflow.upgrade_reason=<命中幅度档/深度档/风险项；降档时留空> \
-  --set workflow.upgrade_target=<目标档；降档时留空> \
-  --set workflow.downgrade_reason=<降档依据（幅度档/深度档）；升档时留空> \
-  --set workflow.downgrade_target=<目标档；升档时留空>
+  --set workflow.mode_change.before=<当前档（变更前的 workflow.mode）> \
+  --set workflow.mode_change.after=<目标档> \
+  --set workflow.mode_change.reason=<命中幅度档/深度档/风险项，如 "U1,U5" 或 "D2,D4">
 ```
 
-- ⚠️ **留痕成对写入**：升档 → `status=upgraded` + `upgrade_reason`/`upgrade_target`；降档 → `status=downgraded` + `downgrade_reason`/`downgrade_target`。档位未变则六项全部不写。
+- ⚠️ **留痕成组写入**：档位变更 → `status=<upgraded|downgraded>` + `mode_change.before/after/reason` 三键成组写（统一记最后一跳）。档位未变则四项全部不写，`mode_change` 整块留空。
 
 ⚠️ 用户不同意 → **保持当前档**，不写。（判定与理由一并落 5.6 状态行，便于回溯。）
 
@@ -523,7 +522,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set isolation=branch \
   --set worktree.created_by_polaris_flow=false \
   --set worktree.status=main \
-  --set runtime.plan.worktree_decision=declined
+  --set runtime.plan.worktree_decision=declined \
+  --set work_dir="$REPO_ROOT"
 ```
 
 输出 `[polaris-flow 开发]澄清需求 - 工作位置：<功能分支名>（worktree：<target_path> | 工作目录：$REPO_ROOT）`。

@@ -65,8 +65,9 @@ export type ProjectPolarisConfig = {
   scope: InstallScope;
   main_repo_root: string;
   plugin_root: string;
-  worktree_dir: string;
   kind: string;
+  /** 布局配置（对齐 config.example.yaml `layout` 段；kebab 键经 flattenKebabKeys 归一为 snake） */
+  layout?: PolarisLayoutConfig;
   plugins?: Record<string, string | number>;
   workflow?: WorkflowType;
   phase?: TaskPhase;
@@ -87,6 +88,18 @@ export type ProjectPolarisConfig = {
   tiers?: Record<string, { path: string[] }>;
   deepread?: PolarisDeepreadConfig;
   constitution?: PolarisConstitutionConfig;
+};
+
+/** 布局配置（config.example.yaml `layout` 段） */
+export type PolarisLayoutConfig = {
+  /** 工作树容器（项目内目录，每个任务的工作树是其下一个子目录） */
+  worktree_dir?: string;
+  /** openspec 目录 */
+  openspec?: string;
+  /** 任务目录 */
+  tasks?: { root?: string; draft?: string };
+  /** 文档目录（root / prd / prototype / architecture / design / testcases / bugfix / refactoring） */
+  docs?: Record<string, string>;
 };
 
 /** 模型槽位配置（四角色） */
@@ -162,7 +175,6 @@ export function createDefaultProjectPolarisConfig(
   scope: InstallScope,
   main_repo_root: string,
   plugin_root: string,
-  worktree_dir: string,
   kind: string,
 ): ProjectPolarisConfig {
   return {
@@ -172,7 +184,6 @@ export function createDefaultProjectPolarisConfig(
     scope: scope,
     main_repo_root: main_repo_root,
     plugin_root: plugin_root,
-    worktree_dir: worktree_dir,
     kind: kind,
   };
 }
@@ -296,7 +307,6 @@ export async function writeProjectPolarisConfigIfMissing(
   scope: InstallScope,
   main_repo_root: string,
   plugin_root: string,
-  worktree_dir: string,
   kind: string,
 ): Promise<boolean> {
   await ensureDir(getPolarisDir(projectPath));
@@ -312,7 +322,6 @@ export async function writeProjectPolarisConfigIfMissing(
     scope,
     main_repo_root,
     plugin_root,
-    worktree_dir,
     kind,
   );
   await writeFile(configPath, formatPolarisConfigYaml(config), 'utf-8');

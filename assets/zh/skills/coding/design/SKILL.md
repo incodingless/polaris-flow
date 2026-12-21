@@ -174,7 +174,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
    - `PLATFORM_DEGRADATION=inline|unsupported` → 标注跳过并 decision-point：A 接受跳过进 Step 6 / B 阻断。不得 inline 假评审。**不派发 → 不涉及 probe**。
    - `SUPPORTS_SUBAGENT=true` → **仍须 probe（H10）**：调用 `polaris{{SKN_SPR}}subagent-probe`（传 `platform`），随后派发固定 `detailed-design-review-agent`。
    - **缺注入** → 调用 `polaris{{SKN_SPR}}subagent-probe`（传入 `platform`；优先读 `$SUBAGENT_PROBE_CACHE`）。`inline` / `unsupported` → 同上 decision-point。
-2. **派发**：注册名 / `subagent_type` = `detailed-design-review-agent`（init 已装到 `.<platform>/agents/`）。文件缺失 → 阻断，提示先 `polaris-flow init/update`。派发前准备报告目录；失败则不得派发。目录与报告的读写根一律 = 派发入参 `worktreeDir` 同根（记 `$WORK_ROOT` = worktree 模式的 worktree 根，否则主仓根；不得用 `$REPO_ROOT`——worktree 模式下主仓没有本任务的 openspec 目录）：
+2. **派发**：注册名 / `subagent_type` = `detailed-design-review-agent`（init 已装到 `.<platform>/agents/`）。文件缺失 → 阻断，提示先 `polaris-flow init/update`。派发前准备报告目录；失败则不得派发。目录与报告的读写根一律 = 派发入参 `worktreeDir` 同根（记 `$WORK_ROOT` = state.yaml `work_dir`（为空回退：worktree 模式的 worktree 根，否则主仓根）；不得用 `$REPO_ROOT`——worktree 模式下主仓没有本任务的 openspec 目录）：
 
    ```bash
    mkdir -p "$WORK_ROOT/openspec/changes/$task_id/reviews"
@@ -184,7 +184,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
 
    - `task_type`: `doc_review`
    - `task_description`: 按 `detailed-design-review-agent` 输入契约填充——`change_id` + `workDir`（按 task_id 从 `$WORK_DIRS` 查表填充，查不到按交接 worktree_path 推导；agent 以它为类 B 相对定位基准根）+ 对 detailed-design 与各专项设计做独立评审、按 `specialty-precheck.md` 比对「预检结论 vs 实际落盘」；评审标准在 `detailed-design-review-agent` 定义内（frontmatter 已载入）。
-   - `materials`（**类 B 锚定**：按 subagent-dispatch「路径锚定规则」，主代理把 `<worktreeDir>` 实值代入——worktree 模式 = worktree 根，否则主仓根——每项须为可直接读取的最终绝对路径，subagent 端不做任何拼接）：
+   - `materials`（**类 B 锚定**：按 subagent-dispatch「路径锚定规则」，主代理把 `<worktreeDir>` 实值代入——根取 state.yaml `work_dir`（为空回退旧推导：worktree 模式 = worktree 根，否则主仓根）——每项须为可直接读取的最终绝对路径，subagent 端不做任何拼接）：
      1. `<worktreeDir>/openspec/changes/<task_id>/detailed-design.md`（必审）
      2. `<worktreeDir>/openspec/changes/<task_id>/*-design.md`（有则必审的专项；排除四件套 `design.md`）
      3. `<worktreeDir>/openspec/changes/<task_id>/specialty-precheck.md`（必审，S4 比对依据）

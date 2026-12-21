@@ -1,5 +1,20 @@
 # Changelog
 
+## What's Changed [0.20.0] - 2026-12-21
+
+> 最后更新时间：2026-12-21 20:19
+
+### 修改
+
+- **state.yaml 档位变更留痕收敛为 `workflow.mode_change`，新增 `workflow.started_at`**: 原 `workflow.downgrade_reason` / `downgrade_target` / `upgrade_reason` / `upgrade_target` 四个扁平字段删除，替换为嵌套子块 `mode_change: { before, after, reason }`——specify 5.5.1 出口判档时与 `workflow.status=<upgraded|downgraded>` 成组写入，统一只记**最后一跳**（升、降不再并存两份记录，语义收窄由结构决定，旧写法无迁移价值）。`workflow` 容器新增 `started_at`，由 init 落 state 时与 `runtime.specify.started_at` 同刻写入（此前 workflow 只有 `finished_at` 无开始时间）。同步：`TaskWorkflowState` 类型与 `WORKFLOW_CHANNEL_FIELDS` 通道折叠表、state 模板、specify 技能判档命令、三方一致性校验（放行 `workflow.mode_change.{before,after,reason}` 两段引用）；补/改 task-state 单测（默认骨架断言 `mode_change` / `started_at`，旧嵌套段 `runtime.tweak.mode_change` 折古断言改用新结构）。
+- **state.yaml 新增顶层 `work_dir`，任务工作根收敛为单一来源**: 此前工作根要从 `state.yaml: isolation` / 交接 `worktree_path` / SessionStart `$WORK_DIRS` 多处各自推导。现 state.yaml 顶层新增 `work_dir`（供技能使用的工作目录），两个单点写入方——worktree 模式由 `worktree-create` 写 `worktree` 块的同一次写入落 `work_dir=<target_path>`（finalize/rename-active 不重命名 worktree 目录，该值终局有效）；工作目录模式由 specify 5.5.2 c 落 `work_dir=$REPO_ROOT`。init 不写该字段（draft 阶段 change_id 未定）。消费端全量切换：SessionStart `$WORK_DIRS` 推导改为首选 state.yaml `work_dir`（为空回退游标 `worktree_path`，仍空回主仓根，快照说明同步）；subagent-dispatch「路径锚定规则」类 B 锚定根改锚 `work_dir`（为空回退旧推导），dispatch-execute 通用约定第 9 条同步；plan Step 2 声明 `$WORK_ROOT` 唯一来源 = `work_dir`（回退推导表保留，并与 `isolation` 交叉校验）；tasks / design / build / verify / artifact-batch-generation 与六个 agent 定义（tasks-review / openspec-artifact-review / detailed-design-review / openspec-artifact-generate）的工作根推导句全部改为「= state.yaml `work_dir`；为空回退旧推导」。
+- **state.yaml 新增顶层 `enable_deep_design`，plan 深化设计决策落痕**: 此前「是否选择深化设计」只能从 `runtime.design.status`（执行态）反推，用户决策无独立记录。现顶层新增 `enable_deep_design`（默认 false），plan Step 6.2 A 支写 `true`、B 支写 `false`；消费端维持 `runtime.design.status` 判断不变（本字段仅作决策记录，不替换执行态）。
+- **config.yaml 工作树容器键收敛到 `layout.worktree-dir`**: 顶层旧 `worktree-dir` 键删除，`layout.worktree` 改名 `layout.worktree-dir`（此前两键并存，`layout` 段无任何读取方）。同步：`generatePolarisConfig` 写入点（删顶层 `doc.set('worktree-dir')`）、`ProjectPolarisConfig` 类型（新增 `PolarisLayoutConfig` 声明 `layout` 段，删顶层 `worktree_dir`）、`createDefaultProjectPolarisConfig` / `writeProjectPolarisConfigIfMissing` 去 `worktree_dir` 参数、task init 补丁变量改读 `config?.layout?.worktree_dir`（缺省回落 `getWorktreeRoot`）；config 模板顺带清掉编辑残留的重复 `main-repo-root` 段。generate / init / polaris-config 三组单测断言同步（顶层键断 `undefined`，layout 键断新名）。
+
+### 移除
+
+- **debug-state.example.yaml 删除顶层 `worktree-dir`**: 该键全链路无人读无人写（debug 通道的 worktree 信息收在 `worktree:` 块），按不留兼容原则删除。
+
 ## What's Changed [0.18.1] - 2026-12-18
 
 > 最后更新时间：2026-12-21 10:33

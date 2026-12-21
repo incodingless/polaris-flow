@@ -29,7 +29,7 @@ enabledAutoRun: false
 
 ```text
 Change: <change_id>
-workDir: <任务工作根实值——调用方按 task_id 从 SessionStart 注入的 $WORK_DIRS 查得；启用 worktree → worktree 根，否则主仓根>
+workDir: <任务工作根实值——调用方按 task_id 从 SessionStart 注入的 $WORK_DIRS 查得；= state.yaml `work_dir`，为空回退：启用 worktree → worktree 根，否则主仓根>
 Batch: all               # 一次性齐套主审
 Segment: <1|2|3>         # 分段主审（Batch 与 Segment 二选一，不同时出现）
 ReviewMode: <per_batch|after_all>

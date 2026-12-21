@@ -35,14 +35,14 @@ describe('generatePolarisConfig', () => {
     expect(typeof parsed['install-time']).toBe('string');
     expect(String(parsed['install-time'])).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(parsed['main-repo-root']).toBe(path.resolve(tmpDir));
-    expect(parsed['worktree-dir']).toBe(getWorktreeRoot(tmpDir));
+    expect(parsed['worktree-dir']).toBeUndefined();
     expect(parsed.kind).toBe('solo');
     expect(parsed.model).toBeTruthy();
     expect(raw).not.toContain('<project_root>');
     expect(raw).toContain('# 基础配置');
 
     const layout = parsed.layout as Record<string, unknown>;
-    expect(layout.worktree).toBe(getWorktreeRoot(tmpDir));
+    expect(layout['worktree-dir']).toBe(getWorktreeRoot(tmpDir));
     expect(layout.openspec).toBe(path.join(path.resolve(tmpDir), 'openspec'));
     expect((layout.tasks as { root: string }).root).toBe(
       path.join(path.resolve(tmpDir), '.polaris', 'tasks'),
@@ -83,7 +83,8 @@ describe('generatePolarisConfig', () => {
     expect(parsed.platform).toBeUndefined();
     expect(parsed.scope).toBe('global');
     expect(parsed['main-repo-root']).toBe(path.resolve(tmpDir));
-    expect(parsed['worktree-dir']).toBe(getWorktreeRoot(tmpDir));
+    const layout = parsed.layout as Record<string, unknown>;
+    expect(layout['worktree-dir']).toBe(getWorktreeRoot(tmpDir));
     expect(parsed.kind).toBe('solo');
     expect(raw).not.toContain('<project_root>');
     expect(raw).toContain('# 基础配置');

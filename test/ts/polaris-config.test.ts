@@ -30,13 +30,12 @@ describe('polaris-project-config', () => {
       'project',
       '/tmp/proj',
       '.claude/skills/polaris',
-      getWorktreeRoot('/tmp/proj'),
       'solo',
     );
     expect(config.language).toBe('zh');
     expect(config.plugin_root).toBe('.claude/skills/polaris');
     expect(config.main_repo_root).toBe('/tmp/proj');
-    expect(config.worktree_dir).toBe('/tmp/proj/.worktree');
+    expect(config.worktree_dir).toBeUndefined();
   });
 
   it('writeProjectPolarisConfigIfMissing 首次写入', async () => {
@@ -48,7 +47,6 @@ describe('polaris-project-config', () => {
       'project',
       tmpDir,
       '.claude/skills/polaris',
-      getWorktreeRoot(tmpDir),
       'solo',
     );
     expect(written).toBe(true);
@@ -108,7 +106,7 @@ describe('polaris-project-config', () => {
       scope: 'project',
       main_repo_root: tmpDir,
       plugin_root: '.claude/skills/polaris',
-      worktree_dir: getWorktreeRoot(tmpDir),
+      layout: { worktree_dir: getWorktreeRoot(tmpDir) },
       kind: 'solo',
       install_time: new Date(),
     });

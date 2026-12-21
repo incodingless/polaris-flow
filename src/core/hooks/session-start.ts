@@ -24,6 +24,7 @@ import { fileExists } from '../../utils/file-system.js';
 import { writeYamlFromTemplate } from '../../utils/yaml-io.js';
 import { createHookIo, type HookIo } from './hook-io.js';
 import { getTaskList, loadWorkflowState, WORKFLOW_TASK_KINDS } from '../config/workflow-state.js';
+import { loadTaskState } from '../config/task-state.js';
 import {
   checkPluginPresence,
   getInstallHints,
@@ -80,8 +81,9 @@ export type SessionStartPaths = {
   skillsRoot: string;
   /**
    * 会话工作目录映射（worktree 感知）：key = 在途任务 `task_id`，value = 该任务的工作根——
-   * 游标条目 `worktree_path` 非空（已启用 worktree）→ 该 worktree 根；空 → 主仓根。
-   * 仅是启动时刻快照：任务交接的 `worktree_path` 与 `state.yaml: isolation` 是唯一真相，冲突以任务为准。
+   * 首选 state.yaml `work_dir`；为空回退游标 `worktree_path` 非空（已启用 worktree）→ worktree 根；
+   * 仍空 → 主仓根。
+   * 仅是启动时刻快照：任务交接的 `work_dir` / `worktree_path` / `state.yaml: isolation` 是唯一真相，冲突以任务为准。
    */
   workDirs: Record<string, string>;
   /**
@@ -325,9 +327,10 @@ async function syncReviewAgents(
 }
 
 /**
- * 推导会话工作目录映射（`workDirs`）：读主仓 `.polaris/workflow.yaml` 游标，
- * 对每个在途任务（全部 kind）独立取值——游标条目 `worktree_path` 非空（已启用 worktree）
- * → 该 worktree 根；空 → 主仓根。返回 `{ task_id: workDir }`；
+ * 推导会话工作目录映射（`workDirs`）：对每个在途任务（全部 kind）独立取值——
+ * 首选 state.yaml 顶层 `work_dir`（worktree-create / specify 5.5.2 写入的唯一真相）；
+ * 为空（历史任务 / specify 未到 5.5.2）回退主仓 workflow.yaml 游标 `worktree_path`
+ * 非空 → 该 worktree 根；仍空 → 主仓根。返回 `{ task_id: workDir }`；
  * 游标读取或解析失败 → 空 map（非致命，SessionStart 不因此失败）。
  */
 export async function resolveSessionWorkDirs(repoRoot: string): Promise<Record<string, string>> {
@@ -338,6 +341,12 @@ export async function resolveSessionWorkDirs(repoRoot: string): Promise<Record<s
       for (const entry of getTaskList(state, kind)) {
         const taskId = entry.task_id.trim();
         if (!taskId) {
+          continue;
+        }
+        const taskState = await loadTaskState(repoRoot, taskId);
+        const workDir = taskState?.work_dir?.trim();
+        if (workDir) {
+          workDirs[taskId] = workDir;
           continue;
         }
         workDirs[taskId] = entry.worktree_path.trim() || repoRoot;

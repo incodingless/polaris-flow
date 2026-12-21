@@ -167,6 +167,8 @@ export async function create(
         `worktree.origin_repo=${JSON.stringify(root)}`,
         'worktree.created_at=@now',
         'worktree.status=active',
+        // 工作目录（供技能使用）：worktree 模式下即 worktree 根
+        `work_dir=${JSON.stringify(targetPath)}`,
       ],
     });
     if (written.exitCode !== 0) {

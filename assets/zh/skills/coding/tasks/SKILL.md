@@ -350,7 +350,7 @@ LINT_EXIT=$?
    - `SUPPORTS_SUBAGENT=true`（degradation 空）→ **仍须 probe（H10）**：调用 `polaris{{SKN_SPR}}subagent-probe`（传 `platform`），随后进 Step 7.1.2 派发固定 `tasks-review-agent`。
    - **缺注入** → 调用 `polaris{{SKN_SPR}}subagent-probe`（传入 `platform`；**优先读** `$SUBAGENT_PROBE_CACHE`，勿重复扫盘）。`inline` / `unsupported` → 同上阻断。
 2. **解析本 skill 安装根**（构造 materials 的类 A 基准，记 `$skillRoot`；含 `policies/`、`references/`、`prompts/`）。**类 A：恒为主仓根技能安装根，不随 worktree**。例：`$PLUGIN_ROOT/coding/tasks`（nested）或项目 skills 下的 `polaris{{SKN_SPR}}coding{{SKN_SPR}}tasks`（flat）。目录缺失 → 阻断，提示 `polaris init/update`。
-3. **派发**：注册名 / `subagent_type` = `tasks-review-agent`（init 已装到 `.<platform>/agents/`）。文件缺失 → 阻断。派发前准备报告目录；失败则不得派发。目录与报告的读写根一律 = materials / `output_path` 的锚定根（记 `$WORK_ROOT` = worktree 模式的 worktree 根，否则主仓根；不得用 `$REPO_ROOT`——worktree 模式下主仓没有本任务的 openspec 目录）：
+3. **派发**：注册名 / `subagent_type` = `tasks-review-agent`（init 已装到 `.<platform>/agents/`）。文件缺失 → 阻断。派发前准备报告目录；失败则不得派发。目录与报告的读写根一律 = materials / `output_path` 的锚定根（记 `$WORK_ROOT` = state.yaml `work_dir`（为空回退：worktree 模式的 worktree 根，否则主仓根）；不得用 `$REPO_ROOT`——worktree 模式下主仓没有本任务的 openspec 目录）：
 
    ```bash
    mkdir -p "$WORK_ROOT/openspec/changes/$task_id/reviews"
@@ -373,7 +373,7 @@ LINT_EXIT=$?
    - `task_description`:
      ```text
      Change: <task_id>
-     workDir: <$WORK_DIRS 按 task_id 查得的实值；查不到按交接 worktree_path 推导（启用 worktree → worktree 根，否则主仓根）>
+     workDir: <$WORK_DIRS 按 task_id 查得的实值；查不到按交接 worktree_path 推导（= state.yaml `work_dir`；为空回退：启用 worktree → worktree 根，否则主仓根）>
      tdd_policy: <prefer_tdd|require_tdd|prefer_direct>
      ```
    - `materials`（**类 B / 类 A 锚定**：按 subagent-dispatch「路径锚定规则」，OpenSpec 文档锚 `$WORK_ROOT`、skill 标准文档锚本 skill 安装根，主代理把实值代入，每项须为可直接读取的最终绝对路径——subagent 端不做任何拼接）：

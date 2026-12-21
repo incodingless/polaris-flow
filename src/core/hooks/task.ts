@@ -273,7 +273,7 @@ export async function init(
     intentionRel: '',
     planRel: '',
     mainRepoRoot: config?.main_repo_root || root,
-    worktreeDir: config?.worktree_dir || getWorktreeRoot(root),
+    worktreeDir: config?.layout?.worktree_dir || getWorktreeRoot(root),
     installTime: localIso(new Date(config?.install_time ?? Date.now())),
   };
 

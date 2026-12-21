@@ -123,6 +123,7 @@ export const TASK_KIND_LAYOUTS: Record<WorkflowTaskKind, TaskKindLayout> = {
       main_repo_root: '$mainRepoRoot',
       worktree_dir: '$worktreeDir',
       install_time: '$installTime',
+      'workflow.started_at': '$now',
       'runtime.specify.intention_path': '$intentionRel',
       'runtime.specify.status': 'in_progress',
       'runtime.specify.started_at': '$now',

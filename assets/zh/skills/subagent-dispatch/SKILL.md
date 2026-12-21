@@ -55,7 +55,7 @@ task_spec 中出现的一切路径（`materials`、`constraints.output_path`、`
 | 类 | 覆盖范围 | 锚定根 |
 |---|---|---|
 | **类 A —— 技能内文档** | SKILL.md 自身的 `policies/`、`templates/`、`references/`、`prompts/`、`assets/` | **恒为主仓根技能安装根，与 worktree 无关**：nested = `$PLUGIN_ROOT/<family>/<skill>/...`（顶层技能省略 family）；flat = `${SKILLS_ROOT}/polaris-<family>-<skill>/...` |
-| **类 B —— 项目产物** | `openspec/`、`.polaris/` 下的一切读取与写入 | worktree 模式（state.yaml `isolation=worktree` / 交接 `worktree_path` 非空）→ **worktree 根**；否则 → 主仓根 |
+| **类 B —— 项目产物** | `openspec/`、`.polaris/` 下的一切读取与写入 | 锚 **state.yaml 顶层 `work_dir`**（worktree 模式 = worktree 根；工作目录模式 = 主仓根；由 worktree-create / specify 5.5.2 写入）。`work_dir` 为空（历史任务）→ 回退旧推导：交接 `worktree_path` 非空 → worktree 根；否则 → 主仓根 |
 
 > 类 A 不随 worktree 的理由：技能只安装在主仓 `.<platform>/skills`，worktree 检出里没有这份文件——把它拼到 worktree 根下必然读不到。
 

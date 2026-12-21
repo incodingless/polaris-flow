@@ -3,14 +3,15 @@
  * 对齐 assets/shared/templates/state.example.yaml。
  *
  * 顶层：
- *   language / install-time / main-repo-root / worktree-dir
+ *   language / install-time / main-repo-root / worktree-dir / work-dir
  *   kind / change_id / phase
  *   complexity_level / risk_level / current_tier（分级两轴 + 最终值）
- *   workflow: { mode, status, tdd_mode, build_mode, signals, downgrade_*, upgrade_*, finished_at }
+ *   workflow: { mode, status, tdd_mode, build_mode, signals, mode_change, started_at, finished_at }
  *     （扁平；mode 是唯一通道开关。旧字符串、workflow.tweak/normal、runtime.tweak/normal
  *      在读取时折进本对象，不再落盘）
  *   artifact_review_mode / artifact_max_round
  *   verify_mode / auto_transition / isolation / context_compression
+ *   enable_deep_design
  *   triage / worktree
  *
  * 阶段状态统一收纳在 `runtime` 容器下：
@@ -222,7 +223,17 @@ export type TaskRuntimeState = {
 /** workflow.mode 取值：tweak-小修改 | normal-常规 | strict-全栈（端到端全走）。历史值 full/sdd/bugfix 仍可读 */
 export type WorkflowMode = 'tweak' | 'normal' | 'strict' | string;
 
-/** workflow 容器：通道与升档/降档决策（扁平，mode 是唯一通道开关） */
+/** workflow.mode_change：档位变更留痕（升档/降档统一记最后一跳；未变更整块留空） */
+export type WorkflowModeChange = {
+  /** 变更前模式 */
+  before?: string;
+  /** 变更后模式 */
+  after?: string;
+  /** 变更原因（命中信号编号，如 "U1,U5" 或 "D2,D4"） */
+  reason?: string;
+};
+
+/** workflow 容器：通道与档位变更留痕（扁平，mode 是唯一通道开关） */
 export type TaskWorkflowState = {
   mode?: WorkflowMode;
   /** in_progress | completed | downgraded | upgraded */
@@ -230,12 +241,10 @@ export type TaskWorkflowState = {
   tdd_mode?: string;
   build_mode?: string;
   signals?: string[];
-  /** 仅 mode=strict 降档时填写 */
-  downgrade_reason?: string;
-  downgrade_target?: string;
-  upgrade_reason?: string;
-  /** tweak 可升到 normal 或 design；strict 只升到 design */
-  upgrade_target?: string;
+  /** 档位变更留痕：before/after/reason 成组写入 */
+  mode_change?: WorkflowModeChange;
+  /** 开始时间（init 写入） */
+  started_at?: string;
   finished_at?: string;
 };
 
@@ -245,6 +254,11 @@ export interface TaskState {
   install_time?: string;
   main_repo_root?: string;
   worktree_dir?: string;
+  /**
+   * 工作目录（供技能使用）：worktree 模式 = `<worktree-dir>/<task_id>`（worktree-create 写入）；
+   * 工作目录模式 = `<main-repo-root>`（specify 5.5.2 写入）。
+   */
+  work_dir?: string;
 
   /** 任务类型：coding（开发变更） */
   kind?: string;
@@ -304,6 +318,8 @@ export interface TaskState {
   /** worktree / branch */
   isolation?: string;
   context_compression?: string;
+  /** 是否选择深化设计（plan Step 6.1 决策点：A→true / B→false；默认 false） */
+  enable_deep_design?: boolean;
 
   triage?: TaskTriageState;
   worktree?: TaskWorktreeState;
@@ -376,10 +392,8 @@ const WORKFLOW_CHANNEL_FIELDS = [
   'tdd_mode',
   'build_mode',
   'signals',
-  'downgrade_reason',
-  'downgrade_target',
-  'upgrade_reason',
-  'upgrade_target',
+  'mode_change',
+  'started_at',
   'finished_at',
 ] as const;
 
@@ -588,6 +602,7 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
     install_time: '',
     main_repo_root: '',
     worktree_dir: '',
+    work_dir: '',
     kind: options.kind ?? 'coding',
     requirement_type: 'business',
     change_id: options.change_id ?? '',
@@ -603,12 +618,15 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
       tdd_mode: '',
       build_mode: '',
       signals: [],
-      downgrade_reason: '',
-      downgrade_target: '',
-      upgrade_reason: '',
-      upgrade_target: '',
+      mode_change: {
+        before: '',
+        after: '',
+        reason: '',
+      },
+      started_at: '',
       finished_at: '',
     },
+    enable_deep_design: false,
     artifact_review_mode: 'per_batch',
     artifact_max_round: 5,
     verify_mode: 'light',

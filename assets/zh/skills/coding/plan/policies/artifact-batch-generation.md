@@ -176,7 +176,7 @@ openspec/changes/<change_id>/
 ### 4.2 派发并回读批内审查者
 
 - Agent：`openspec-artifact-review-agent`（须已安装；缺失 → 阻断，提示 `polaris-flow init/update`）
-- 派发前准备报告目录；失败则不得派发。目录与报告、日志的读写根一律 = materials / `output_path` 的锚定根（worktree 模式 = worktree 根，否则主仓根，即 plan Step 2 的 `$WORK_ROOT`；不得用 `$REPO_ROOT`——worktree 模式下主仓没有本任务的 openspec 目录）：
+- 派发前准备报告目录；失败则不得派发。目录与报告、日志的读写根一律 = materials / `output_path` 的锚定根（根取 state.yaml `work_dir`，即 plan Step 2 的 `$WORK_ROOT`；不得用 `$REPO_ROOT`——worktree 模式下主仓没有本任务的 openspec 目录）：
 
   ```bash
   mkdir -p "$WORK_ROOT/openspec/changes/$change_id/reviews"
@@ -188,7 +188,7 @@ openspec/changes/<change_id>/
 
 ```text
 Change: <change_id>
-workDir: <$WORK_DIRS 按 task_id 查得的实值；查不到按交接 worktree_path 推导（启用 worktree → worktree 根，否则主仓根）>
+workDir: <$WORK_DIRS 按 task_id 查得的实值；查不到按交接 worktree_path 推导（= state.yaml `work_dir`；为空回退：启用 worktree → worktree 根，否则主仓根）>
 Batch: <proposal|specs|design|tasks>     # 本次审查的批次（批内不得用 all）
 NewlyCreated: <本批新创建/本轮待审的文件列表>
 Frozen: <已冻结批次列表；无则 none>

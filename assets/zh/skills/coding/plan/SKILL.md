@@ -57,7 +57,9 @@ version: 0.10
 
 功能分支与隔离模式已由 `specify` 出口（Step 5.5 ②）定好，本步只把它们读出来，供后续步骤决定命令在哪个目录执行：
 
-| 隔离模式（`state.yaml: isolation`） | 工作根 `$WORK_ROOT` | `intention.md` 暂存位置 |
+**`$WORK_ROOT` 唯一来源 = state.yaml 顶层 `work_dir`**（worktree-create / specify 5.5.2 写入；worktree 模式 = worktree 根，工作目录模式 = 主仓根）。为空（历史任务 / specify 未到 5.5.2）时按下表回退推导，并与 `isolation` 交叉校验：
+
+| 隔离模式（`state.yaml: isolation`） | 回退推导的工作根 `$WORK_ROOT` | `intention.md` 暂存位置 |
 | ---- | ---- | ---- |
 | `worktree` | Step 1 交接里的 `worktree_path`（= `state.yaml: worktree.path`） | `$WORK_ROOT/.polaris/tasks/<task_id>/intention.md` |
 | `branch` | 主仓 `$REPO_ROOT`（主目录就检出在功能分支上） | `$REPO_ROOT/.polaris/tasks/<task_id>/intention.md` |
@@ -342,7 +344,7 @@ mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/change
      Frozen: <Mode A 下已冻结批次列表；Mode B 为 none 或 all-unfrozen>
      PriorFindings: <仅 R2 增量核验时提供：R1 findings 清单（编号+严重度+一句话+修订点）；R1 首派省略此字段>
      ```
-   - `materials`（**类 B 锚定**：按 subagent-dispatch「路径锚定规则」，主代理把 `<worktreeDir>` 实值代入——worktree 模式 = worktree 根，否则主仓根——每项须为可直接读取的最终绝对路径，subagent 端不做任何拼接）：
+   - `materials`（**类 B 锚定**：按 subagent-dispatch「路径锚定规则」，主代理把 `<worktreeDir>` 实值代入——根取 state.yaml `work_dir`（为空回退旧推导：worktree 模式 = worktree 根，否则主仓根）——每项须为可直接读取的最终绝对路径，subagent 端不做任何拼接）：
      1. `<worktreeDir>/openspec/changes/<task_id>/proposal.md`
      2. `<worktreeDir>/openspec/changes/<task_id>/design.md`
      3. `<worktreeDir>/openspec/changes/<task_id>/specs/**/*.md`（每个非空文件）
@@ -364,7 +366,7 @@ mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/change
    | 2 | proposal+specs → design | design.md + intention.md | proposal + specs 决策摘要 |
    | 3 | 全上游 → tasks | tasks.md + intention.md | proposal + specs + design 决策摘要 |
 
-   本段 materials 一律取 `<worktreeDir>/openspec/changes/<task_id>/` 下的对应文件，主代理按 subagent-dispatch「路径锚定规则」类 B 锚定（worktree 模式 = worktree 根，否则主仓根）为最终绝对路径——subagent 端不做任何拼接。
+   本段 materials 一律取 `<worktreeDir>/openspec/changes/<task_id>/` 下的对应文件，主代理按 subagent-dispatch「路径锚定规则」类 B 锚定（根取 state.yaml `work_dir`，为空回退旧推导）为最终绝对路径——subagent 端不做任何拼接。
 
    每段 `task_description`：
 
@@ -501,20 +503,25 @@ B. 否 — 不需要深化设计，下一步进入详细任何规划阶段
 
 #### 6.2 按决策推进阶段
 
-**A（深化）** → 推进 design 阶段（`complete-phase` 已由 Step 6 执行，此处复跑并带 `--next-phase` 前移舞台；表内外阶段均受同一白名单校验）：
+**A（深化）** → 标记 `enable_deep_design=true`，推进 design 阶段（`complete-phase` 已由 Step 6 执行，此处复跑并带 `--next-phase` 前移舞台；表内外阶段均受同一白名单校验）：
 
 ```bash
+node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
+  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
+  --set enable_deep_design=true
+
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --phase plan --next-phase design
 ```
 
 输出：`[polaris-flow 开发]提案 - 提案阶段完成：四件套已落盘；plan-review 已处理；intention.md 已迁入（tasks.md 为粗骨架，细计划由 `tasks` 阶段覆写）。`
 
-**B（跳过深化）** → 标记 design 跳过，直接推进 tasks：
+**B（跳过深化）** → 标记 `enable_deep_design=false` 与 design 跳过，直接推进 tasks：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
+  --set enable_deep_design=false \
   --set runtime.design.status=skipped \
   --set "runtime.design.review_report=skipped:用户选择跳过深度设计（四件套已足够指导细计划）"
 
