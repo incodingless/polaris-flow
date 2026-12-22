@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}tasks
 description: "把已锁定的需求/设计拆解为可执行任务清单 tasks.md（含 TDD 标注）。当用户要求写实施计划、拆解任务、细化 tasks.md 时使用。不要用于：澄清需求（走 specify）、生成提案四件套（走 plan）、写代码（走 build）。"
-version: 0.14
+version: 0.15
 ---
 
 # Polaris 工作流 - 阶段：任务规划（tasks）
@@ -104,14 +104,37 @@ version: 0.14
 | 有 | **采纳**；`worktree_path` 一并取（空 = 主仓；非空 ⇒ 后续读产物 / 跑命令一律以该 worktree 为仓库根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
 | 没有 | **阻断**：告知「本技能须经 `intake` 进入，请从入口技能（`tweak` / `normal` / `strict`）重新开始」。|
 
-**入口校验**（失败 → 阻断；**「适用档」列必看** —— 本技能的每一项校验都带档位条件）：
+**入口校验**：**判定规则确定的项由脚本判定**（唯一出处，禁止在提示词里对照表格手核）：
+
+```bash
+ENTRY=$(node "$PLUGIN_ROOT/scripts/phase-entry-check.mjs" "$REPO_ROOT" --task-id "$task_id" --phase tasks ${worktree_path:+--worktree-path "$worktree_path"})
+ENTRY_EXIT=$?
+```
+
+stdout 一行 JSON：`repo_root`（**后续读产物 / 跑命令一律以它为仓库根**）/ `state_path` / `mode` / `prev_phase` / `checks[]`（每项 `name` + `ok` + `skipped` 或 `message`）/ `needs_review[]`。
+
+| `ENTRY_EXIT` | 动作 |
+|---|---|
+| `0` | 脚本项全部通过，继续做下表的「技能自判项」 |
+| `1` | **阻断**：按 `checks[]` 里 `ok=false` 项的 `message` 告知用户并停下（含「阶段不在本档序列」） |
+| `2` | 参数 / state / `workflow.mode` 异常：按 H12 阻断，回报 stderr |
+
+脚本已按**本档序列**判定：
+
+| 检查 | 适用档 | 规则 |
+|------|--------|------|
+| 前一阶段已完成 | 任意档 | `prev_phase` 由 `workflow.mode` 从阶段表派生（tweak = `specify`，normal = `plan`，strict = `design`）；其 `runtime.<prev>.status` 须为 `completed`（前一阶段是 `design` 时 `skipped` 也算） |
+| 四件套存在 | **`normal` / `strict`** | `proposal.md`、`design.md`、`tasks.md` 非空，`specs/` 至少一非空文件。⚠️ `tweak` 档不要求（`skipped`）—— 四件套不在本档序列内，由 `ship` 的 artifact-backfill 事后补齐 |
+| 深度设计状态 | **仅 `strict`** | 二选一：`runtime.design.status=completed` 且 `detailed-design.md` 非空；或 `runtime.design.status=skipped`（plan 已确认跳过深化）。其它取值不通过。⚠️ `normal` 档**虽走 `plan`**，但 `design` **不在其序列** ⇒ 本条不适用（也不该存在 `detailed-design.md`） |
+
+**技能自判项**（脚本不判定，`needs_review[]` 列出；失败 → 阻断）：
 
 | 检查 | 适用档 | 条件 |
 |------|--------|------|
-| 深度设计状态 | **仅 `strict`** | 二选一：`runtime.design.status=completed` 且 `detailed-design.md` 非空（frontmatter 含 `role: technical-design`）；或 `runtime.design.status=skipped`（plan 已确认跳过深化）。⚠️ `normal` 档**虽走 `plan`**，但 `design` **不在其序列** ⇒ 本条**不适用**（也不该存在 `detailed-design.md`） |
-| 四件套存在 | **`normal` / `strict`** | `openspec/changes/<task_id>/` 下 `proposal.md`、`design.md`、`tasks.md` 非空，`specs/` 至少一非空文件。⚠️ `tweak` 档**不要求** —— 四件套不在本档序列内（由 `ship` 的 artifact-backfill 事后补齐） |
-| 设计评审 | 任意档（**存在才查**） | 若存在 `reviews/design-review-report.md` 且 Verdict=`BLOCK` / 未消化 Critical → 阻断，回 design |
-| 已有细计划 | 任意档 | 若 `runtime.tasks.status=completed` 且 `tasks.md` 已细计划 → 询问 A 修订覆写 / B 退出（禁止静默覆盖） |
+| `design_review_verdict` 设计评审 | 任意档（**存在才查**） | 若存在 `reviews/design-review-report.md` 且 Verdict=`BLOCK` / 未消化 Critical → 阻断，回 design |
+| `existing_plan_overwrite` 已有细计划 | 任意档 | 若 `runtime.tasks.status=completed` 且 `tasks.md` 已细计划 → 询问 A 修订覆写 / B 退出（禁止静默覆盖） |
+
+> 评审报告的 Verdict 与 findings 格式按 agent 各不相同，且「是否已消化」依赖修订轮次记录 —— 这类语义判断**留在本技能**，脚本不代判。
 
 通过后更新 `state.yaml`：`phase: tasks`，`runtime.tasks.status: in_progress`。
 

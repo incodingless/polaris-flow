@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}build
 description: "按已评审的实施计划 tasks.md 完成编码实现。当用户要求按计划写代码、实施某个 change、开始编码时使用。不要用于：改需求（走 specify）、改计划（走 tasks）、验收与测试（走 verify）。"
-version: 0.10
+version: 0.11
 ---
 
 # Polaris 工作流 - 阶段：构建（build）
@@ -63,13 +63,30 @@ version: 0.10
 > `runtime.build.batch_dispatch` / `runtime.build.review_mode` 已存在时，**`normal` / `strict` 档**展示当前值并问是否沿用；**`tweak` 档直接沿用**（见 Step 2）。
 > 若上次中断在 plan 中（`runtime.tasks.status=in_progress` / apply paused），从中断点续跑。
 
-**入口校验**（失败 → 阻断）：
+**入口校验**：**判定规则确定的项由脚本判定**（唯一出处，禁止在提示词里对照表格手核）：
+
+```bash
+ENTRY=$(node "$PLUGIN_ROOT/scripts/phase-entry-check.mjs" "$REPO_ROOT" --task-id "$task_id" --phase build ${worktree_path:+--worktree-path "$worktree_path"})
+ENTRY_EXIT=$?
+```
+
+stdout 一行 JSON：`repo_root`（**后续 apply / 读 tasks 一律以它为仓库根**）/ `state_path` / `mode` / `prev_phase` / `checks[]` / `needs_review[]`。
+
+| `ENTRY_EXIT` | 动作 |
+|---|---|
+| `0` | 脚本项全部通过，继续做下表的「技能自判项」 |
+| `1` | **阻断**：按 `checks[]` 里 `ok=false` 项的 `message` 告知用户并停下（含「阶段不在本档序列」） |
+| `2` | 参数 / state / `workflow.mode` 异常：按 H12 阻断，回报 stderr |
+
+脚本已按**本档序列**判定：`tasks` 已完成（`runtime.tasks.status=completed`）、本档产物齐全（`normal` / `strict` 要四件套；`strict` 另要 `detailed-design.md` 合规或 `runtime.design.status=skipped`）。
+
+**技能自判项**（脚本不判定；失败 → 阻断）：
 
 | 检查 | 条件 |
 |------|------|
-| plan 已完成 | `state.yaml` 中 `runtime.tasks.status=completed`（或用户明示接受续跑且 `tasks.md` 已是可执行细计划） |
-| tasks 可执行 | `openspec/changes/<task_id>/tasks.md` 非空，且含至少一个 `- [ ]` 或（续跑时）未完成项可定位 |
-| 工作目录 | 若 `worktree_path` 非空 → 后续 apply / 读 tasks **以该 worktree 为仓库根**；否则用主仓 |
+| tasks 可执行 | `openspec/changes/<task_id>/tasks.md` 非空，且含至少一个 `- [ ]` 或（续跑时）未完成项可定位。**续跑例外**：用户明示接受续跑且 `tasks.md` 已是可执行细计划时，`runtime.tasks.status` 未完成也可放行 |
+
+> 「用户明示接受续跑」是用户的决定，不是可判定的规则 —— 脚本在 `runtime.tasks.status` 未了结时返回 `1`，由本技能据用户明示决定是否继续。
 
 通过后更新 `state.yaml`：`phase: build`，`runtime.build.status: in_progress`。
 

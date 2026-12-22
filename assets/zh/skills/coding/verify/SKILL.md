@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}verify
 description: "验证 build 产出并落盘测试证据：编译检查、需求验收、合规审计、单元/集成/契约测试、覆盖率与代码评审、人工确认。当用户要求验证实现、跑测试、验收、审计实施产出、落盘测试证据时使用。不要用于：写代码（走 build）、交付与归档（走 ship）。"
-version: 0.16
+version: 0.17
 ---
 
 # Polaris 工作流 - 阶段：验证（verify）
@@ -101,14 +101,30 @@ version: 0.16
 
 > **中断续跑**：`runtime.verify.status=in_progress` 时从中断点续跑，**不得**判成「零匹配」。
 
-**入口校验**（失败 → 阻断）：
+**入口校验**：**判定规则确定的项由脚本判定**（唯一出处，禁止在提示词里对照表格手核）：
 
-| 检查 | 条件 |
-|------|------|
-| build 已完成 | `state.yaml` 中 `runtime.build.status=completed`（或用户明示接受续跑） |
-| tasks 已勾完 | `openspec/changes/<task_id>/tasks.md` 中不存在 `- [ ]` |
-| 四件套 + 深度设计 | `proposal.md` / `design.md` / `tasks.md` 非空，`specs/` 至少一非空文件；`detailed-design.md` 存在（**或 `runtime.design.status=skipped`，此时缺失合法**） |
-| 工作目录 | 若 `worktree_path` 非空 → 后续读产物 / 跑命令 **以该 worktree 为仓库根**；否则用主仓 |
+```bash
+ENTRY=$(node "$PLUGIN_ROOT/scripts/phase-entry-check.mjs" "$REPO_ROOT" --task-id "$task_id" --phase verify ${worktree_path:+--worktree-path "$worktree_path"})
+ENTRY_EXIT=$?
+```
+
+stdout 一行 JSON：`repo_root`（**后续读产物 / 跑命令一律以它为仓库根**）/ `state_path` / `mode` / `prev_phase` / `checks[]`（每项 `name` + `ok` + `skipped` 或 `message`）/ `needs_review[]`。
+
+| `ENTRY_EXIT` | 动作 |
+|---|---|
+| `0` | 脚本项全部通过 |
+| `1` | **阻断**：按 `checks[]` 里 `ok=false` 项的 `message` 告知用户并停下。**唯一例外**：`prev_phase_completed` 未通过（`runtime.build.status` 未完成）而用户明示接受续跑时，可继续 |
+| `2` | 参数 / state / `workflow.mode` 异常：按 H12 阻断，回报 stderr |
+
+脚本已按**本档序列**判定：
+
+| 检查 | 适用档 | 规则 |
+|------|--------|------|
+| build 已完成 | 任意档 | `runtime.build.status=completed`（续跑例外见上表） |
+| tasks 已勾完 | 任意档 | `openspec/changes/<task_id>/tasks.md` 全部复选框已勾选（含 N.M.k 子步骤）；未勾项的编号在 `message` 里 |
+| 四件套 + 深度设计 | **`normal` / `strict`** | `proposal.md` / `design.md` / `tasks.md` 非空，`specs/` 至少一非空文件；`strict` 档另要 `detailed-design.md` 合规（**或 `runtime.design.status=skipped`，此时缺失合法**）。⚠️ `tweak` 档不要求（`skipped`）—— 四件套不在本档序列内 |
+
+> verify 的「四件套 + 深度设计」原文没带档位条件，但 tweak 档同样经过本阶段且没有四件套 —— 按原文 tweak 任务进 verify 必被阻断。脚本按档位判定修正了这一点。
 
 通过后更新 `state.yaml`：`phase: verify`，`runtime.verify.status: in_progress`，`runtime.verify.blocked: false`（本轮重新判定）。
 

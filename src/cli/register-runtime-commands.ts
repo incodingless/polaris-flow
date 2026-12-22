@@ -36,6 +36,7 @@ import {
   metricsAggregateCommand,
   verifySignalsCommand,
   intentionMigrateCommand,
+  phaseEntryCheckCommand,
 } from '../commands/hooks/hooks-rest.js';
 
 /** hooks/scripts 薄包装经 `_polaris-cli.mjs` 追加的平台选项 */
@@ -403,6 +404,26 @@ export function registerRuntimeCommands(program: Command): void {
     .action(async (repoRoot: string, options: { taskId: string; kind?: string }) => {
       await intentionMigrateCommand(repoRoot, { taskId: options.taskId, kind: options.kind });
     });
+
+  program
+    .command('phase-entry-check')
+    .description(
+      '执行层 Step 1 入口校验：前一阶段完成 + 本档位产物（四件套 / detailed-design）；评审 Verdict 与覆写询问不在此判定（JSON）',
+    )
+    .argument('<repo_root>', '主仓根（worktree 模式另传 --worktree-path）')
+    .requiredOption('--task-id <id>', '任务 id')
+    .requiredOption('--phase <phase>', '要进入的阶段（tasks | design | build | verify | ship）')
+    .option('--kind <kind>', 'default: coding')
+    .option('--worktree-path <path>', '交接里的 worktree_path；非空则以它为仓库根')
+    .option(...PLATFORM_OPTION)
+    .action(
+      async (
+        repoRoot: string,
+        options: { taskId: string; phase: string; kind?: string; worktreePath?: string },
+      ) => {
+        await phaseEntryCheckCommand(repoRoot, options);
+      },
+    );
 
   program
     .command('constitution-validity')

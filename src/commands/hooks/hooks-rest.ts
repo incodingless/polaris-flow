@@ -14,6 +14,7 @@ import { runWorkspaceFingerprint } from '../../core/hooks/workspace-fingerprint.
 import { runMetricsAggregate } from '../../core/hooks/metrics-aggregate.js';
 import { runVerifySignals } from '../../core/hooks/verify-signals.js';
 import { runIntentionMigrate } from '../../core/hooks/intention-migrate.js';
+import { runPhaseEntryCheck } from '../../core/hooks/phase-entry-check.js';
 import { GitFlow } from '../../core/hooks/git-flow.js';
 import { create, removeWorktree } from '../../core/hooks/worktree.js';
 import { draftCreateCommand } from './draft-create.js';
@@ -119,6 +120,27 @@ export async function intentionMigrateCommand(
   }
   if (result.message) {
     console.error(`[intention-migrate] ${result.message}`);
+  }
+  if (result.exitCode !== 0) process.exitCode = result.exitCode;
+}
+
+/** phase-entry-check：执行层 Step 1 入口校验（前一阶段完成 / 本档产物），只读 */
+export async function phaseEntryCheckCommand(
+  repoRoot: string,
+  options: { taskId: string; phase: string; kind?: string; worktreePath?: string },
+): Promise<void> {
+  const result = await runPhaseEntryCheck({
+    repoRoot,
+    taskId: options.taskId,
+    phase: options.phase,
+    kind: options.kind,
+    worktreePath: options.worktreePath,
+  });
+  if (result.payload) {
+    console.log(JSON.stringify(result.payload));
+  }
+  if (result.message) {
+    console.error(`[phase-entry-check] ${result.message}`);
   }
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
 }

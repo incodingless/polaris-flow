@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}design
 description: "把 plan 阶段的高层 design.md 深化为可实施的详细技术设计（detailed-design.md）并完成评审。当用户要求深化设计、细化技术方案、产出详细设计文档时使用。不要用于：生成高层方案（走 plan）、拆实施任务（走 tasks）、写代码（走 build）。"
-version: 0.7
+version: 0.8
 ---
 
 # Polaris 工作流 - 阶段：深度设计（design）
@@ -63,13 +63,31 @@ version: 0.7
 | 有 | **采纳**；`worktree_path` 一并取（空 = 主仓；非空 ⇒ 后续读产物 / 跑命令一律以该 worktree 为仓库根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
 | 没有 | **阻断**：告知「本技能须经 `intake` 进入，请从入口技能（`tweak` / `normal` / `strict`）重新开始」。|
 
-**入口校验**（失败 → 阻断）：
+**入口校验**：**判定规则确定的项由脚本判定**（唯一出处，禁止在提示词里对照表格手核）：
+
+```bash
+ENTRY=$(node "$PLUGIN_ROOT/scripts/phase-entry-check.mjs" "$REPO_ROOT" --task-id "$task_id" --phase design ${worktree_path:+--worktree-path "$worktree_path"})
+ENTRY_EXIT=$?
+```
+
+stdout 一行 JSON：`repo_root`（**后续读产物 / 跑命令一律以它为仓库根**）/ `state_path` / `mode` / `prev_phase` / `checks[]` / `needs_review[]`。
+
+| `ENTRY_EXIT` | 动作 |
+|---|---|
+| `0` | 脚本项全部通过，继续做下表的「技能自判项」 |
+| `1` | **阻断**：按 `checks[]` 里 `ok=false` 项的 `message` 告知用户并停下（含「阶段不在本档序列」——`design` 只在 `strict` 档序列内） |
+| `2` | 参数 / state / `workflow.mode` 异常：按 H12 阻断，回报 stderr |
+
+脚本已按**本档序列**判定：`plan` 已完成（`runtime.plan.status=completed`）、四件套存在（`proposal.md`、`design.md`、`tasks.md` 非空，`specs/` 至少一非空文件）。`detailed_design` 项在本阶段为 `skipped`（它是后续 tasks 的入口条件，不是进入本阶段的条件）。
+
+**技能自判项**（脚本不判定，`needs_review[]` 列出；失败 → 阻断）：
 
 | 检查 | 条件 |
 | ---- | ---- |
-| 四件套存在 | `openspec/changes/<task_id>/` 下 `proposal.md`、`design.md`、`tasks.md` 非空，且 `specs/` 含至少一个非空文件 |
-| 提案评审 | 若存在 `reviews/plan-review-report.md` 且 Verdict=`BLOCK` / 未消化 Critical → 阻断，回 plan |
-| 尚未锁定 | 若 `runtime.design.status=completed` 且 `detailed-design.md` 已存在 → 询问 A 续写修订 / B 退出（禁止静默覆盖） |
+| `plan_review_verdict` 提案评审 | 若存在 `reviews/plan-review-report.md` 且 Verdict=`BLOCK` / 未消化 Critical → 阻断，回 plan |
+| `existing_design_overwrite` 尚未锁定 | 若 `runtime.design.status=completed` 且 `detailed-design.md` 已存在 → 询问 A 续写修订 / B 退出（禁止静默覆盖） |
+
+> 评审报告的 Verdict 与 findings 格式按 agent 各不相同，且「是否已消化」依赖修订轮次记录 —— 这类语义判断**留在本技能**，脚本不代判。
 
 通过后更新 `state.yaml`：`phase: design`，`runtime.design.status: in_progress`。
 

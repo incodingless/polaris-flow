@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}ship
 description: "verify 通过后完成交付：终验、把代码提交到功能分支、worktree 产物合回与清理、OpenSpec 归档，并清空游标。当用户要求交付、收尾、归档、完结一个 change 时使用。不要用于：verify 未完成时强行交付、写业务实现、未经用户确认直接归档。"
-version: 0.8
+version: 0.9
 ---
 
 # Polaris 工作流 - 阶段：交付（ship）
@@ -54,13 +54,31 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 | 有 | **采纳**；`worktree_path` 一并取（空 = 主仓；非空 ⇒ 后续读产物 / 跑命令一律以该 worktree 为仓库根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
 | 没有 | **阻断**：告知「本技能须经 `intake` 进入，请从入口技能（`tweak` / `normal` / `strict`）重新开始」。|
 
-读 `.polaris/tasks/<task_id>/state.yaml`（若 `worktree_path` 非空 → 从 **worktree 内**同路径读）：
+**入口校验**：**判定规则确定的项由脚本判定**（唯一出处，禁止在提示词里对照表格手核）：
+
+```bash
+ENTRY=$(node "$PLUGIN_ROOT/scripts/phase-entry-check.mjs" "$REPO_ROOT" --task-id "$task_id" --phase ship ${worktree_path:+--worktree-path "$worktree_path"})
+ENTRY_EXIT=$?
+```
+
+stdout 一行 JSON：`repo_root`（**后续操作一律以它为仓库根**）/ `state_path` / `mode` / `prev_phase` / `checks[]` / `needs_review[]`。
+
+| `ENTRY_EXIT` | 动作 |
+|---|---|
+| `0` | 脚本项全部通过，继续做下表的「技能自判项」 |
+| `1` | **阻断**：按 `checks[]` 里 `ok=false` 项的 `message` 告知用户并停下。`prev_phase_completed` 未通过 ⇒ 提示先 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}verify` |
+| `2` | 参数 / state / `workflow.mode` 异常：按 H12 阻断，回报 stderr |
+
+脚本已按**本档序列**判定：`verify` 已完成（`runtime.verify.status=completed`）、本档产物齐全（`normal` / `strict` 要四件套；`tweak` 不要求 —— 四件套由 Step 5.5 的 artifact-backfill 补齐）。
+
+**技能自判项**（脚本不判定，`needs_review[]` 列出；失败 → 阻断）：
 
 | 检查 | 条件 | 失败动作 |
 |------|------|----------|
-| verify 已完成 | `runtime.verify.status=completed` | 阻断，提示先 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}verify` |
-| 未阻塞 | `runtime.verify.blocked != true`（或已合法 override） | 阻断，提示回 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}verify` 处理 |
-| worktree 模式 | `isolation=worktree`（即 `worktree.created_by_polaris_flow == true`） | 触发本 skill Step 4；工作目录模式 Step 4 整段跳过 |
+| `verify_not_blocked` 未阻塞 | `runtime.verify.blocked != true`（或已合法 override） | 阻断，提示回 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}verify` 处理 |
+| `worktree_mode` worktree 模式 | `isolation=worktree`（即 `worktree.created_by_polaris_flow == true`） | 不是失败项：命中 ⇒ 触发本 skill Step 4；工作目录模式 Step 4 整段跳过 |
+
+> `worktree_mode` 是分支判定而非校验，由本技能读 `state.yaml` 自判。
 
 通过后由 Step 5 的脚本推进 `phase: ship`（本步不单独写）。
 
