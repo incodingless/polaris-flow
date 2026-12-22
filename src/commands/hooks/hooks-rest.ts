@@ -12,6 +12,8 @@ import {
 import { runTasksLint, runTasksReport } from '../../core/hooks/tasks-lint.js';
 import { runWorkspaceFingerprint } from '../../core/hooks/workspace-fingerprint.js';
 import { runMetricsAggregate } from '../../core/hooks/metrics-aggregate.js';
+import { runVerifySignals } from '../../core/hooks/verify-signals.js';
+import { runIntentionMigrate } from '../../core/hooks/intention-migrate.js';
 import { GitFlow } from '../../core/hooks/git-flow.js';
 import { create, removeWorktree } from '../../core/hooks/worktree.js';
 import { draftCreateCommand } from './draft-create.js';
@@ -78,6 +80,45 @@ export async function metricsAggregateCommand(
   }
   if (result.message) {
     console.error(`[metrics-aggregate] ${result.message}`);
+  }
+  if (result.exitCode !== 0) process.exitCode = result.exitCode;
+}
+
+/** verify-signals：verify Step 9 规模启发式的三项计数 */
+export async function verifySignalsCommand(
+  repoRoot: string,
+  options: { tasks: string; specsDir?: string; base?: string },
+): Promise<void> {
+  const result = await runVerifySignals({
+    repoRoot,
+    tasksPath: options.tasks,
+    specsDir: options.specsDir,
+    baseRef: options.base,
+  });
+  if (result.payload) {
+    console.log(JSON.stringify(result.payload));
+  }
+  if (result.message) {
+    console.error(`[verify-signals] ${result.message}`);
+  }
+  if (result.exitCode !== 0) process.exitCode = result.exitCode;
+}
+
+/** intention-migrate：迁入 intention.md 到 openspec 并同步 state 路径字段（原子） */
+export async function intentionMigrateCommand(
+  repoRoot: string,
+  options: { taskId: string; kind?: string },
+): Promise<void> {
+  const result = await runIntentionMigrate({
+    repoRoot,
+    taskId: options.taskId,
+    kind: options.kind,
+  });
+  if (result.payload) {
+    console.log(JSON.stringify(result.payload));
+  }
+  if (result.message) {
+    console.error(`[intention-migrate] ${result.message}`);
   }
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
 }

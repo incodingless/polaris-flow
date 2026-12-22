@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}tasks
 description: "把已锁定的需求/设计拆解为可执行任务清单 tasks.md（含 TDD 标注）。当用户要求写实施计划、拆解任务、细化 tasks.md 时使用。不要用于：澄清需求（走 specify）、生成提案四件套（走 plan）、写代码（走 build）。"
-version: 0.12
+version: 0.13
 ---
 
 # Polaris 工作流 - 阶段：任务规划（tasks）
@@ -125,24 +125,16 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 
 #### 2.0 准备变更目录（🔻 **仅 `tweak` 档**）
 
-`tweak` 档**没有 `plan`** ⇒ `openspec/changes/<task_id>/` **还没被创建**（`normal` / `strict` 档由 `plan` 的 Step 3.5 建目录并迁入 `intention.md`，本子步**跳过**）。本档在此补做**同一件事**：
+`tweak` 档**没有 `plan`** ⇒ `openspec/changes/<task_id>/` **还没被创建**（`normal` / `strict` 档由 `plan` 的 Step 3.5 建目录并迁入 `intention.md`，本子步**跳过**）。本档在此补做**同一件事**（与 `plan` Step 4.5 同构，共用同一脚本；迁入 + state 同步原子完成）：
 
 ```bash
-mkdir -p "$REPO_ROOT/openspec/changes/<task_id>/reviews"
-mv "$REPO_ROOT/.polaris/tasks/<task_id>/intention.md" \
-   "$REPO_ROOT/openspec/changes/<task_id>/intention.md"
+MIG=$(node "$PLUGIN_ROOT/scripts/intention-migrate.mjs" "$REPO_ROOT" --task-id "$task_id")
+MIG_EXIT=$?
 ```
 
-- 与 `plan` Step 3.5 **同构**：迁入后 `.polaris` 侧**不再保留副本**，避免两份漂移
-- 用脚本同步 intention 路径字段（与 `plan` Step 4.5 同构）；`--set` 与上面 `mv` **成对执行，不得只做其一**：
-
-  ```bash
-  node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
-    --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
-    --set runtime.specify.intention_path=openspec/changes/<task_id>/intention.md
-  ```
-
-  执行后核对：state 中 `runtime.specify.intention_path` 已为 openspec 新路径。
+- stdout 一行 JSON：`action` = `moved`（迁入成功并写 state）/ `already_migrated`（已在 openspec）/ `skipped_no_source`（两侧都没有——tweak 档不该出现，出现即 `specify` 未落盘 intention，**阻断**回 specify 补）；`MIG_EXIT≠0` → 按 H12 阻断
+- 迁入后 `.polaris` 侧**不再保留副本**，避免两份漂移；`reviews/` 目录由脚本一并创建
+- 执行后核对：state 中 `runtime.specify.intention_path` 已为 `openspec/changes/<task_id>/intention.md`
 - 输出：`[polaris-flow 开发]任务规划: intention moved to openspec/changes/<task_id>/intention.md（tweak 档无 plan，本步补建目录）`
 
 #### 2.1 必读全文（勿用摘要替代；读完再进入 Step 3）

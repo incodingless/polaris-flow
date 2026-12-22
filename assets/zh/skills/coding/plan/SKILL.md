@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}plan
 description: "基于已锁定的 intention.md 生成 OpenSpec 四件套（proposal / specs / design / tasks）并经独立评审。当用户要求生成提案、写规格契约、做方案设计、产出 OpenSpec 四件套时使用。不要用于：澄清需求（走 specify）、深化为详细技术设计（走 design）、拆实施任务（走 tasks）。"
-version: 0.11
+version: 0.12
 ---
 
 # Polaris 工作流 - 阶段：提案（plan）
@@ -217,25 +217,23 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 Step 4.4 生成完成（Mode A 含批内审查）后执行。**禁止**在 `.polaris` 保留 intention 副本。
 
 1. 确认 `openspec/changes/<task_id>/` 目录存在。
-2. 若 `.polaris/tasks/<task_id>/intention.md` 存在：
+2. **迁入 + state 同步由脚本原子完成**（mv 与 `runtime.specify.intention_path` 写入要么都成、要么都失败报错；不再手工成对执行）：
 
 ```bash
 # 工作树根：worktree 模式用 Step 2 的 $WORK_ROOT，否则 $REPO_ROOT
-mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/changes/$task_id/intention.md"
+MIG=$(node "$PLUGIN_ROOT/scripts/intention-migrate.mjs" "$WORK_ROOT" --task-id "$task_id")
+MIG_EXIT=$?
 ```
-确认 `.polaris/tasks/<task_id>/intention.md` 已不存在；目标路径存在且非空。
 
-3. **必须**用脚本把 intention 路径字段同步为 `openspec/changes/<task_id>/intention.md`——`--set` 与上面 `mv` **成对执行，不得只做其一**（漏写则 `intention_path` 指向已删除的 `.polaris` 旧路径，成为失效引用）：
+stdout 一行 JSON：`action`（`moved` = 已迁入并写 state / `already_migrated` = openspec 侧已有且 `.polaris` 侧已无，补齐 state 字段 / `skipped_no_source` = 两侧都没有）/ `intention_path` / `state_set`。
 
-   ```bash
-   node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
-     --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
-     --set runtime.specify.intention_path=openspec/changes/<task_id>/intention.md
-   ```
+| `action` | 含义与后续 |
+|---|---|
+| `moved` | 迁入成功，`.polaris` 侧不再保留副本；核对 `intention_path` 指向 openspec 新路径 |
+| `already_migrated` | 视为已迁入，输出 `[polaris-flow 开发]提案 - 意图：已在 openspec，跳过迁入。` |
+| `skipped_no_source` | 本轮为 fallback（从未有过 intention 文件）→ **跳过本步**，不造空 `intention.md`，state 字段不动 |
 
-   执行后核对：state 中 `runtime.specify.intention_path` 已为 openspec 新路径（仅第 4/5 条两种情形可豁免）。
-4. 若本轮为 fallback（从未有过 intention 文件）→ **跳过**本步，不造空 `intention.md`。
-5. 若 openspec 侧已有 `intention.md` 且 `.polaris` 侧已无 → 视为已迁入，输出 `[polaris-flow 开发]提案 - 意图：已在 openspec，跳过迁入。`
+`MIG_EXIT≠0` → 按 H12 阻断（迁入或 state 写入失败，stderr 有原因；intention 已在 openspec 时按 stderr 提示人工补 state 字段）。
 
 输出：`[polaris-flow 开发]提案 - 意图：moved to openspec/changes/<task_id>/intention.md（.polaris 无备份）`
 

@@ -34,6 +34,8 @@ import {
   worktreeRemoveCommand,
   workspaceFingerprintCommand,
   metricsAggregateCommand,
+  verifySignalsCommand,
+  intentionMigrateCommand,
 } from '../commands/hooks/hooks-rest.js';
 
 /** hooks/scripts 薄包装经 `_polaris-cli.mjs` 追加的平台选项 */
@@ -372,6 +374,35 @@ export function registerRuntimeCommands(program: Command): void {
         });
       },
     );
+
+  program
+    .command('verify-signals')
+    .description(
+      'verify Step 9 规模启发式三项计数：tasks 顶层任务数 / specs capability 目录数 / 变更文件数（JSON）',
+    )
+    .argument('<repo_root>', 'repository root（worktree 模式即 worktree 根）')
+    .requiredOption('--tasks <path>', 'tasks.md 路径（相对 repo_root 或绝对）')
+    .option('--specs-dir <path>', 'specs 目录；缺省 = tasks.md 同级 specs/')
+    .option('--base <ref>', '基线 ref（有则走提交区间口径；缺省按工作区口径）')
+    .option(...PLATFORM_OPTION)
+    .action(
+      async (repoRoot: string, options: { tasks: string; specsDir?: string; base?: string }) => {
+        await verifySignalsCommand(repoRoot, options);
+      },
+    );
+
+  program
+    .command('intention-migrate')
+    .description(
+      '迁入 .polaris/tasks/<id>/intention.md 到 openspec/changes/<id>/ 并同步 state 的 intention_path（原子；plan 4.5 与 tasks 2.0 共用）',
+    )
+    .argument('<repo_root>', '工作根（worktree 模式 = worktree 根）')
+    .requiredOption('--task-id <id>')
+    .option('--kind <kind>', 'default: coding')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string, options: { taskId: string; kind?: string }) => {
+      await intentionMigrateCommand(repoRoot, { taskId: options.taskId, kind: options.kind });
+    });
 
   program
     .command('constitution-validity')

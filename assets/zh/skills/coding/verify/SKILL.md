@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}verify
 description: "验证 build 产出并落盘测试证据：编译检查、需求验收、合规审计、单元/集成/契约测试、覆盖率与代码评审、人工确认。当用户要求验证实现、跑测试、验收、审计实施产出、落盘测试证据时使用。不要用于：写代码（走 build）、交付与归档（走 ship）。"
-version: 0.15
+version: 0.16
 ---
 
 # Polaris 工作流 - 阶段：验证（verify）
@@ -441,19 +441,27 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 **强度的唯一出口**（输入 = 规模启发式 + `score_level` + 风险轴复核，见下）—— 影响面：Step 10 探哪些槽位 / Step 13 是否跑功能测试 / `no_framework_policy` 的处置 / Step 14 选哪份收口清单。一处定、后面全用。
 
-**启发式基础档**（满足任一 → `full`，否则 `light`）：
-
-| 信号 | 阈值 |
-|------|------|
-| `tasks.md` 任务条数（`- [x]` / `- [ ]`） | > 3 |
-| delta / specs 下 capability 目录数 | > 1 |
-| 相对 base 的变更文件数 | > 8 |
-
-变更文件数优先用 build 以来的提交区间；若任务均已提交导致工作区 diff 低估，用 `detailed-design.md` / plan 头信息中的 `base-ref`（若有）或 `git merge-base` 与主干估算：
+**启发式基础档**（满足任一 → `full`，否则 `light`）。**三项信号由脚本计数，禁止手工数**：
 
 ```bash
-git diff --stat <base-ref>...HEAD
+# $REPO_ROOT = worktree 模式即 worktree 根；base-ref 取 detailed-design.md / plan 头信息（若有）
+SIG=$(node "$PLUGIN_ROOT/scripts/verify-signals.mjs" "$REPO_ROOT" \
+  --tasks "$REPO_ROOT/openspec/changes/$task_id/tasks.md" \
+  --specs-dir "$REPO_ROOT/openspec/changes/$task_id/specs" \
+  --base <base-ref，可省>)
+SIG_EXIT=$?
 ```
+
+stdout 一行 JSON：`tasks_count`（顶层任务合计，含 Documentation Sync）/ `tasks_unchecked` / `spec_capabilities`（specs/ 下含非空文件的 capability 目录数，目录缺失 = 0）/ `changed_files` / `changed_files_source`（`working_tree`=工作区口径 | `base_range`=提交区间口径）/ `base_ref`。
+
+| 信号 | 阈值 | 取值 |
+|------|------|------|
+| `tasks.md` 任务条数 | > 3 | `SIG.tasks_count` |
+| delta / specs 下 capability 目录数 | > 1 | `SIG.spec_capabilities` |
+| 相对 base 的变更文件数 | > 8 | `SIG.changed_files` |
+
+- `SIG_EXIT=0` → 按上表判定；`SIG_EXIT=1`（tasks.md 不可读）→ 阻断，按 H12 处理
+- **变更文件数口径**：任务均已提交导致工作区 diff 低估时，传 `--base <ref>` 走提交区间口径（`<base>...HEAD` ∪ 工作区改动）；base-ref 未知则按缺省工作区口径（build 按约定不提交，未提交改动即全量 delta）。脚本输出 `changed_files_source` 标明实际口径，报告里注明
 
 **强度补强（一）—— 消费 Step 8 的 `score_level`**：
 
