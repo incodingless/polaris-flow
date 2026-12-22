@@ -1,12 +1,86 @@
 /**
  * init / resolveAction 单元测试。
  */
-import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'child_process';
+import { mkdtemp, rm } from 'fs/promises';
+import os from 'os';
+import path from 'path';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
+import { loadI18n } from '../../src/commands/i18n/index.js';
 import { resolveAction } from '../../src/commands/prompts.js';
-import { classifyInitSummary, evaluateRootGuard, runInit } from '../../src/commands/init.js';
+import {
+  classifyInitSummary,
+  evaluateRootGuard,
+  initGitIfMissing,
+  runInit,
+} from '../../src/commands/init.js';
 import type { InitPromptOptions } from '../../src/commands/prompts.js';
 import type { InitPlatformResult } from '../../src/commands/init.js';
+
+const tempDirs: string[] = [];
+
+beforeAll(async () => {
+  // 代建路径会经 t() 取提示文案，须先加载 i18n
+  await loadI18n();
+});
+
+afterEach(async () => {
+  for (const dir of tempDirs.splice(0)) {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/** 建临时目录并登记清理；gitRepo=true 时初始化为 git 仓库 */
+async function makeTargetDir(gitRepo: boolean): Promise<string> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'polaris-init-gitif-'));
+  tempDirs.push(dir);
+  if (gitRepo) {
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+  }
+  return dir;
+}
+
+/** 空日志收集器 */
+function makeLog(): { lines: string[]; log: (message: string) => void } {
+  const lines: string[] = [];
+  return { lines, log: (message: string) => lines.push(message) };
+}
+
+describe('initGitIfMissing', () => {
+  it('git 仓库目录（任意范围）→ existing，零输出、不代建仓', async () => {
+    const dir = await makeTargetDir(true);
+    const { lines, log } = makeLog();
+
+    const globalState = await initGitIfMissing(dir, { yes: true }, 'zh', log);
+    expect(globalState.status).toBe('existing');
+    const projectState = await initGitIfMissing(dir, { yes: true }, 'zh', log);
+    expect(projectState.status).toBe('existing');
+    expect(lines).toEqual([]);
+  });
+
+  it('非 git 目录（global 范围）+ --yes → 一律代建仓库（主干 main，裁定 2026-12-22）', async () => {
+    const dir = await makeTargetDir(false);
+    const { log } = makeLog();
+
+    const state = await initGitIfMissing(dir, { yes: true }, 'zh', log);
+
+    expect(state.status).toBe('initialized');
+    expect(state.mainBranch).toBe('main');
+    execFileSync('git', ['status', '--porcelain'], { cwd: dir }); // .git 存在即不抛错
+  });
+
+  it('非 git 目录（project 范围）+ --yes → 代建仓库（主干 main）', async () => {
+    const dir = await makeTargetDir(false);
+    const { log } = makeLog();
+
+    const state = await initGitIfMissing(dir, { yes: true }, 'zh', log);
+
+    expect(state.status).toBe('initialized');
+    expect(state.mainBranch).toBe('main');
+    execFileSync('git', ['status', '--porcelain'], { cwd: dir });
+  });
+});
 
 describe('evaluateRootGuard', () => {
   it('普通用户（uid ≠ 0）一律放行', () => {

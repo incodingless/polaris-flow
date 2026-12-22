@@ -50,15 +50,25 @@ export function isGitRepository(cwd: string): boolean {
 /**
  * 在目录内执行 `git init -b <mainBranch>`：建仓库与定主干分支名一步完成。
  * 只对尚未托管的目录调用；不做首个提交。
+ *
+ * `-b` 参数是 git 2.28 才引入的——老 git 会报 unknown switch 直接失败，导致 init
+ * 记为 failed、完成后不出现 git-flow 提示。失败时退化为两步：裸 `git init` 建仓，
+ * 再用 `symbolic-ref` 把 HEAD 指到主干（该子命令自 git 1.x 可用，无版本门槛）。
+ *
  * @param cwd 项目目录
  * @param mainBranch 主干分支名（main / master）
  */
 export function initRepo(cwd: string, mainBranch: MainBranch): RepoInitResult {
   try {
     git(cwd, ['init', '-b', mainBranch, path.resolve(cwd)], { stdio: 'pipe' });
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    return { exitCode: 1, message: `git init 失败: ${detail}` };
+  } catch {
+    try {
+      git(cwd, ['init', path.resolve(cwd)], { stdio: 'pipe' });
+      git(cwd, ['symbolic-ref', 'HEAD', `refs/heads/${mainBranch}`], { stdio: 'pipe' });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      return { exitCode: 1, message: `git init 失败: ${detail}` };
+    }
   }
   return { exitCode: 0, payload: { main_branch: mainBranch } };
 }

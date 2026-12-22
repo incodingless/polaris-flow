@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}specify
 description: "把用户需求经澄清与确认后落地为 intention.md。当用户要求澄清需求、理清「要做什么」、把一句话需求展开成结构化需求文档时使用。不要用于：生成提案四件套（走 plan）、写实施计划（走 tasks）、写代码（走 build）。"
-version: 0.16
+version: 0.17
 ---
 # Polaris 工作流 - 阶段1：澄清
 
@@ -191,15 +191,21 @@ RECORDED=$(node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get --state-path "$R
 用户一句「是」就把 B 绑到 A 的分支上；即使选「新建」，`--checkout` 也会把主目录从 A 切走。
 **两种都会破坏另一个在途任务的工作区。**
 
-先取主目录当前分支与基线分支（**a-0 / a 共用，不要重复取值**）：
+先取主目录当前分支与分支模型（**a-0 / a 共用，不要重复取值**）：
 
 ```bash
 CUR=$(git -C "$REPO_ROOT" branch --show-current)
 WS=$(node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$REPO_ROOT")
+MODE=$(node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get --state-path "$REPO_ROOT/.polaris/tasks/$draft_name/state.yaml" --path git.branch_mode)
 ```
 
-- `$BASE` = `WS` 的 `base_branch` 字段（单点解析的**基线分支**，功能分支的起点：git-flow 模式 = `gitflow.branch.develop` 配置值；简单分支模式 = 主干）。为 `null` ⇒ 按 H12 阻断（无主干可作起点，请先 `git init` 并创建主干）。
-- `$PREFIX` = `WS` 的 `feature_prefix` 字段（`null` = 未启用 git-flow ⇒ 新建分支名按固定前缀 `feature/`；已启用 = `gitflow.prefix.feature` 配置值）。
+- 🔴 **分支模型以任务启动时落盘的快照为准（冻结）**：`MODE` = state 的 `git.branch_mode`（`flow` = 启用 git-flow；`bare` = 简单分支模式）。存量任务缺省时回落 live 探测：`WS.gitflow_initialized=true` ⇒ `flow`，否则 `bare`。
+- 🔴 **`MODE=flow` 且 `WS.gitflow_initialized=false` ⇒ 按 H12 阻断**：本任务启动时为 git-flow 模式，当前 git-flow 环境已失效（`gitflow.*` 配置缺失）。请恢复配置（或经用户明确裁决改走简单模式）后重试；**不得**静默回落主干起点——那会给本任务建错分支。
+- 🔴 **`MODE=bare` 时忽略 live git-flow 状态**：即使任务中途初始化了 git-flow，本任务仍走简单分支模型（快照冻结）；git-flow 只对**新建任务**生效。
+- `$BASE`（基线分支，功能分支的起点）：
+  - `MODE=flow` ⇒ `WS` 的 `base_branch` 字段（= `gitflow.branch.develop` 配置值）
+  - `MODE=bare` ⇒ state 的 `git.main_branch` 字段（任务启动时探测的主干）；为空（启动时是空仓）⇒ 回落 `WS` 的 `base_branch` 字段，仍空 ⇒ 按 H12 阻断（先 `git init` 并创建主干）
+- `$PREFIX`（feature 前缀）：`MODE=flow` ⇒ `WS` 的 `feature_prefix` 字段；`MODE=bare` ⇒ 固定 `feature/`。
 
 再列出在途任务：
 
@@ -236,13 +242,13 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get --state-path "<该行 state
 
 **a. 确定功能分支**
 
-`CUR` / `BASE` / `PREFIX` 已在 **a-0** 取好，本步不重复取值。
+`CUR` / `MODE` / `BASE` / `PREFIX` 已在 **a-0** 取好，本步不重复取值。
 
 | 主目录当前分支 `CUR` | 动作 |
 | ---- | ---- |
-| `$BASE`，或它的生产分支（git-flow 模式的 `gitflow.branch.master`；简单分支模式主干即基线） | **新建**功能分支（feature 前缀 + `task_id`；未启用 git-flow 时前缀固定 `feature/`），起点 `$BASE`。按 `./policies/decision-point.md` 问一次「将基于 `$BASE` 创建 `<feature 前缀><task_id>` 作为本任务分支」，确认后才建 |
+| `$BASE`，或它的生产分支（`flow` 模式的 `gitflow.branch.master`；`bare` 模式主干即基线） | **新建**功能分支（feature 前缀 + `task_id`；`bare` 模式前缀固定 `feature/`），起点 `$BASE`。按 `./policies/decision-point.md` 问一次「将基于 `$BASE` 创建 `<feature 前缀><task_id>` 作为本任务分支」，确认后才建 |
 | **被在途任务占用**（a-0 判定） | **强制新建**：不提供「采用当前分支」选项，创建前同样问一次确认 |
-| `feature/*` 分支（`CUR` 匹配 feature 前缀，含未启用 git-flow 时的固定 `feature/`） | 按 `./policies/decision-point.md` **单选询问**（选项一并给出，供用户单选）：① **在当前分支开发**——采用 `<CUR>`；② **新建** `<feature 前缀><task_id>`（建议）——新建功能分支。用户选 ① ⇒ 采用 `<CUR>`；选 ② ⇒ 新建。选「当前分支开发」即视为确认采用，不再追问 |
+| `feature/*` 分支（`CUR` 匹配 feature 前缀，含 `bare` 模式的固定 `feature/`） | 按 `./policies/decision-point.md` **单选询问**（选项一并给出，供用户单选）：① **在当前分支开发**——采用 `<CUR>`；② **新建** `<feature 前缀><task_id>`（建议）——新建功能分支。用户选 ① ⇒ 采用 `<CUR>`；选 ② ⇒ 新建。选「当前分支开发」即视为确认采用，不再追问 |
 | 其它分支（`hotfix/*` 等） | 按 `./policies/decision-point.md` 问：「主目录当前在 `<CUR>`，本任务是否采用它作为功能分支？」—— 是 ⇒ **采用** `<CUR>`；否 ⇒ **新建**（否掉「采用」即视为确认新建，不再问） |
 
 **b. 执行**（顺序固定：**先写状态、后动 git** —— 反过来则「分支建了、状态没写」时中断，恢复后无从判断这个分支归谁）
@@ -463,8 +469,17 @@ BRANCH=$(node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get \
 
 **b-1. 主目录切回基线分支 `$BASE`**（走 worktree 且 `CUR == $BRANCH` 时：同一分支不能在两处检出）
 
-先取基线分支：`BASE` = `node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$REPO_ROOT"` 输出的 `base_branch` 字段
-（git-flow 模式 = `develop`，简单分支模式 = 主干）。
+先取基线分支（**与 4.2 a-0 同一规则，按任务冻结的分支模型**）：
+
+```bash
+MODE=$(node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get \
+  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --path git.branch_mode)
+WS=$(node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$REPO_ROOT")
+```
+
+- `MODE` 缺省（存量任务）⇒ 回落 live 探测：`WS.gitflow_initialized=true` ⇒ `flow`，否则 `bare`
+- `MODE=flow`：`WS.gitflow_initialized=false` ⇒ **按 H12 阻断**（git-flow 环境已失效，同 4.2 a-0）；`BASE` = `WS` 的 `base_branch` 字段
+- `MODE=bare`：`BASE` = state 的 `git.main_branch` 字段；为空 ⇒ 回落 `WS` 的 `base_branch` 字段，仍空 ⇒ 按 H12 阻断（先建主干）
 
 1. 分支与 `$BASE` 指向同一提交（`git -C "$REPO_ROOT" rev-parse "$BRANCH"` 与 `git -C "$REPO_ROOT" rev-parse "$BASE"` 的输出相等）⇒
    直接 `git -C "$REPO_ROOT" switch "$BASE"`：未提交改动原样带回 `$BASE`（它们本来就在那，4.2 只是被 `switch -c` 原样带了过来），

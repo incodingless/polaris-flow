@@ -133,3 +133,14 @@ base_branch = git-flow 模式（master + develop 配置键齐全）
 | Q1 | 简单模式的分支起点 | **一律主干**。模式判定只认 `gitflow.*` 配置键；未初始化时仓库里即使有名为 `develop` 的分支也不认作 git-flow，不作为基线 |
 | Q2 | intake 放开后是否提示 | **提示一次、不阻断**：建任务输出里告知「未启用 git-flow，将走简单分支模式（建议 git flow init，可选）」 |
 | Q3 | ship 收尾的合并提示 | **只说「自行合并」**，不给出具体合并命令（与 ship「不做分支管理」口径一致，避免 AI 见命令代跑） |
+
+## 7. 增补裁定（2026-12-22 · 实现后用户追加需求）
+
+| # | 需求 | 裁定 |
+| - | ---- | ---- |
+| Q4 | init 全场景代建仓 | **不区分范围**：目标目录未纳入 git 一律 `git init`（§2.4 之后追加的「global 不代建仓」边界作废；`initGitIfMissing` 去掉 scope 参数）。注意：在非仓库目录（如 home）跑 init 会就地建仓——用户已知悉裁定 |
+| Q5 | 安装后的 git-flow 提示 | 全范围提示（已纳入 git 即提示），措辞强调「**多分支并行开发能力**」 |
+| Q6 | 分支模型快照 | **state.yaml 新增 `git:` 块**（`branch_mode: flow\|bare` + `main_branch`，snake_case 遵循 state.yaml 既有命名约定），建任务时探测写入（task-entry createTask，全 kind 适用）。**本方案 §2.3 的「模式判定永远实时读配置」原则就此作废** |
+| Q7 | 中途启用 git-flow 的在途任务 | **冻结快照**：启动时 `bare` 的任务继续走简单分支模型（BASE/PREFIX 取自 state 快照），只有**新建任务**采用 git-flow |
+| Q8 | 启动时为 flow、过程中失效 | 在操作分支的位置（specify 4.2 a-0 / 5.5.2 b-1）检测 live `gitflow_initialized=false` ⇒ 按 H12 **阻断提示**「git-flow 环境已失效」——不得静默回落主干起点（会建错分支）。ship 收尾提示按冻结模式读取，不做失效检测（ship 不操作 git-flow 环境） |
+| — | 兼容 | 存量任务（无 `git:` 块）消费端回落 live 探测；bare 任务启动时为空仓（`main_branch` 为空）⇒ 回落 live 主干探测，仍无才阻断 |

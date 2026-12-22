@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}intake
 description: "coding 工作流的任务管理与调度中心：恢复在途任务 → 入口判档 → 任务初始化 → 转交阶段技能。由入口技能（tweak / normal / strict）加载，或在用户新建 / 续写 / 恢复 coding 任务时直接使用。不要用于：判断需求是否合格（specify 的职责）、判断档位升降（specify 出口的职责）、产出任何需求 / 设计 / 代码产物。"
-version: 0.12
+version: 0.13
 ---
 
 # Polaris 工作流 - 任务管理与调度（intake）
@@ -165,7 +165,7 @@ CREATE_EXIT=$?
   - ⚠️ 与 `--task-id` **互斥**（本步不带 `--task-id`，无需担心）。
 - `CREATE_EXIT != 0` → **阻断**（按 H12）；stderr 写明原因（缺 `--mode` / 非法档 / 环境问题）。
   - stderr 提示「项目未纳入 git 版本管理」时 → **提示用户先执行 `git init`** 完成初始化，再重试本步；**不得**继续建任务。
-- 🔴 **git-flow 可选（简单分支模式）**：项目未做 git-flow 初始化时**照常建任务**——后续分支走简单分支模式（功能分支 `feature/<task_id>`，基于主干）。可在建任务输出里用 `node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$REPO_ROOT"` 的 `gitflow_initialized` 字段识别；为 `false` 时告知用户一次「未启用 git-flow，将走简单分支模式（建议执行 `git flow init`，可选；交互式配置分支模型，Polaris 不代跑）」，**不阻断**。
+- 🔴 **git-flow 可选（简单分支模式）**：项目未做 git-flow 初始化时**照常建任务**——建任务时已把分支模型快照落盘 state（`git.branch_mode`：`flow` = git-flow；`bare` = 简单分支模式，功能分支 `feature/<task_id>`、基于主干），**任务生命周期内冻结**：中途启用 / 失效 git-flow 都不改变在途任务的分支模型，新建任务才采用新模型。可用 `node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$REPO_ROOT"` 的 `gitflow_initialized` 字段识别当前模式；为 `false` 时告知用户一次「未启用 git-flow，本任务将走简单分支模式（建议执行 `git flow init`，可选；启用后获得多分支并行开发能力。交互式配置分支模型，Polaris 不代跑）」，**不阻断**。
 - 按返回的 `action` 分派：
 
 | `action` | 含义 | 动作 |

@@ -52,6 +52,7 @@ import {
   type WorkflowTaskKind,
 } from '../config/workflow-state.js';
 import { runTaskStateEntry } from './task-state-entry.js';
+import { GitFlow } from './git-flow.js';
 import { init } from './task.js';
 import {
   buildDispatchRow,
@@ -253,12 +254,25 @@ async function createTask(
     return { exitCode: 2, message: 'task-init 未返回 task_id' };
   }
 
+  // git 分支模型快照：任务创建时探测一次并落盘，**任务生命周期内冻结**（裁定 2026-12-22）——
+  // flow = 已启用 git-flow（功能分支起点 develop、前缀读配置）；bare = 简单分支模式（起点为主干）。
+  // 在途任务不随后续启用 / 失效 git-flow 切换；中途启用只对新建任务生效。
+  const gitFlow = GitFlow.for(repoRoot);
+  const flowConfig = gitFlow.readConfig();
+  const branchMode = flowConfig ? 'flow' : 'bare';
+  // 主干名：flow 模式取生产分支配置值；bare 模式探测主干（origin/HEAD → 本地 main → master），探测不到留空
+  const mainBranch = flowConfig ? flowConfig.master : (gitFlow.resolveMainBranch() ?? '');
+
   const wroteMode = await runTaskStateEntry({
     op: 'set',
     repoRoot,
     taskId,
     kind,
-    sets: [`workflow.mode=${mode}`],
+    sets: [
+      `workflow.mode=${mode}`,
+      `git.branch_mode=${branchMode}`,
+      `git.main_branch=${mainBranch}`,
+    ],
     skill: 'intake',
   });
   if (wroteMode.exitCode !== 0) {

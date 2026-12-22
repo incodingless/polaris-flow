@@ -1,14 +1,15 @@
 /**
  * 组件安装通道配置（npm → git 镜像 → 本地目录）的统一解析层。
  *
- * 三层来源，优先级从高到低：CLI flag → 环境变量 → `~/.polaris/polaris.yaml` 的 install: 段。
+ * 四层来源，优先级从高到低：CLI flag → 环境变量 → `~/.polaris/polaris.yaml` 的
+ * install: 段 → 系统级兜底（sudo 安装的共享配置，仅用户级完全没有 install 配置时启用）。
  * 离线安装包的 config.ini 不在本层语义内：它由 install.sh/ps1 消费并转译写入 polaris.yaml
- * （config.ini 是运输格式，运行时配置源只有本层这三层，唯一源原则）。
+ * （config.ini 是运输格式，运行时配置源只有本层这几层，唯一源原则）。
  */
 import { readFile } from 'fs/promises';
 import { parse as parseYaml } from 'yaml';
 
-import { getGlobalPolarisConfigPath } from '../assets/polaris-paths.js';
+import { getGlobalPolarisConfigPath, getSystemPolarisConfigPath } from '../assets/polaris-paths.js';
 import { POLARIS_NPM_REGISTRY_ENV } from '../config/polaris-constants.js';
 import { localPathComponentIds } from '../deps/registry.js';
 
@@ -168,20 +169,38 @@ function mergeLayer(
 }
 
 /**
- * 解析三通道配置：CLI flag > 环境变量 > polaris.yaml install: 段。
+ * 配置是否完全为空（无 mirror / registry / 任何 local-path）。
+ * 决定是否启用系统级兜底：用户级只要配置了任何一项，就整体以用户级为准。
+ */
+function isEmptyChannel(config: InstallChannelConfig): boolean {
+  return !config.githubMirror && !config.npmRegistry && Object.keys(config.localPaths).length === 0;
+}
+
+/**
+ * 解析三通道配置：CLI flag > 环境变量 > 用户级 polaris.yaml install: 段 > 系统级兜底。
  * @param overrides CLI flag 层
- * @param configPath 全局配置路径（默认 ~/.polaris/polaris.yaml；测试注入用）
+ * @param configPath 用户级全局配置路径（默认 ~/.polaris/polaris.yaml；测试注入用）
+ *
+ * 系统级兜底：sudo 安装（管理员装一次、所有用户共用）时 `polaris-preseed.cjs` 把
+ * 离线组件与 install: 配置种到共享目录 `/usr/local/share/polaris`——root 家目录
+ * 普通用户无权读取，按 HOME 预种等于没种。用户级完全没有 install 配置时才启用；
+ * 用户一旦自己配置了任何一项，整体以用户级为准。
  */
 export async function resolveInstallChannelConfig(
   overrides?: InstallChannelOverrides,
   configPath?: string,
 ): Promise<InstallChannelConfig> {
   const fileLayer = await readInstallSectionFromFile(configPath ?? getGlobalPolarisConfigPath());
+  const systemConfigPath = getSystemPolarisConfigPath();
+  const systemLayer =
+    systemConfigPath && isEmptyChannel(fileLayer)
+      ? await readInstallSectionFromFile(systemConfigPath)
+      : { githubMirror: undefined, npmRegistry: undefined, localPaths: {} };
   const envLayer = readEnvLayer();
   const flagLayer: InstallChannelConfig = {
     githubMirror: nonEmpty(overrides?.githubMirror),
     npmRegistry: nonEmpty(overrides?.npmRegistry),
     localPaths: overrides?.localPaths ?? {},
   };
-  return mergeLayer(mergeLayer(fileLayer, envLayer), flagLayer);
+  return mergeLayer(mergeLayer(mergeLayer(systemLayer, fileLayer), envLayer), flagLayer);
 }

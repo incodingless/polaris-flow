@@ -248,6 +248,17 @@ export type TaskWorkflowState = {
   finished_at?: string;
 };
 
+/**
+ * git 分支模型快照（任务创建时由 task-entry 探测落盘，**任务生命周期内冻结**）：
+ * 任务中途启用 / 失效 git-flow 均不改变在途任务的分支模型（裁定 2026-12-22）。
+ */
+export type TaskGitState = {
+  /** 分支模型：`flow` = 已启用 git-flow（功能分支起点 develop）；`bare` = 简单分支模式（起点为主干） */
+  branch_mode?: 'flow' | 'bare';
+  /** 主干分支名（flow = `gitflow.branch.master` 配置值；bare = 探测到的 main / master）；未探测到为空串 */
+  main_branch?: string;
+};
+
 /** 任务 state.yaml 根结构 */
 export interface TaskState {
   language?: string;
@@ -259,6 +270,9 @@ export interface TaskState {
    * 工作目录模式 = `<main-repo-root>`（specify 5.5.2 写入）。
    */
   work_dir?: string;
+
+  /** git 分支模型快照（任务创建时探测写入，任务内冻结；存量任务可能缺省——消费方回落实时探测） */
+  git?: TaskGitState;
 
   /** 任务类型：coding（开发变更） */
   kind?: string;

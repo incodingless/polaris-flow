@@ -90,7 +90,10 @@ export type InitPlatformResult = {
   hooks: { installed: boolean; reason?: string };
 };
 
-/** init 对项目 git 仓库的处理结果：skipped = 已托管 / 非 project 范围 / 本机无 git */
+/**
+ * init 对项目 git 仓库的处理结果：initialized = 本步代建成功；existing = 已是 git 仓库；
+ * skipped = 本机无 git；failed = 代建失败。
+ */
 export type GitInitState = {
   status: 'initialized' | 'existing' | 'skipped' | 'failed';
   mainBranch?: MainBranch;
@@ -227,19 +230,17 @@ function warnIfGitMissing(log: Logger, lang: Languages): void {
 }
 
 /**
- * 项目未纳入 git 时初始化仓库；主干分支名交互二选一（main / master），`--yes` 下取 main。
- *
- * 只在 project 范围做：global 范围可能在任意目录（甚至主目录）执行，不在那里替用户建仓。
- * 项目嵌在父仓库里时视为已托管，不建嵌套仓库。
+ * 处理目标目录的 git 仓库：**未纳入 git 一律代建**（主干分支名交互二选一，`--yes` 下取 main；
+ * 项目嵌在父仓库里时视为已托管，不建嵌套仓库）。全范围适用（裁定 2026-12-22）——
+ * 安装场景下未纳管的目录一律 `git init`，主干名随后供 git-flow 提示与分支模型快照使用。
  */
-async function initGitIfMissing(
+export async function initGitIfMissing(
   projectPath: string,
-  scope: InstallScope,
   options: InitPromptOptions,
   lang: Languages,
   log: Logger,
 ): Promise<GitInitState> {
-  if (scope !== 'project' || !resolveCliExecutable('git')) return { status: 'skipped' };
+  if (!resolveCliExecutable('git')) return { status: 'skipped' };
   if (isGitRepository(projectPath)) return { status: 'existing' };
 
   log(`\n  ${yellow('!')}  ${t(lang, 'gitRepoMissing')}`);
@@ -274,19 +275,25 @@ function logWorktreeContainer(
 }
 
 /**
- * 提示用户可选地为项目做 git-flow 初始化（只提示，不代跑；不启用时走简单分支模式）。
+ * 完成后的「后续步骤」提示区块：初始化成功后另起一行，逐项列出待用户手动完成的操作——
+ * 工作目录约定、CodeGraph 在 IDE 内的启用步骤、git flow 的手动初始化命令等。
+ * 只提示不代跑；条件不满足的项自动省略（非 Trae 平台没有 MCP 配置、git 仓库未就绪时不提 git flow）。
  */
-function hintGitFlowInit(log: Logger, lang: Languages): void {
-  log(`\n  ${cyan('◆')}  ${t(lang, 'gitFlowHint')}`);
-}
-
-/**
- * 提示用户在 Trae IDE 里启用项目级 MCP 与 CodeGraph（配置已由 init 写进 `.trae/mcp.json`）。
- */
-function hintCodegraphTraeMcp(log: Logger, lang: Languages): void {
-  log(`\n  ${cyan('◆')}  ${t(lang, 'codegraphTraeMcpHint')}`);
-  log(`       ${t(lang, 'codegraphTraeMcpStep1')}`);
-  log(`       ${t(lang, 'codegraphTraeMcpStep2')}`);
+function displayNextSteps(
+  log: Logger,
+  lang: Languages,
+  hints: { sharedMcp: boolean; gitFlowReady: boolean },
+): void {
+  log(`\n  ${cyan('◆')}  ${bold(t(lang, 'nextSteps'))}`);
+  log(`    ${cyan('·')}  ${t(lang, 'workingDirs')}`);
+  if (hints.sharedMcp) {
+    log(`    ${cyan('·')}  ${t(lang, 'codegraphTraeMcpHint')}`);
+    log(`        ${t(lang, 'codegraphTraeMcpStep1')}`);
+    log(`        ${t(lang, 'codegraphTraeMcpStep2')}`);
+  }
+  if (hints.gitFlowReady) {
+    log(`    ${cyan('·')}  ${t(lang, 'gitFlowHint')}`);
+  }
 }
 
 /**
@@ -358,7 +365,8 @@ function displaySummary(results: InitPlatformResult[], scope: InstallScope, lang
   console.log(`\n  ${bold(t(lang, 'getStarted'))}`);
   console.log(`    ${cyan(t(lang, 'getStartedPolaris'))}`);
   console.log(`    ${cyan(t(lang, 'getStartedHotfix'))}`);
-  console.log(`    ${cyan(t(lang, 'getStartedTweak'))}\n`);
+  // 结尾不加空行：「后续步骤」区块自带 \n 前缀提供间隔
+  console.log(`    ${cyan(t(lang, 'getStartedTweak'))}`);
 }
 
 export async function runInit(rawPath: string, options: InitPromptOptions): Promise<InitResult> {
@@ -411,8 +419,8 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
 
   warnIfGitMissing(log, lang);
 
-  // --- 0. git 仓库：未纳入版本管理则初始化，主干分支名由用户定 ---
-  const gitInit = await initGitIfMissing(projectPath, scope, options, lang, log);
+  // --- 0. git 仓库：未纳入版本管理则初始化（全范围适用），主干分支名由用户定 ---
+  const gitInit = await initGitIfMissing(projectPath, options, lang, log);
 
   // --- 0.1 确保项目级 AGENTS.md 含 CodeGraph 代码检索规则（不询问；仅 project 范围）---
   if (scope === 'project') {
@@ -677,15 +685,11 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
   } else {
     displaySummary(platformResults, scope, lang);
     warnIfCompanionCliInUserDir(log, lang);
-    log(t(lang, 'workingDirs'));
-    // Trae 的项目级 MCP 配置已写入，引导用户在 IDE 里启用
-    if (sharedMcp) {
-      hintCodegraphTraeMcp(log, lang);
-    }
-    // 项目已纳入 git 才提示 git-flow 初始化：global 范围与 git 初始化失败时不提示
-    if (gitInit.status === 'initialized' || gitInit.status === 'existing') {
-      hintGitFlowInit(log, lang);
-    }
+    // 初始化成功后的统一提示区块：另起一行逐项列出（工作目录 / CodeGraph 启用 / git flow 手动初始化）
+    displayNextSteps(log, lang, {
+      sharedMcp: sharedMcp !== null,
+      gitFlowReady: gitInit.status === 'initialized' || gitInit.status === 'existing',
+    });
   }
 
   return result;

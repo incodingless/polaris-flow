@@ -84,6 +84,7 @@ print_menu() {
   printf '  10) %-34s %s\n' 'devops/verify-prep.mjs' '验证准备：对目标项目执行 polaris update'
   printf '\n  %s\n' "$(bold '发版')"
   printf '   5) %-34s %s\n' 'devops/package.sh' '打离线安装包 → releases/release-<版本>-<日期>/'
+  printf '  11) %-34s %s\n' 'devops/package.sh --full-offline' '打完整离线包（纯离线不依赖 Nexus，含 polaris 本体）'
   printf '   6) %-34s %s\n' 'npm pack --dry-run' '看 npm 包里有什么（会先构建）'
   printf '   7) %-34s %s\n' 'devops/publish.sh --dry-run' '发布预演，不动远端'
   printf '   8) %-34s %s\n' 'devops/publish.sh' '发布到 Nexus'
@@ -103,6 +104,7 @@ target_file() {
   4) echo 'devops/sync-bundled-skills.mjs' ;;
   10) echo 'devops/verify-prep.mjs' ;;
     5) echo 'devops/package.sh' ;;
+   11) echo 'devops/package.sh' ;;
     6) echo 'package.json' ;;
     7 | 8) echo 'devops/publish.sh' ;;
     9 | 99) echo 'devops/dev.sh' ;;
@@ -123,6 +125,7 @@ run_item() {
     3) announce 'pnpm test'; exec pnpm test ;;
     4) announce 'node devops/sync-bundled-skills.mjs'; exec node devops/sync-bundled-skills.mjs ;;
     5) announce 'bash devops/package.sh'; exec bash devops/package.sh ;;
+   11) announce 'bash devops/package.sh --full-offline'; exec bash devops/package.sh --full-offline ;;
     6) announce 'npm pack --dry-run'; exec npm pack --dry-run ;;
     # 前置检查不通过时以 3 退出，让调用方区分「取消」与「编号不存在」
     7) precheck_publish || exit 3; announce 'bash devops/publish.sh --dry-run'; exec bash devops/publish.sh --dry-run ;;

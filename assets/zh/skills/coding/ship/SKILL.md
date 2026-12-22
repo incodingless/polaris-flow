@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}ship
 description: "verify 通过后完成交付：终验、把代码提交到功能分支、worktree 产物合回与清理、OpenSpec 归档，并清空游标。当用户要求交付、收尾、归档、完结一个 change 时使用。不要用于：verify 未完成时强行交付、写业务实现、未经用户确认直接归档。"
-version: 0.7
+version: 0.8
 ---
 
 # Polaris 工作流 - 阶段：交付（ship）
@@ -116,14 +116,11 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 - 相符 ⇒ 输出 `[polaris-flow 开发]交付 - 代码已在功能分支 <worktree.branch> 上。`，进 Step 4
 - 不相符（detached HEAD、被切到了别的分支）⇒ 阻断：展示实际分支，提示用户切回后重新进入本技能；**不得**代为切分支
 
-**分支模式判定**（供 Step 7 摘要的「后续」文案二选一，只读一次）：
+**分支模式判定**（供 Step 7 摘要的「后续」文案二选一；**按任务冻结的分支模型**）：
 
-```bash
-node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$MAIN_REPO"
-```
-
-- `gitflow_initialized=true` ⇒ git-flow 项目：摘要「后续」写 `git flow feature finish <task_id>`
-- `false` ⇒ 简单分支模式：只写「自行合并」，**不指名具体合并命令**
+- `MODE` = 输入阶段已读 state 的 `git.branch_mode` 字段（`flow` / `bare`）；存量任务缺省时回落 live 探测：`node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$MAIN_REPO"` 的 `gitflow_initialized`
+- `MODE=flow` ⇒ git-flow 项目：摘要「后续」写 `git flow feature finish <task_id>`
+- `MODE=bare` ⇒ 简单分支模式：只写「自行合并」，**不指名具体合并命令**
 
 ### Step 4：worktree 产物合回 + 清理（仅 worktree 模式）
 

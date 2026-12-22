@@ -11,7 +11,7 @@
 
     只做全局安装 polaris-flow 本体，不提供「装到自定义前缀」的方式。原因：polaris update
     升级自身要写 npm 全局目录，装到别处只能得到一个跑得起 --version 的残件。
-    全局目录不可写时脚本直接报错，不给半可用方案。
+    脚本前置管理员门禁：非管理员一律提示并退出（管理员装一次，所有用户共用）。
 
     注意分工：polaris init 必须由普通用户执行 —— 用管理员身份跑 init 会让项目里的
     .polaris/ 与平台目录归属管理员，用户之后改不了。init 需要的 openspec / codegraph
@@ -25,6 +25,9 @@
     需要换源时用参数或环境变量覆盖：
         .\install.ps1 -Registry https://registry.npmjs.org/
         $env:NPM_REGISTRY = 'https://registry.npmjs.org/'; .\install.ps1
+
+    纯离线安装包（devops/package.sh --full-offline 产出）：同目录带 config.ini + components/，
+    polaris 本体与伴生组件全部来自包内 tgz（依赖闭包已打入），安装不访问任何 npm registry。
 
 .PARAMETER Registry
     npm registry 地址。缺省取环境变量 NPM_REGISTRY，再缺省为公司 Nexus 聚合仓库。
@@ -113,6 +116,21 @@ function Test-DirectoryWritable {
     catch {
         return $false
     }
+}
+
+# ---------------------------------------------------------------- 权限门禁
+# polaris 本体只装 npm 全局目录，且 polaris update 升级自身还要写全局目录——
+# 普通用户装出的安装不可升级。统一要求管理员执行（介质部署目标：管理员装一次、
+# 所有用户共用），不做「全局目录恰好可写就放行」的用户级安装。
+if (-not (Test-Admin)) {
+    Write-ErrorMessage '请以管理员身份运行本脚本（右键「Windows PowerShell」→「以管理员身份运行」）。'
+    Write-Host ''
+    Write-Host '  原因：polaris 本体安装到 npm 全局目录，且 polaris update 升级自身'
+    Write-Host '  也要写全局目录——普通用户装出的安装无法升级。'
+    Write-Host ''
+    Write-Host '  注意分工：管理员只用于装 polaris 本体；装完请切回普通用户执行 polaris init，'
+    Write-Host '  不要用管理员身份跑（.polaris/ 等项目文件归管理员后普通用户改不了）。'
+    exit 1
 }
 
 # ---------------------------------------------------------------- 环境校验
@@ -204,10 +222,22 @@ $bundleMode = $false
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'config.ini')) { $bundleMode = $true }
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'components')) { $bundleMode = $true }
 
+# 包内 polaris 本体 tgz（纯离线包才有；多份时取名字排序最大的一份）
+$localPolarisTgz = $null
+if ($bundleMode) {
+    $componentsDir = Join-Path $PSScriptRoot 'components'
+    $tgzs = Get-ChildItem -Path $componentsDir -Filter 'polaris-flow-*.tgz' -ErrorAction SilentlyContinue |
+        Sort-Object Name | Select-Object -Last 1
+    if ($tgzs) { $localPolarisTgz = $tgzs.FullName }
+}
+
 if ($bundleMode) {
     Write-Info '检测到离线安装包（bundle 模式）'
+    # config.ini 里存在 POLARIS_NPM_REGISTRY 键即以它为准——包括空值：
+    # 空值是纯离线包（--full-offline）的标记，Registry 置空后安装不传 --registry、不写 .npmrc。
+    # 键不存在（历史包，Get-ConfigValue 返回 $null）才回落 Nexus 默认。
     $cfgRegistry = Get-ConfigValue 'POLARIS_NPM_REGISTRY'
-    if (-not [string]::IsNullOrWhiteSpace($cfgRegistry)) {
+    if ($null -ne $cfgRegistry) {
         $Registry = $cfgRegistry
     }
     $preseed = Join-Path $PSScriptRoot 'polaris-preseed.cjs'
@@ -259,23 +289,45 @@ else {
 
 # ---------------------------------------------------------------- 安装
 
-Write-Info "Installing $PackageName via npm"
-Write-Info "Using registry: $Registry"
+if ($localPolarisTgz) {
+    # 纯离线包：本体 + 全部依赖闭包都在 tgz 里（bundle-deps 打包时注入 bundledDependencies），
+    # --offline 保证 npm 不发起任何网络请求；registry 不可达/未配置都不影响。
+    Write-Info "Installing $PackageName from bundle tarball: $(Split-Path -Leaf $localPolarisTgz)"
+    Write-Info '纯离线安装：依赖已全部打入包内，不访问 npm registry'
 
-if ($DryRun) {
-    Write-Info "[dry-run] 将执行: $npmExe install -g $PackageName --registry $Registry"
-    exit 0
+    if ($DryRun) {
+        Write-Info "[dry-run] 将执行: $npmExe install -g $localPolarisTgz --offline --no-audit --no-fund"
+        exit 0
+    }
+
+    & $npmExe install -g $localPolarisTgz --offline --no-audit --no-fund
+    if ($LASTEXITCODE -ne 0) {
+        Write-ErrorMessage "npm install failed with exit code $LASTEXITCODE"
+        Write-Host '   纯离线安装失败常见原因：'
+        Write-Host "   - node 版本低于 $MinNodeMajor（离线包按新版 node 的依赖闭包打包）"
+        Write-Host '   - 介质传输损坏（重新解压/拷贝）或目标盘空间不足'
+        exit 1
+    }
 }
+else {
+    Write-Info "Installing $PackageName via npm"
+    Write-Info "Using registry: $Registry"
 
-& $npmExe install -g $PackageName --registry $Registry
-if ($LASTEXITCODE -ne 0) {
-    Write-ErrorMessage "npm install failed with exit code $LASTEXITCODE"
-    Write-Host '   常见原因：'
-    Write-Host '   - E401 / E403：Nexus 未开放匿名读，或发布账号无权限（找维护者）'
-    Write-Host '   - E404：包未发布，或 npm-hosted 未加入 npm-group 聚合成员'
-    Write-Host '   - ETIMEDOUT：不在公司内网 / 未连 VPN'
-    Write-Host '   - EPERM / EACCES：全局目录不可写，以管理员身份重跑；不要改用 --prefix 绕开'
-    exit 1
+    if ($DryRun) {
+        Write-Info "[dry-run] 将执行: $npmExe install -g $PackageName --registry $Registry"
+        exit 0
+    }
+
+    & $npmExe install -g $PackageName --registry $Registry
+    if ($LASTEXITCODE -ne 0) {
+        Write-ErrorMessage "npm install failed with exit code $LASTEXITCODE"
+        Write-Host '   常见原因：'
+        Write-Host '   - E401 / E403：Nexus 未开放匿名读，或发布账号无权限（找维护者）'
+        Write-Host '   - E404：包未发布，或 npm-hosted 未加入 npm-group 聚合成员'
+        Write-Host '   - ETIMEDOUT：不在公司内网 / 未连 VPN'
+        Write-Host '   - EPERM / EACCES：全局目录不可写，以管理员身份重跑；不要改用 --prefix 绕开'
+        exit 1
+    }
 }
 
 # ---------------------------------------------------------------- 验证
@@ -305,17 +357,23 @@ else {
     Write-Host '  关掉终端重新打开后再执行：polaris --version'
 }
 
-# 持久化 Nexus registry 到用户 .npmrc，供后续 polaris init / update 复用
-Ensure-NpmrcRegistry
+# 持久化 Nexus registry 到用户 .npmrc，供后续 polaris init / update 复用。
+# 纯离线包 Registry 为空：跳过——不污染机器默认配置，组件安装由预种的本地路径承接。
+if (-not [string]::IsNullOrWhiteSpace($Registry)) {
+    Ensure-NpmrcRegistry
+}
 
 # 伴生 CLI 由 polaris init 按需安装（全局不可写时落 %USERPROFILE%\.polaris\cli）。
 # 这里只提示管理员可选预装，省掉每个使用者首次 init 的下载等待。
+# 纯离线包不提示：包内已带伴生 CLI 的自包含 tgz，预种后 init 走本地通道，无需联网预装。
 $MissingDeps = @()
-if (-not (Get-Command openspec -ErrorAction SilentlyContinue)) {
-    $MissingDeps += $OpenSpecPackage
-}
-if (-not (Get-Command codegraph -ErrorAction SilentlyContinue)) {
-    $MissingDeps += '@colbymchenry/codegraph@latest'
+if (-not [string]::IsNullOrWhiteSpace($Registry)) {
+    if (-not (Get-Command openspec -ErrorAction SilentlyContinue)) {
+        $MissingDeps += $OpenSpecPackage
+    }
+    if (-not (Get-Command codegraph -ErrorAction SilentlyContinue)) {
+        $MissingDeps += '@colbymchenry/codegraph@latest'
+    }
 }
 if ($MissingDeps.Count -gt 0) {
     Write-Host ''

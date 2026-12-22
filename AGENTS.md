@@ -117,7 +117,7 @@ pnpm test           # 单元测试
 脚本位置（按「面向谁」分类，不要混放）：
 
 - **`scripts/`** = 用户分发入口与内部工具：`install.sh` / `install.ps1`（用户分发入口，package.sh 打包时拷入离线包根）、`check_state_yaml_three_way.py`（state 模板/TS 类型/技能引用三方一致性校验，已接入 CI）
-- **`devops/`** = 维护者的构建·发布·打包脚本：`dev.sh`（入口：状态看板 + 命令菜单）、`build.js` / `build.sh`（构建）、`publish.sh`（发布到 Nexus）、`package.sh`（离线安装包打包，产物输出到 `releases/`）、`prepublish-check.js`（发布前密钥扫描）、`polaris-preseed.cjs`（bundle 预种）、`sync-bundled-skills.mjs`（附带技能版本检查与升级）
+- **`devops/`** = 维护者的构建·发布·打包脚本：`dev.sh`（入口：状态看板 + 命令菜单）、`build.js` / `build.sh`（构建）、`publish.sh`（发布到 Nexus）、`package.sh`（离线安装包打包，产物输出到 `releases/`；`--full-offline` 打纯离线包——构建 polaris 本体并用 `bundle-deps.mjs` 把三件 npm 包的依赖闭包打进 tgz，安装不依赖 Nexus）、`bundle-deps.mjs`（把 npm tgz 的运行时依赖闭包打成自包含 tgz）、`prepublish-check.js`（发布前密钥扫描）、`polaris-preseed.cjs`（bundle 预种）、`sync-bundled-skills.mjs`（附带技能版本检查与升级）
 - **`devops/vendor/`** = **外部引入组件的本地后备副本**（`superpowers/`、`bundled-skills/`、`tgz/`）：优先从 GitHub / npm 拉取，本地副本只为网络慢或下载超时时保住一次安装成功率；**不提交 git**（`.gitignore: devops/vendor/*`）。`package.sh` 负责把它们打进 `release/components/` 随离线包分发。
 - 判据：用户分发入口与内部工具放 `scripts/`；维护者构建/发布/打包放 `devops/`
 

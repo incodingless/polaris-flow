@@ -159,6 +159,15 @@ worktree:
   created_at: ""
 
 ####################
+# git 分支模型快照（任务创建时探测写入，任务生命周期内冻结）
+####################
+git:
+  # 分支模型，可选值: flow-已启用 git-flow（功能分支起点 develop）| bare-简单分支模式（起点为主干）
+  branch_mode: ""
+  # 主干分支名（flow = gitflow.branch.master 配置值；bare = 探测到的 main / master；未探测到留空）
+  main_branch: ""
+
+####################
 # 产物信息 （运行态产物）
 ####################
 runtime:
