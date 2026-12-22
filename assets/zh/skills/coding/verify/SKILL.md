@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}verify
 description: "验证 build 产出并落盘测试证据：编译检查、需求验收、合规审计、单元/集成/契约测试、覆盖率与代码评审、人工确认。当用户要求验证实现、跑测试、验收、审计实施产出、落盘测试证据时使用。不要用于：写代码（走 build）、交付与归档（走 ship）。"
-version: 0.14
+version: 0.15
 ---
 
 # Polaris 工作流 - 阶段：验证（verify）
@@ -127,21 +127,27 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set --repo-root "$REPO_ROOT" --
 
 输出：`[polaris-flow 开发]验证 - 进入 Step 2: 登记工作区状态`
 
-build 按约定**不提交**（提交在 ship），所以被验证的是「`HEAD` + 工作区未提交改动」。本步**只登记、不阻断、不提交、不回 build**：
+build 按约定**不提交**（提交在 ship），所以被验证的是「`HEAD` + 工作区未提交改动」。本步**只登记、不阻断、不提交、不回 build**。**登记由脚本执行**（指纹算法的唯一出处，禁止在提示词里内联副本或手拼 shell）：
 
 ```bash
-HEAD_SHA=$(git rev-parse HEAD)
-DIRTY=$(git status --porcelain | wc -l | tr -d ' ')
-WORKTREE_FP=$( { git diff HEAD; git -c core.quotepath=false ls-files --others --exclude-standard | sort | while IFS= read -r f; do shasum -a 256 "$f"; done; } | shasum -a 256 | cut -c1-12)
+FP_JSON=$(node "$PLUGIN_ROOT/scripts/workspace-fingerprint.mjs" "$REPO_ROOT")
+FP_EXIT=$?
 ```
 
-| 工作区 | commit SHA 记法 |
-|---|---|
-| `DIRTY` = 0（干净） | `$HEAD_SHA` |
-| `DIRTY` > 0 | `$HEAD_SHA+dirty:$WORKTREE_FP` |
-| 仓库无提交记录（`git rev-parse HEAD` 失败） | `no-commit`；照常继续 |
+stdout 为一行 JSON：`repo_root` / `head_sha` / `dirty_count`（已排除 `.polaris/`）/ `worktree_fingerprint`（12 位十六进制；干净或无提交为 null）/ `evidence_sha`。
 
-后续 Step 4 / 7 / 11–13 的证据统一写上表得出的 commit SHA（字段定义见 `./policies/test-execution.md`）。
+| 工作区 | `evidence_sha` 记法（脚本已算好，直接采用） |
+|---|---|
+| `dirty_count` = 0（干净） | `head_sha` |
+| `dirty_count` > 0 | `head_sha` + `+dirty:<worktree_fingerprint>` |
+| 仓库无提交记录 | `no-commit`；照常继续 |
+
+| `FP_EXIT` | 动作 |
+|---|---|
+| `0` | 从 `FP_JSON` 取 `evidence_sha` 作为后续证据的 commit SHA |
+| `1`（非 git 仓库）/ `2`（路径不存在） | 按 H12 阻断，交用户处理 |
+
+后续 Step 4 / 7 / 11–13 的证据统一写 `evidence_sha`（字段定义见 `./policies/test-execution.md`）。
 
 | 情况 | 动作 |
 |------|------|
@@ -380,76 +386,49 @@ node "$PLUGIN_ROOT/scorers/test-coverage-scorer.mjs"
 
 **覆盖率产物缺失**（项目的单测命令没开覆盖率）：记 `reason: 无覆盖率产物`，该维按缺失写入报告 —— **不得伪造分数**，也**不为它改项目的单测命令**（开不开覆盖率是项目侧决定）。
 
-#### 8.2 聚合写入 metrics
+#### 8.2 聚合写入 metrics（脚本执行，禁止手拼 JSON / 手算加权）
+
+**聚合与落盘由一个脚本一次完成**（唯一出处，本技能不内联副本）：脚本自行依次运行 5 个 scorer（Step 6.2 的 4 个 + 本步 8.1 的 `test-coverage`，cwd = 仓库根）、按 `scorer.weights` 加权、写 `.polaris/metrics/<UTC 时间戳>-metrics.json`（每次新文件，不覆盖历史）：
 
 ```bash
-mkdir -p .polaris/metrics
-TS=$(date -u +%Y%m%d-%H%M%S)
-# 写入 .polaris/metrics/${TS}-metrics.json
+AGG=$(node "$PLUGIN_ROOT/scripts/metrics-aggregate.mjs" "$REPO_ROOT" \
+  --task-id "$task_id" \
+  --audit-violations <Step 6.1 的 violations> \
+  --audit-total <Step 6.1 的 total_checks，无明确分母填 1>)
+AGG_EXIT=$?
 ```
 
-单文件结构：
+- stdout 一行 JSON：`metrics_path` / `timestamp` / `task_id` / `mode`（`solo|team`，取 config `kind`）/ `overall_score` / `score_level`（`high|low`）/ `blocked`（team 且 low 时 true）/ `scorers[]`（规范名：`audit-violation-rate` / `constitution-violation-count` / `test-coverage` / `complexity` / `doc-sync`，各含 `score` / `reason`）/ `missing_scorers` / `warnings`
+- `audit.violations` / `audit.total_checks` 来自 **Step 6.1** Constitution 审计，由本技能经参数传入
 
-```json
-{
-  "timestamp": "20260525-074800",
-  "task_id": "<task_id>",
-  "mode": "solo",
-  "audit": {
-    "violations": 0,
-    "total_checks": 12
-  },
-  "overall_score": 90,
-  "scorers": [
-    {"scorer":"audit-violation-rate","score":100,"reason":"..."},
-    {"scorer":"constitution-violation-count","score":100,"reason":"..."},
-    {"scorer":"test-coverage","score":85,"reason":"..."},
-    {"scorer":"complexity","score":78,"reason":"..."},
-    {"scorer":"doc-sync","score":92,"reason":"..."}
-  ]
-}
-```
+| `AGG_EXIT` | 动作 |
+|---|---|
+| `0` | 从 `AGG` 取 `overall_score` / `score_level` / `scorers[]`，进 8.3 写 state |
+| `1`（scorer 缺失或执行失败） | **不得伪造分数**。decision-point：A 阻断并提示补齐 scorers / B 用户接受「scorer 跳过」且仅当 mode≠team blocking 策略要求时方可继续（team + 强制 scorer 时只允许 A）；选 B → 加 `--allow-missing` 重跑（缺失项不参与 overall，`missing_scorers` 留痕） |
 
-> `audit.violations` / `audit.total_checks` 来自 **Step 6.1** Constitution 审计。
-> 本步的 `scorers[]` 由**两块**拼成：Step 6.2 的 4 个 + 本步 8.1 的 `test-coverage`。
+#### 8.3 写入 state（值一律取自脚本输出，不得自算）
 
-#### 8.3 Overall Score 加权聚合
-
-```
-overall_score = round( Σ(score_i × w_i) / Σ(w_i) )
-```
-
-- `w_i` 取自配置 `[scorer.weights]`（`.polaris/config.yaml` 或项目约定文件）；整段缺失 → 全部 `1.0`
-- `w_i = 0` → 该 scorer 不参与 overall，但仍写入 `scorers[]`
-- `Σ(w_i) = 0` → `overall_score = 0`，reason 注明「所有 scorer 权重为 0」
-- 负权重 → 按 `1.0` 处理并警告
-
-写入（走脚本；`scorer_results` 用 JSON 字面量一次写入）：
+加权公式与权重规则（缺失 1.0 / 负权重按 1.0 并告警 / 0 不参与 / Σw=0 → 0）已由脚本实现，本技能不再复述与手算。写入（走脚本；`scorer_results` 用脚本输出的 `scorers[]` JSON 字面量一次写入）：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
-  --set runtime.verify.overall_score=<N> \
-  --set 'runtime.verify.scorer_results=[{"scorer":"<name>","score":<0-100>,"reason":"<text>"}]'
+  --set runtime.verify.overall_score=<AGG 的 overall_score> \
+  --set 'runtime.verify.scorer_results=<AGG 的 scorers[] JSON 字面量>'
 ```
 
-#### 8.4 得分等级
+#### 8.4 得分等级（脚本已判定，本步只消费与落盘）
 
-```
-if kind == solo:
-  score_level = (overall_score < thresholds.solo.warn_below) ? "low" : "high"
-else:  # team
-  score_level = (overall_score < thresholds.team.block_below) ? "low" : "high"
-```
+`score_level` 已在 8.2 由脚本算出（solo 阈值 `thresholds.solo.warn_below` 缺省 60；team 阈值 `thresholds.team.block_below` 缺省 70），本步**不得重判**：
 
 - **solo**：低分仅告警，可继续验证（完整验证倾向）
-- **team**：低分 → `runtime.verify.blocked: true`，需用户 override（记 overrides.log）后才可继续；未 override 禁止出口通过
+- **team**：低分（`blocked=true`）→ `runtime.verify.blocked: true`，需用户 override（记 overrides.log）后才可继续；未 override 禁止出口通过
 
 写入（走脚本）：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
-  --set runtime.verify.score_level=<high|low>
+  --set runtime.verify.score_level=<AGG 的 score_level>
 ```
 
 **本步只产出 `score_level`** —— 「规模小但得分低 → 升格」的判定在 Step 9 消费它（不在此处改模式）。

@@ -9,7 +9,9 @@ import {
   workflowTaskKindErrorMessage,
   type WorkflowTaskKind,
 } from '../../core/config/workflow-state.js';
-import { runTasksLint } from '../../core/hooks/tasks-lint.js';
+import { runTasksLint, runTasksReport } from '../../core/hooks/tasks-lint.js';
+import { runWorkspaceFingerprint } from '../../core/hooks/workspace-fingerprint.js';
+import { runMetricsAggregate } from '../../core/hooks/metrics-aggregate.js';
 import { GitFlow } from '../../core/hooks/git-flow.js';
 import { create, removeWorktree } from '../../core/hooks/worktree.js';
 import { draftCreateCommand } from './draft-create.js';
@@ -19,10 +21,64 @@ import { taskInitCommand } from './task-init.js';
 
 export { draftCreateCommand, intentionValidateCommand, taskInitCommand, taskFinalizeCommand };
 
-/** tasks-lint */
-export async function tasksLintCommand(filePath: string): Promise<void> {
+/** tasks-lint（--report 时输出结构查询 JSON，供 build Step 2 / 4 / 6 消费） */
+export async function tasksLintCommand(
+  filePath: string,
+  options: { report?: boolean } = {},
+): Promise<void> {
+  if (options.report === true) {
+    const result = await runTasksReport(filePath);
+    if (result.report) {
+      console.log(JSON.stringify(result.report));
+    }
+    if (result.message) {
+      console.error(`[tasks-lint] ${result.message}`);
+    }
+    if (result.exitCode !== 0) process.exitCode = result.exitCode;
+    return;
+  }
   const result = await runTasksLint(filePath);
   console.log(JSON.stringify({ pass: result.pass, violations: result.violations }));
+  if (result.exitCode !== 0) process.exitCode = result.exitCode;
+}
+
+/** workspace-fingerprint：登记工作区状态，产出 verify 证据链的 evidence SHA */
+export async function workspaceFingerprintCommand(repoRoot: string): Promise<void> {
+  const result = await runWorkspaceFingerprint(repoRoot);
+  if (result.payload) {
+    console.log(JSON.stringify(result.payload));
+  }
+  if (result.message) {
+    console.error(`[workspace-fingerprint] ${result.message}`);
+  }
+  if (result.exitCode !== 0) process.exitCode = result.exitCode;
+}
+
+/** metrics-aggregate：聚合 5 个 scorer、算 overall / score_level 并落盘 metrics 文件 */
+export async function metricsAggregateCommand(
+  repoRoot: string,
+  options: {
+    taskId: string;
+    auditViolations: number;
+    auditTotalChecks: number;
+    pluginRoot?: string;
+    allowMissing?: boolean;
+  },
+): Promise<void> {
+  const result = await runMetricsAggregate({
+    repoRoot,
+    taskId: options.taskId,
+    auditViolations: options.auditViolations,
+    auditTotalChecks: options.auditTotalChecks,
+    pluginRoot: options.pluginRoot,
+    allowMissing: options.allowMissing === true,
+  });
+  if (result.payload) {
+    console.log(JSON.stringify(result.payload));
+  }
+  if (result.message) {
+    console.error(`[metrics-aggregate] ${result.message}`);
+  }
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
 }
 

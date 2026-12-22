@@ -32,6 +32,8 @@ import {
   intentionValidateCommand,
   worktreeCreateCommand,
   worktreeRemoveCommand,
+  workspaceFingerprintCommand,
+  metricsAggregateCommand,
 } from '../commands/hooks/hooks-rest.js';
 
 /** hooks/scripts 薄包装经 `_polaris-cli.mjs` 追加的平台选项 */
@@ -318,10 +320,58 @@ export function registerRuntimeCommands(program: Command): void {
     .command('tasks-lint')
     .description('Lint tasks.md for plan/tasks gate')
     .argument('<file>', 'path to tasks.md')
+    .option(
+      '--report',
+      '结构查询模式：输出批次 / 未完成顶层任务数 / 复选框状态 JSON（build Step 2 / 4 / 6 消费）',
+    )
     .option(...PLATFORM_OPTION)
-    .action(async (file: string) => {
-      await tasksLintCommand(file);
+    .action(async (file: string, options: { report?: boolean }) => {
+      await tasksLintCommand(file, { report: options.report === true });
     });
+
+  program
+    .command('workspace-fingerprint')
+    .description(
+      '登记工作区状态：HEAD SHA + 脏文件数（排除 .polaris）+ 未提交改动指纹 → evidence SHA（verify Step 2）',
+    )
+    .argument('<repo_root>', 'repository root（worktree 模式即 worktree 根）')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string) => {
+      await workspaceFingerprintCommand(repoRoot);
+    });
+
+  program
+    .command('metrics-aggregate')
+    .description(
+      '聚合 5 个 scorer、按 scorer.weights 加权算 overall_score 与 score_level，落盘 .polaris/metrics/<ts>-metrics.json（verify Step 8）',
+    )
+    .argument('<repo_root>', 'repository root（worktree 模式即 worktree 根）')
+    .requiredOption('--task-id <id>')
+    .requiredOption('--audit-violations <n>', 'Step 6.1 Constitution 审计违规数')
+    .requiredOption('--audit-total <n>', 'Step 6.1 Constitution 审计核对项总数（无分母填 1）')
+    .option('--plugin-root <path>', '缺省 <repo_root>/.polaris/skills/polaris')
+    .option('--allow-missing', '用户批准跳过缺失 scorer 时放行（缺失项不参与 overall，结果留痕）')
+    .option(...PLATFORM_OPTION)
+    .action(
+      async (
+        repoRoot: string,
+        options: {
+          taskId: string;
+          auditViolations: string;
+          auditTotal: string;
+          pluginRoot?: string;
+          allowMissing?: boolean;
+        },
+      ) => {
+        await metricsAggregateCommand(repoRoot, {
+          taskId: options.taskId,
+          auditViolations: Number(options.auditViolations),
+          auditTotalChecks: Number(options.auditTotal),
+          pluginRoot: options.pluginRoot,
+          allowMissing: options.allowMissing === true,
+        });
+      },
+    );
 
   program
     .command('constitution-validity')

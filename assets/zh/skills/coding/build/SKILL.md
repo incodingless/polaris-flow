@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}build
 description: "按已评审的实施计划 tasks.md 完成编码实现。当用户要求按计划写代码、实施某个 change、开始编码时使用。不要用于：改需求（走 specify）、改计划（走 tasks）、验收与测试（走 verify）。"
-version: 0.9
+version: 0.10
 ---
 
 # Polaris 工作流 - 阶段：构建（build）
@@ -97,7 +97,26 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 
 `review_mode` 按 2.2 分级映射派生并**弹单选确认**（推荐项 = 派生值）。推荐规则**只能说明，不能代选**。用户答复前不得预写 `build_mode`。
 
-> **判断口径（本步 2.1 / 2.3 的阈值通用）**：`未完成顶层任务数` = tasks.md 中**实施任务组**（除最后一组 Documentation Sync 外）里尚未勾选 `[ ]` 的**顶层任务 `N.M`** 条数。不计子步骤（`N.M.k`）、不计组标题（`## N.`）、**不计 Documentation Sync 组**（收尾文档同步，不参与派发 / 分批决策）。
+> **判断口径（本步 2.1 / 2.3、Step 4 批次派发、Step 6 出口校验通用）**：一律由脚本查询，**禁止在提示词里手工数数**。进入本步前先取一次结构报告（后续各步复用；`tasks.md` 被改写后重取）：
+>
+> ```bash
+> # 仓库根 = worktree_path 非空取 worktree，否则主仓
+> TASKS_REPORT=$(node "$PLUGIN_ROOT/scripts/tasks-lint.mjs" "<仓库根>/openspec/changes/$task_id/tasks.md" --report)
+> REPORT_EXIT=$?
+> ```
+>
+> stdout 为一行 JSON，本技能消费的字段：
+>
+> | 字段 | 含义 |
+> |---|---|
+> | `impl.unchecked_tasks` | **未完成顶层任务数** = 实施任务组（除 Documentation Sync 外）里未勾选的顶层任务 `N.M` 条数（不计子步骤 `N.M.k`、不计组标题） |
+> | `impl.unchecked_top_ids` | 上述未完成任务的编号清单 |
+> | `batches[]` | 批次清单：`num` / `is_doc_sync` / `top_tasks[]`（`id` + `checked`）/ `top_checked` / `top_total` / `done`（本批顶层任务全勾） |
+> | `doc_sync` | Documentation Sync 组（`is_doc_sync=true` 的批次） |
+> | `checkbox.all_done` | 全文档**任意**复选框（含子步骤与 Documentation Sync）无未勾选 |
+> | `checkbox.unchecked_items[]` | 全部未勾选项（`id` + `kind`=task\|subtask + `label`），出口校验失败时直接列它 |
+>
+> `REPORT_EXIT=1`（文件缺失）→ 阻断：报告 `tasks.md` 不存在，回 tasks 阶段或按用户指示处理。
 
 > **续跑（`tweak` 档）**：`runtime.build.build_mode` / `review_mode` 已存在则沿用；缺则按上表补写，**不询问**。
 
@@ -108,10 +127,10 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 | **A**（推荐多数情况） | `subagent_dispatch` | 主代理只编排；按 tasks.md 批次逐批派发实现子代理中跑 `/opsx:apply`（见 Step 4） |
 | **B** | `inline` | 主代理在本会话执行 `/opsx:apply`（仍须注入点 C） |
 
-**推荐规则**（附在选项旁）：
+**推荐规则**（附在选项旁；`未完成顶层任务数` 取 `TASKS_REPORT` 的 `impl.unchecked_tasks`）：
 
-- 未完成顶层任务数 ≥ 3 → 推荐 **A**
-- 未完成顶层任务数 ≤ 2 且无跨模块依赖 → 推荐 **B**
+- `impl.unchecked_tasks` ≥ 3 → 推荐 **A**
+- `impl.unchecked_tasks` ≤ 2 且无跨模块依赖 → 推荐 **B**
 - hotfix / 极小改动路径 → 推荐 **B**
 
 写入（走脚本，**禁止**直接编辑 `state.yaml`）：
@@ -169,10 +188,10 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 | **否**（默认推荐） | `false` | 单批派发：一个 subagent 一次跑完整份 tasks.md（任务少时更省协调开销） |
 | **是** | `true` | 分批派发：按 tasks.md 的 `## N.` 批次逐批派发 subagent，每批一个（任务多、防单个 subagent 上下文溢出时） |
 
-**推荐规则**（附在选项旁）：
+**推荐规则**（附在选项旁；取 `TASKS_REPORT` 的 `impl.unchecked_tasks`）：
 
-- 未完成顶层任务数 ≥ 8 → 推荐**是**
-- 未完成顶层任务数 < 8 → 推荐**否**
+- `impl.unchecked_tasks` ≥ 8 → 推荐**是**
+- `impl.unchecked_tasks` < 8 → 推荐**否**
 
 写入（走脚本；与 2.2 可合并为同一条 `set`，第 2 轮答案到齐后再写）：
 
@@ -262,23 +281,25 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 2. **派发一个 fresh subagent**（复用 Step 3 的 `dispatch` 结论），`prompt` = 组装结果。运行期间**不得干预**，只收最终汇报。
 3. **出口强校验**（主代理；与 4.A.2 第 3 步同口径，不靠 implementer 自述）：
-   - 汇报 `status=completed` 且本次实施数 = 总任务数？
+   - 重跑 `--report`：本批（唯一实施批）`done=true` 且无越界（其余批次勾选集合 = 派发前快照）？
    - 无越界：未改动 tasks.md 各任务 Files 之外的文件？
    - 不通过 → **阻断**：列出不通过项，纠正后再继续；不静默吞掉。
 4. 收汇报后**不写** `current_batch`，进 Step 5。
 
 ##### 4.A.2 逐批循环（`batch_dispatch=true`）
 
-**解析批次**：读 `tasks.md`，识别 `## N.` 组标题 → 批次序列 `1..K`（K = 组数；最后一组是 Documentation Sync）。批次号 N = 组标题序号，与 tasks 阶段「执行批次」一一对应。
+**解析批次**：从 `TASKS_REPORT` 的 `batches[]` 取批次序列（`is_doc_sync=true` 的组 = Documentation Sync，排在最后；批次号 N = `num`，与 tasks 阶段「执行批次」一一对应）。`tasks.md` 被改写过时**重跑 `--report`** 再解析，不得沿用旧报告。
 
 **确定起点**：读 `state.yaml` 的 `runtime.build.current_batch`（不存在 / 空 = 从 1；续跑从该值继续）。
+
+**派发前快照**：每批派发前记录 `batches[]` 里**该批之后**所有批次的已勾选顶层任务 id 集合（含已 `done` 的批次）——本批出口强校验的越界比对基准。
 
 从 `current_batch` 到 K，按批号顺序，对每批 N：
 
 1. **组装本批专属 implementer prompt**（先 `read_file "./assets/implementer-prompt.md"`，用「实施范围」块的**分批派发**行）：
    - `<task_id 或省略>` → Step 1 的 `task_id`（方括号命令写成 `/opsx:apply <task_id>`）
    - `<批次号>` → N
-   - `<本批编号范围>` → `N.1 ~ N.M`（本组全部顶层任务编号）
+   - `<本批编号范围>` → 本批 `top_tasks[].id` 的首尾（如 `N.1 ~ N.M`）
    - `<上游 Consumes 摘要>` → 本批任务 `Interfaces.Consumes` 汇总（上游批次已 Produces 的符号 / 路径，写全签名，让 subagent 无需重读上游实现）
    - 末尾追加（若模板未含）：
 
@@ -293,10 +314,10 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 2. **派发一个 fresh subagent**（复用 Step 3 的 `dispatch` 结论），`prompt` = 组装结果。运行期间**不得干预**，只收最终汇报。
 
-3. **本批出口强校验**（主代理；方案 D3 命门，自律不可靠）：
-   - 本批 `N.1 ~ N.M` 全部已勾选？
-   - 无越界：未勾选 `> N.M` 的后续批次任务；未改动本批 Files 之外的文件？
-   - 越界 → **阻断**：列出越界项，纠正（撤销越界勾选 / 回退越界改动；若受影响组的「批次时间行」已含「· 完成 <时间戳>」，一并移除完成段）后再继续；不静默吞掉。
+3. **本批出口强校验**（主代理；方案 D3 命门，自律不可靠。**以脚本报告为据，不靠 subagent 自述**——重跑 `--report` 取新报告）：
+   - 本批 `done=true`（`top_tasks` 全部 `checked`）？未勾的编号 = 新报告中本批 `top_tasks` 里 `checked=false` 的 `id`
+   - 无越界：编号 > N 的批次中，已勾选的顶层任务 id 集合**不得超出派发前快照**（多出的即越界勾选）
+   - 不通过 → **阻断**：列出越界项，纠正（撤销越界勾选 / 回退越界改动；若受影响组的「批次时间行」已含「· 完成 <时间戳>」，一并移除完成段）后再继续；不静默吞掉。
 
 4. 落盘批次游标（走脚本，**禁止**直接编辑 `state.yaml`）：
 
@@ -379,10 +400,10 @@ implementer **没有**返回最终汇报（未返回 / 超时 / 宿主报错）�
 
 ### Step 6：出口校验 + 推进阶段
 
-校验（全部通过才能完成）：
+校验（全部通过才能完成；1 / 2 以**重跑 `--report` 的最新报告**为准，不靠汇报相加）：
 
-1. `tasks.md` 中**不存在** `- [ ]`（任意未勾选 → 未完成）；`subagent_dispatch` 时在**全部批次结束**后统一校验，不是每批后
-2. apply 完成：`subagent_dispatch` 时**每个批次**的 subagent 均汇报 `status=completed`、各批完成数合计 = 总任务数、且**无越界**（未勾选本批编号之外的任务）；`inline` 时 apply 输出含 `Implementation Complete` 类摘要；经续跑（paused 恢复 / 派发失败重派）时完成数**以 `tasks.md` 勾选状态为准**，不按各次汇报相加（续跑的汇报只含剩余任务数）
+1. `TASKS_REPORT` 的 `checkbox.all_done=true`（任意 `- [ ]` —— 含子步骤与 Documentation Sync —— 均视为未完成）；`subagent_dispatch` 时在**全部批次结束**后统一校验，不是每批后。失败 → 从 `checkbox.unchecked_items[]` 列出未完成编号
+2. apply 完成：`subagent_dispatch` 时**每个批次**的 subagent 均汇报 `status=completed`、且**无越界**（Step 4.A.2 第 3 步的脚本比对已逐批做）；完成数取报告 `top.checked` / `top.total`；`inline` 时 apply 输出含 `Implementation Complete` 类摘要；经续跑（paused 恢复 / 派发失败重派）时完成数**以报告勾选状态为准**，不按各次汇报相加（续跑的汇报只含剩余任务数）
 3. 未违反 HARD-GATE（未在 apply 外手写实现；`subagent_dispatch` 时已做过 probe —— 退化转 inline 的已在 Step 3 改写 state，不会以 `subagent_dispatch` 的身份到达本步）
 4. Step 5 已处理（执行完毕 / 合法跳过 / 用户已确认接受风险）
 
@@ -426,6 +447,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 ```
 
 - ⚠️ `final_review` **只能**取上表四值之一：`done` / `skipped:off` / `skipped:<reason>` / `accepted_risk`；**禁止自由文本**（修复轮次、F× 明细等过程信息写 verify 报告或输出话术，不进 state）。
+- ⚠️ `completed_tasks` / `total_tasks` 取最新 `--report` 的 `top.checked` / `top.total`（脚本口径，不手工数）。
 
 输出：
 

@@ -31,10 +31,10 @@ function section(content: string, start: string, end: string): string {
 }
 
 describe('coding build 技能派发契约', () => {
-  it('build 技能版本按 minor 升级到 0.9', async () => {
+  it('build 技能版本按 minor 升级到 0.10', async () => {
     const content = await readAsset(buildSkillPath);
 
-    expect(content).toMatch(/^version: 0\.9$/m);
+    expect(content).toMatch(/^version: 0\.10$/m);
   });
 
   it('Step 2 分两轮询问：2.3 依赖 2.1 的答案，不得与 2.1 同轮发出', async () => {
@@ -125,12 +125,16 @@ describe('coding build 技能派发契约', () => {
     expect(batched).toContain('**本批出口强校验**');
   });
 
-  it('Step 6 完成数口径：续跑后以勾选状态为准，不按汇报相加', async () => {
+  it('Step 6 完成数口径：续跑后以报告勾选状态为准，不按汇报相加', async () => {
     const content = await readAsset(buildSkillPath);
     const exitCheck = section(content, '### Step 6：出口校验 + 推进阶段', '**硬阻断**');
 
+    // 校验以 tasks-lint --report 的脚本报告为准，不靠 AI 数数
+    expect(exitCheck).toContain('`checkbox.all_done=true`');
+    expect(exitCheck).toContain('`checkbox.unchecked_items[]`');
+    expect(exitCheck).toContain('`top.checked` / `top.total`');
     expect(exitCheck).toContain('经续跑（paused 恢复 / 派发失败重派）');
-    expect(exitCheck).toContain('**以 `tasks.md` 勾选状态为准**');
+    expect(exitCheck).toContain('**以报告勾选状态为准**');
     expect(exitCheck).toContain('不按各次汇报相加');
   });
 
