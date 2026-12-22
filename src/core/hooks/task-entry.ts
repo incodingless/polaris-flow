@@ -231,16 +231,6 @@ async function createTask(
     };
   }
 
-  // Polaris 的分支管理建立在 git-flow 之上：每个任务一个功能分支、起点 develop。
-  // 未初始化就建任务，specify 出口无分支可建，所以在这里拦下并提示人工初始化
-  // （`git flow init` 是交互式的分支模型配置，不代跑）。
-  if (!GitFlow.for(repoRoot).isInitialized()) {
-    return {
-      exitCode: 3,
-      message: '项目未做 git flow 初始化，请先人工执行 git flow init 完成初始化后再新建任务',
-    };
-  }
-
   const created = await init(repoRoot, kind, {});
   // 磁盘上有未注册的 draft 残留（目录建了、游标漏 append）—— 不替用户裁决，交出列表
   if (created.exitCode === 1 && created.payload?.status === 'existing') {
@@ -264,12 +254,25 @@ async function createTask(
     return { exitCode: 2, message: 'task-init 未返回 task_id' };
   }
 
+  // git 分支模型快照：任务创建时探测一次并落盘，**任务生命周期内冻结**（裁定 2026-12-22）——
+  // flow = 已启用 git-flow（功能分支起点 develop、前缀读配置）；bare = 简单分支模式（起点为主干）。
+  // 在途任务不随后续启用 / 失效 git-flow 切换；中途启用只对新建任务生效。
+  const gitFlow = GitFlow.for(repoRoot);
+  const flowConfig = gitFlow.readConfig();
+  const branchMode = flowConfig ? 'flow' : 'bare';
+  // 主干名：flow 模式取生产分支配置值；bare 模式探测主干（origin/HEAD → 本地 main → master），探测不到留空
+  const mainBranch = flowConfig ? flowConfig.master : (gitFlow.resolveMainBranch() ?? '');
+
   const wroteMode = await runTaskStateEntry({
     op: 'set',
     repoRoot,
     taskId,
     kind,
-    sets: [`workflow.mode=${mode}`],
+    sets: [
+      `workflow.mode=${mode}`,
+      `git.branch_mode=${branchMode}`,
+      `git.main_branch=${mainBranch}`,
+    ],
     skill: 'intake',
   });
   if (wroteMode.exitCode !== 0) {

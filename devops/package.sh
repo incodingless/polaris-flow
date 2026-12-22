@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Polaris Flow 离线安装包打包脚本（维护者侧）。
 #
-# 产出 releases/release-<version>-<YYYYMMDD>/ 目录（安装介质），可整体 zip 后分发给内网用户：
-#   releases/release-<version>-<YYYYMMDD>/
+# 产出（Nexus 辅助模式，releases/release-<version>-<YYYYMMDD>/）与纯离线模式
+# （releases/pre/pre-<version>-<YYYYMMDD>/）目录结构一致，以纯离线介质为例：
+#   releases/pre/pre-<version>-<YYYYMMDD>/
 #   ├─ install.sh            # 与 scripts/ 同源（构建时拷入，不 fork）
 #   ├─ install.ps1
 #   ├─ config.ini            # 扁平 KEY=VALUE（用户可编辑）
@@ -18,8 +19,18 @@
 #      ├─ superpowers-<ver>.tgz   # 源码目录 tar 产物（安装时由 preseed 解包）
 #      └─ bundled-skills/         # 附带技能（archify / diagram-design），随包分发给用户
 #
-# 适用边界：内网可达 Nexus、公网 GitHub 不可达。.tgz 的第三方依赖仍走 config.ini
-# 里的 npm registry，所以 bundle 不是纯离线件。
+# 两种模式：
+# - 默认（Nexus 辅助）：内网可达 Nexus、公网 GitHub 不可达。polaris 本体由 install.sh
+#   从 Nexus `npm install -g`；.tgz 的第三方依赖仍走 config.ini 里的 npm registry，
+#   所以 bundle 不是纯离线件。产物：releases/release-<version>-<YYYYMMDD>/。
+# - --full-offline（纯离线）：**不依赖 Nexus**，用于测试验证。polaris 本体从当前仓库
+#   构建并 `npm pack`，三件 npm 包（polaris-flow / openspec / codegraph）经
+#   bundle-deps.mjs 把运行时依赖闭包打进 tgz（bundledDependencies），install.sh 检测到
+#   components/polaris-flow-*.tgz 时改走本地 tgz + `--offline` 安装，config.ini 的
+#   POLARIS_NPM_REGISTRY 留空且不写 ~/.npmrc——安装全程不访问 npm registry。
+#   产物：releases/pre/pre-<version>-<YYYYMMDD>/（预发布介质，与正式发版包分目录）。
+#   ⚠️ codegraph 平台二进制是 optionalDependencies 且单平台 ~300MB，只打打包机当前平台；
+#      异平台机器上 codegraph 装不上，init 按 recommended 级降级（不失败）。
 #
 # ⚠️ 与 `src/core/deps/registry.ts` 的依赖登记表保持同步：
 #   - `github-copy` 类依赖（附带技能）：把源放进 devops/vendor/bundled-skills/<id>/ 即可，
@@ -40,15 +51,19 @@
 #   bash devops/package.sh --openspec 1.14.3 --codegraph 1.6.2
 #   bash devops/package.sh --refresh           # 忽略 vendor 缓存，强制重新拉取组件
 #   bash devops/package.sh --zip               # 额外打 release-<version>-<YYYYMMDD>.zip
+#   bash devops/package.sh --full-offline      # 纯离线包：构建本仓库 + 依赖闭包入包，不依赖 Nexus
 #
 # 可选参数:
 #   --openspec <ver>     钉 OpenSpec 版本（默认 latest）
 #   --codegraph <ver>    钉 Codegraph 版本（默认 latest）
 #   --superpowers <ref>  superpowers 的 tag/分支（默认自动取 >= minVersion 的最新 tag）
 #   --registry <url>     npm pack 拉包源，同时作为 config.ini 的默认 npm-registry
-#   --out <dir>          输出目录（默认 releases/release-<version>-<YYYYMMDD>/）
+#                        （--full-offline 下仅作构建期闭包拉取源，config.ini 恒留空）
+#   --out <dir>          输出目录（默认按模式：releases/release-… / releases/pre/pre-…）
 #   --refresh            忽略 vendor 缓存，强制重新 clone superpowers + npm pack
 #   --zip                打包完成后生成 <out>.zip
+#   --full-offline       纯离线模式：构建 polaris 本体并把三件 npm 包的依赖闭包打进 tgz
+#   --skip-build         （仅 --full-offline）跳过 pnpm install + 构建，要求 dist 已存在
 
 set -euo pipefail
 
@@ -65,12 +80,14 @@ OPENSPEC_VERSION=""
 CODEGRAPH_VERSION=""
 SUPERPOWERS_REF=""
 REGISTRY="${NPM_REGISTRY:-$DEFAULT_REGISTRY}"
-# 默认输出目录：releases/ 下按版本号与生成日期建子目录（release-<version>-<YYYYMMDD>），`--out` 可显式覆盖
+# 默认输出目录在参数解析后按模式计算（releases/release-… 或 releases/pre/pre-…），`--out` 可显式覆盖
 pkg_version="$(node -p "require('./package.json').version" 2>/dev/null || echo unknown)"
 build_date="$(date +%Y%m%d%H%M%S)"
-OUT_DIR="releases/release-${pkg_version}-${build_date}"
+OUT_DIR=""
 DO_ZIP=false
 REFRESH=false
+FULL_OFFLINE=false
+SKIP_BUILD=false
 
 # 内置/缓存组件目录（均不提交 git，见 .gitignore 的 devops/vendor/*）
 VENDOR_DIR="$ROOT/devops/vendor"
@@ -89,9 +106,13 @@ usage() {
   --codegraph <ver>     钉 Codegraph 版本（默认 latest）
   --superpowers <ref>   superpowers 的 tag/分支（默认自动取 >= minVersion 的最新 tag）
   --registry <url>      npm pack 拉包源 + config.ini 默认 npm-registry
-  --out <dir>           输出目录（默认 releases/release-<version>-<YYYYMMDD>/）
+                        （--full-offline 下仅作构建期闭包拉取源，config.ini 恒留空）
+  --out <dir>           输出目录（默认按模式：releases/release-<版本>-<日期>/ 或
+                        releases/pre/pre-<版本>-<日期>/）
   --refresh             忽略 vendor 缓存，强制重新拉取组件
   --zip                 打包完成后生成 <out>.zip
+  --full-offline        纯离线模式：构建 polaris 本体 + 依赖闭包入包，不依赖 Nexus
+  --skip-build          （仅 --full-offline）跳过 pnpm install + 构建，要求 dist 已存在
   -h|--help             显示帮助
 EOF
 }
@@ -105,15 +126,47 @@ while [ $# -gt 0 ]; do
     --out) OUT_DIR="${2:?缺少目录}"; shift 2 ;;
     --refresh) REFRESH=true; shift ;;
     --zip) DO_ZIP=true; shift ;;
+    --full-offline) FULL_OFFLINE=true; shift ;;
+    --skip-build) SKIP_BUILD=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "未知参数: $1（--help 查看用法）" ;;
   esac
 done
 
+# 默认输出目录按模式区分：纯离线包是测试验证用预发布介质，走 releases/pre/pre-…；
+# Nexus 辅助模式是正式发版介质，维持 releases/release-…。--out 显式指定时不套用默认。
+if [ -z "$OUT_DIR" ]; then
+  if [ "$FULL_OFFLINE" = true ]; then
+    OUT_DIR="releases/pre/pre-${pkg_version}-${build_date}"
+  else
+    OUT_DIR="releases/release-${pkg_version}-${build_date}"
+  fi
+fi
+
 # 环境校验：git / npm / node 均为打包必需
 command -v git >/dev/null 2>&1 || die "缺少 git"
 command -v npm >/dev/null 2>&1 || die "缺少 npm"
 command -v node >/dev/null 2>&1 || die "缺少 node"
+
+# --- 纯离线模式：构建 polaris 本体（产物 dist/ 是 npm pack 的主体） ---
+# --skip-build 供「刚构建完只想重新组包」的场景跳过重复构建，但 dist 缺失时仍拒绝。
+if [ "$FULL_OFFLINE" = true ]; then
+  if [ "$SKIP_BUILD" = true ]; then
+    [ -f "$ROOT/dist/cli/index.js" ] || die "--skip-build 但 dist/cli/index.js 不存在，先构建（node devops/build.js）"
+  else
+    if [ ! -d "$ROOT/node_modules" ]; then
+      command -v pnpm >/dev/null 2>&1 || die "缺少 pnpm（构建需要），或改用 --skip-build 复用已有 dist"
+      info "pnpm install（含 prepare 构建）..."
+      pnpm install
+    fi
+    if [ ! -f "$ROOT/dashboard/node_modules/vite/bin/vite.js" ]; then
+      info "安装 Dashboard 前端依赖..."
+      npm --prefix "$ROOT/dashboard" install
+    fi
+    info "构建 polaris-flow..."
+    node "$ROOT/devops/build.js" || die "构建失败"
+  fi
+fi
 
 # semver_ge a b → 退出码 0 表示 a >= b（用 node 做语义化比较，跨平台稳定）
 semver_ge() {
@@ -165,9 +218,10 @@ latest_cached_version() {
   '
 }
 
-# npm pack 一个 CLI 包：优先用 vendor/components 缓存，无则 pack 并回填缓存；返回实际版本号
+# 确保某 CLI 包的官方 tgz 在 vendor/components 缓存里（无则 npm pack 并回填）；返回实际版本号。
+# 不做落位：产物是否进包、进包前要不要 bundle 化，由主流程按模式决定。
 pack_cli() {
-  local pkg="$1" pinned="$2" out_dir="$3" shortname="$4"
+  local pkg="$1" pinned="$2" shortname="$3"
   local version="$pinned"
   if [ -z "$version" ]; then
     version="$(npm view "$pkg" version --registry "$REGISTRY" 2>/dev/null)" \
@@ -176,7 +230,6 @@ pack_cli() {
   local cached="$COMPONENTS_VENDOR/${shortname}-${version}.tgz"
   if [ -f "$cached" ] && [ "$REFRESH" != true ]; then
     info "复用缓存 ${shortname}-${version}.tgz" >&2
-    cp "$cached" "$out_dir/"
   else
     info "npm pack ${pkg}@${version} ..." >&2
     mkdir -p "$COMPONENTS_VENDOR"
@@ -184,9 +237,22 @@ pack_cli() {
     packed="$(npm pack "$pkg@$version" --pack-destination "$COMPONENTS_VENDOR" --registry "$REGISTRY" 2>/dev/null | tail -1)"
     [ -n "$packed" ] || die "npm pack $pkg 失败"
     mv "$COMPONENTS_VENDOR/$packed" "$cached"
-    cp "$cached" "$out_dir/"
   fi
   echo "$version"
+}
+
+# 纯离线模式：把官方 tgz 的运行时依赖闭包打进包内（devops/bundle-deps.mjs），
+# 产物落到 OUT_DIR/components/（同名替换官方 tgz）。非离线模式则是原样拷入。
+place_component_tgz() {
+  local shortname="$1" version="$2"
+  local base="$COMPONENTS_VENDOR/${shortname}-${version}.tgz"
+  local dest="$OUT_DIR/components/${shortname}-${version}.tgz"
+  if [ "$FULL_OFFLINE" = true ]; then
+    node "$ROOT/devops/bundle-deps.mjs" "$base" --out "$dest" --registry "$REGISTRY" \
+      || die "bundle 化 ${shortname} 失败"
+  else
+    cp "$base" "$dest"
+  fi
 }
 
 # 主流程
@@ -293,9 +359,24 @@ else
   warn "补法：在有网环境跑到这一步——polaris init 会把缺的技能拉到 ~/.polaris/components/bundled-skills，再整体拷进 devops/vendor/bundled-skills"
 fi
 
-# --- 2/3. openspec / codegraph tarball ---
-openspec_version="$(pack_cli "$OPENSPEC_PACKAGE" "$OPENSPEC_VERSION" "$OUT_DIR/components" "openspec")"
-codegraph_version="$(pack_cli "$CODEGRAPH_PACKAGE" "$CODEGRAPH_VERSION" "$OUT_DIR/components" "codegraph")"
+# --- 1.75 polaris 本体（仅纯离线模式）：本仓库构建产物 npm pack + bundle 化 ---
+# Nexus 辅助模式不打本体——install.sh 从 Nexus 装；纯离线模式必须把本体带进包，
+# install.sh 检测到 components/polaris-flow-*.tgz 才会走本地安装。
+if [ "$FULL_OFFLINE" = true ]; then
+  info "npm pack polaris-flow（本仓库构建产物）..."
+  mkdir -p "$COMPONENTS_VENDOR"
+  packed="$(npm pack --ignore-scripts --pack-destination "$COMPONENTS_VENDOR" 2>/dev/null | tail -1)"
+  [ -n "$packed" ] || die "npm pack 本仓库失败（--ignore-scripts 不触发 prepare，请确认 dist 已构建）"
+  node "$ROOT/devops/bundle-deps.mjs" "$COMPONENTS_VENDOR/$packed" \
+    --out "$OUT_DIR/components/$packed" --registry "$REGISTRY" \
+    || die "bundle 化 polaris-flow 失败"
+fi
+
+# --- 2/3. openspec / codegraph tarball（纯离线模式下 bundle 化后落位） ---
+openspec_version="$(pack_cli "$OPENSPEC_PACKAGE" "$OPENSPEC_VERSION" "openspec")"
+codegraph_version="$(pack_cli "$CODEGRAPH_PACKAGE" "$CODEGRAPH_VERSION" "codegraph")"
+place_component_tgz openspec "$openspec_version"
+place_component_tgz codegraph "$codegraph_version"
 
 # --- 4. 组装 install.sh / install.ps1 / 预种脚本 ---
 cp "$ROOT/scripts/install.sh" "$OUT_DIR/install.sh"
@@ -303,6 +384,15 @@ cp "$ROOT/scripts/install.ps1" "$OUT_DIR/install.ps1"
 cp "$ROOT/devops/polaris-preseed.cjs" "$OUT_DIR/polaris-preseed.cjs"
 
 # --- 5. config.ini（扁平 KEY=VALUE，用户可编辑） ---
+# 纯离线包 POLARIS_NPM_REGISTRY 恒留空：install.sh 靠「键存在但值为空」识别纯离线模式，
+# 不写 --registry、不碰 ~/.npmrc；Nexus 辅助包则填打包时的 registry 供后续 npm 通道复用。
+if [ "$FULL_OFFLINE" = true ]; then
+  config_registry_line=""
+  config_registry_comment="# npm registry（npm 通道用）；纯离线包恒留空——依赖已全部打进 tgz，安装不访问 npm registry"
+else
+  config_registry_line="$REGISTRY"
+  config_registry_comment="# npm registry（npm 通道用）；留空 = 使用机器默认 ~/.npmrc"
+fi
 cat > "$OUT_DIR/config.ini" <<EOF
 # Polaris 离线安装包配置（KEY = VALUE，# 开头为注释，留空 = 使用默认值）
 # 用户可编辑；install.sh 会在安装时读取并写入 ~/.polaris/polaris.yaml 的 install: 段
@@ -310,8 +400,8 @@ cat > "$OUT_DIR/config.ini" <<EOF
 # GitHub 镜像基址（git clone 通道用）；留空 = 直连 github.com
 POLARIS_GITHUB_MIRROR =
 
-# npm registry（npm 通道用）；留空 = 使用机器默认 ~/.npmrc
-POLARIS_NPM_REGISTRY = $REGISTRY
+$config_registry_comment
+POLARIS_NPM_REGISTRY = $config_registry_line
 EOF
 
 # --- 6. bundle-manifest.json（版本清单） ---
@@ -321,16 +411,25 @@ PKG_VERSION="$pkg_version" \
 OPENSPEC_VERSION="$openspec_version" \
 CODEGRAPH_VERSION="$codegraph_version" \
 SUPERPOWERS_VERSION="$superpowers_version" \
+FULL_OFFLINE="$FULL_OFFLINE" \
 node -e '
 const fs = require("fs");
+const bundled = process.env.FULL_OFFLINE === "true";
+const npmType = bundled ? "tgz-bundled" : "tgz";
+const components = {
+  openspec: { version: process.env.OPENSPEC_VERSION, type: npmType },
+  codegraph: { version: process.env.CODEGRAPH_VERSION, type: npmType },
+  superpowers: { version: process.env.SUPERPOWERS_VERSION, type: "tgz" },
+};
+// 纯离线包的本体在 components/ 里（install.sh 靠文件名检测走本地安装）；Nexus 辅助包本体不在包内
+if (bundled) {
+  components["polaris-flow"] = { version: process.env.PKG_VERSION, type: "tgz-bundled" };
+}
 const m = {
   generated: new Date().toISOString(),
+  mode: bundled ? "full-offline" : "nexus-assisted",
   "polaris-flow": process.env.PKG_VERSION,
-  components: {
-    openspec: { version: process.env.OPENSPEC_VERSION, type: "tgz" },
-    codegraph: { version: process.env.CODEGRAPH_VERSION, type: "tgz" },
-    superpowers: { version: process.env.SUPERPOWERS_VERSION, type: "tgz" },
-  },
+  components,
 };
 fs.writeFileSync(process.env.MANIFEST, JSON.stringify(m, null, 2) + "\n");
 '
@@ -338,7 +437,7 @@ fs.writeFileSync(process.env.MANIFEST, JSON.stringify(m, null, 2) + "\n");
 # --- 6.5 使用者文档与变更记录（拷入 docs/releases 成品 + 仓库根 CHANGELOG，随包分发）---
 # 离线包自带「怎么装、怎么用」：安装手册（双平台）、命令使用说明、使用帮助、使用者速查卡。
 # 缺失只告警不中断 —— PDF 是本地生成物（.gitignore 排除），没有源文件的人打不出来，
-# 不应因此让整包打包失败。清单写死而非 glob：releases/release-<version>-<YYYYMMDD>/ 里出现别的文档不该被自动带出去。
+# 不应因此让整包打包失败。清单写死而非 glob：输出目录里出现别的文档不该被自动带出去。
 # 计数用标量而非 ${#arr[@]}：macOS 自带 bash 3.2 对空数组 + set -u 会报 unbound variable。
 DOCS_SRC="$ROOT/docs/releases"
 RELEASE_DOCS=(
@@ -398,15 +497,30 @@ fi
 
 info "完成:"
 echo "  install.sh/install.ps1/polaris-preseed.cjs"
-echo "  config.ini（npm-registry 默认 ${REGISTRY}）"
+if [ "$FULL_OFFLINE" = true ]; then
+  echo "  config.ini（纯离线：npm-registry 留空，安装不访问 registry）"
+else
+  echo "  config.ini（npm-registry 默认 ${REGISTRY}）"
+fi
 echo "  bundle-manifest.json"
 echo "  使用者文档 ${docs_count} 份: ${docs_copied:-无}"
 if [ "$changelog_copied" = true ]; then
   echo "  变更记录 CHANGELOG.md"
 fi
+if [ "$FULL_OFFLINE" = true ]; then
+  echo "  components/polaris-flow@${pkg_version}（tgz-bundled，断网可装）"
+fi
+if [ "$FULL_OFFLINE" = true ]; then
+  npm_tgz_type="tgz-bundled"
+else
+  npm_tgz_type="tgz"
+fi
 echo "  components/superpowers@${superpowers_version}（tgz）"
-echo "  components/openspec@${openspec_version}（tgz）"
-echo "  components/codegraph@${codegraph_version}（tgz）"
+echo "  components/openspec@${openspec_version}（${npm_tgz_type}）"
+echo "  components/codegraph@${codegraph_version}（${npm_tgz_type}）"
+if [ "$FULL_OFFLINE" = true ]; then
+  warn "codegraph 二进制只含当前平台（$(node -p 'process.platform')-$(node -p 'process.arch')），异平台安装时 init 会降级跳过"
+fi
 if [ "$DO_ZIP" = true ]; then
   echo "  ${OUT_DIR}.zip"
 fi

@@ -40,7 +40,7 @@ node bin/polaris.js --version
 - `polaris uninstall` — 卸载 Polaris 框架（全局程序本体），可选同步清理已注册项目
 - `polaris remove` — 将当前项目移出 Polaris 支持（移除项目内 Polaris 产物，范围可选，默认仅 Polaris 自有资产）
 
-`polaris init` 除安装工作流外，还会做三件事：项目尚未纳入 git 时，让你选主干分支名（`main` / `master`，`--yes` 下取 `main`）并执行 `git init`；在项目内创建工作树容器 `.worktree/`（每个任务的工作树放一个子目录；已登记进 `.git/info/exclude`，不进版本库）；结束时提示执行 `git flow init`（只提示，不代跑；未装 git-flow 时给出安装命令）。此外可生成项目级 AI 协作文档 `AGENTS.md`（供 CodeBuddy / Claude Code / Cursor 等读取）：交互时勾选，或传 `--agents`；生成前会探测项目技术栈与常用命令，已存在时提示覆盖（`--overwrite` 强制覆盖、`--skip-existing` / `--yes` 跳过）。
+`polaris init` 除安装工作流外，还会做三件事：项目尚未纳入 git 时，让你选主干分支名（`main` / `master`，`--yes` 下取 `main`）并执行 `git init`；在项目内创建工作树容器 `.worktree/`（每个任务的工作树放一个子目录；已登记进 `.git/info/exclude`，不进版本库）；结束时提示 `git flow init` 为可选项（只提示，不代跑；未装 git-flow 时给出安装命令。不启用时 Polaris 走简单分支模式——`feature/<task_id>`、基于主干）。此外可生成项目级 AI 协作文档 `AGENTS.md`（供 CodeBuddy / Claude Code / Cursor 等读取）：交互时勾选，或传 `--agents`；生成前会探测项目技术栈与常用命令，已存在时提示覆盖（`--overwrite` 强制覆盖、`--skip-existing` / `--yes` 跳过）。
 
 ### `polaris update` 更新范围
 

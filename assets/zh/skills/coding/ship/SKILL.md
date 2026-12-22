@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}ship
 description: "verify 通过后完成交付：终验、把代码提交到功能分支、worktree 产物合回与清理、OpenSpec 归档，并清空游标。当用户要求交付、收尾、归档、完结一个 change 时使用。不要用于：verify 未完成时强行交付、写业务实现、未经用户确认直接归档。"
-version: 0.6
+version: 0.8
 ---
 
 # Polaris 工作流 - 阶段：交付（ship）
@@ -100,11 +100,11 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 | **C** 先放着 | 不提交，直接进 Step 3。worktree 模式下，Step 4.2 会因工作区不干净而阻断，届时须先提交再重进 ship |
 
 - 提交范围 = 工作区全部改动（含未跟踪文件）；`.polaris/` 运行态是否入库由各项目 `.gitignore` 决定，本步不替项目判断
-- `push` / 合并进 `develop` / 建 PR 一律不代执行：本流程不做任何分支操作，这些由用户在交付后自己处理
+- `push` / 合并进基线分支 / 建 PR 一律不代执行：本流程不做任何分支操作，这些由用户在交付后自己处理
 
 ### Step 3：确认代码已在功能分支上（只读，无交互）
 
-功能分支由 `specify` 出口（Step 5.5 ②）确定，本步只核对。**这是本阶段的交付边界**：代码在功能分支上即完成，不做任何 git-flow 操作，也不把功能分支合并进 `develop` / `main`——合并由用户自己跑 `git flow feature finish`。
+功能分支由 `specify` 出口（Step 5.5 ②）确定，本步只核对。**这是本阶段的交付边界**：代码在功能分支上即完成，不做任何 git-flow 操作，也不把功能分支合并进基线分支（git-flow 模式 = `develop`；简单分支模式 = 主干）——合并由用户自行完成：git-flow 项目跑 `git flow feature finish`；未启用 git-flow 的项目（简单分支模式）自行合并，**不给出具体命令**（本技能不做分支管理，避免见命令代跑）。
 
 | 隔离模式 | 核对命令 | 期望 |
 |---|---|---|
@@ -115,6 +115,12 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 
 - 相符 ⇒ 输出 `[polaris-flow 开发]交付 - 代码已在功能分支 <worktree.branch> 上。`，进 Step 4
 - 不相符（detached HEAD、被切到了别的分支）⇒ 阻断：展示实际分支，提示用户切回后重新进入本技能；**不得**代为切分支
+
+**分支模式判定**（供 Step 7 摘要的「后续」文案二选一；**按任务冻结的分支模型**）：
+
+- `MODE` = 输入阶段已读 state 的 `git.branch_mode` 字段（`flow` / `bare`）；存量任务缺省时回落 live 探测：`node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$MAIN_REPO"` 的 `gitflow_initialized`
+- `MODE=flow` ⇒ git-flow 项目：摘要「后续」写 `git flow feature finish <task_id>`
+- `MODE=bare` ⇒ 简单分支模式：只写「自行合并」，**不指名具体合并命令**
 
 ### Step 4：worktree 产物合回 + 清理（仅 worktree 模式）
 
@@ -155,7 +161,7 @@ git switch "$BRANCH"
 - `SYNC_EXIT=2` → 先按 decision-point 三选项（overwrite / suffix / skip）重调脚本，再执行第二步
 - `git worktree remove` 失败 → **停止并报告**（多半是未跟踪文件；确认不需要后由用户决定是否 `--force`）
 - 第三步失败（主目录有会被切换覆盖的改动）→ **停止并报告**实际原因，**不得**代为 stash 或强制切换。此时 worktree 已移除、代码已在功能分支上，用户处理后再 `git switch "$BRANCH"` 即可，**不必重跑 ship**
-- **禁止**删除功能分支（`git branch -d` / `-D`）：是否合并进 develop、何时删，由用户的 git-flow 流程决定
+- **禁止**删除功能分支（`git branch -d` / `-D`）：是否合并进基线分支、何时删，由用户自己的分支流程决定
 - 移除 worktree 后，任务档案的终态以第一步合回的 `.polaris/archive/<task_id>/state.yaml` 为准；`.polaris/tasks/<task_id>.snapshot` 是只读快照，由 Step 7.1 一并清理
 
 合回目标（脚本契约，目标态）：
@@ -267,7 +273,7 @@ openspec archive "$task_id" --yes
 
   task_id     : <task_id>
   tier          : <current_tier>（complexity=<complexity_level> / risk=<risk_level>）   # 读 state.yaml 顶层分级三字段
-  功能分支      : <feature/...>   # 代码已提交在此分支；未合并 develop
+  功能分支      : <feature/...>   # 代码已提交在此分支；未合并基线分支
   提交          : <已代提交 <sha> | 用户自行提交 | 未提交（先放着）| 工作区已干净>   # 来自 Step 2.5
   worktree      : <已合回产物并移除 | 未创建（工作目录模式）>
   产物合回      : <已合回主仓 .polaris/archive/<task_id>/ | 部分失败：<失败项> | 无源可合回 | n/a>
@@ -279,8 +285,9 @@ openspec archive "$task_id" --yes
 
 后续：
 ---
-当前分支已停在功能分支 <feature/...>。合并进 develop 由你执行（工作区须干净）：
-  git flow feature finish <task_id>
+当前分支已停在功能分支 <feature/...>。合并进基线分支由你执行（工作区须干净）：
+  git-flow 项目：git flow feature finish <task_id>
+  简单分支模式（未启用 git-flow）：自行合并（不指名具体命令，Polaris 不代跑）
 下一个变更：从入口技能（`tweak` / `normal` / `strict`）重新进入；
 度量回顾：`retro`（**可选** —— 由用户**直接**说「看度量 / 复盘」调用，不经调度层）
 
@@ -311,7 +318,7 @@ node "$PLUGIN_ROOT/scripts/ship-cleanup.mjs" "$task_id" "$ORIGIN_REPO" || exit 1
 git -C "$MAIN_REPO" status --porcelain
 ```
 
-非空 ⇒ 在交付摘要「工作区」行写明项数，并提醒：**合并进 develop 之前先处理这些改动**。
+非空 ⇒ 在交付摘要「工作区」行写明项数，并提醒：**合并进基线分支之前先处理这些改动**。
 
 ## 退出条件
 

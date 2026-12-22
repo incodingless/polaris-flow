@@ -241,7 +241,7 @@ flowchart TD
     S32 --> S33["Step 3.3 决策方案 Options<br/>2–3 个方案 + 优劣权衡"]
     S33 --> S34["Step 3.4 Premise Challenge<br/>3–5 条前提全部认可"]
     S34 --> S41["Step 4.1 任务名称确认<br/>阻塞点 → task_id"]
-    S41 --> S411{"Step 4.1.1 分支准备（用户决策点）<br/>主目录在 develop / 生产分支 → 问确认后新建；在别的分支 → 问是否采用"}
+    S41 --> S411{"Step 4.1.1 分支准备（用户决策点）<br/>主目录在基线分支（develop / 主干）/ 生产分支 → 问确认后新建；在别的分支 → 问是否采用"}
     S411 -->|"同名分支已存在"| S41
     S411 -->|"新建（未被占用：建并切过去）· 被占用：只建不切<br/>采用当前分支：不动 git<br/>先写 worktree.branch 到 draft state"| S42["Step 4.2 写 intention.md（仍在 draft 目录）<br/>首行直接写真实 task_id"]
     S42 --> S51["Step 5.1 意图评审（人工）"]
@@ -253,7 +253,7 @@ flowchart TD
     S54 --> S55["Step 5.5 ① 出口判档<br/>全流程唯一的档位变更点"]
     S55 --> SB{"5.5 ② 工作位置（分支已在 4.1.1 就绪）<br/>tweak：固定工作目录；normal / strict：问 worktree 还是工作目录"}
     SB -->|"工作目录"| SBD["不再动 git"]
-    SB -->|"worktree · 主目录在本任务分支上"| SBC["与 develop 同一提交 → 直接 git switch develop（未提交改动原样带回）<br/>否则：主目录先干净（不干净先问是否提交，排除 .polaris/）→ git switch develop<br/>→ worktree-create"]
+    SB -->|"worktree · 主目录在本任务分支上"| SBC["与基线分支同一提交 → 直接 git switch 基线分支（未提交改动原样带回）<br/>否则：主目录先干净（不干净先问是否提交，排除 .polaris/）→ git switch 基线分支<br/>→ worktree-create"]
     SB -->|"worktree · 主目录被在途任务占用（只建了分支没切）"| SBW["直接 worktree-create"]
     SBD --> S56["5.5 ③ 推进阶段<br/>phase=plan / tasks"]
     SBW --> S56
@@ -271,7 +271,7 @@ flowchart TD
 **三处阻塞点**：draft 处置（Step 1）、任务名（4.1）、全文确认（5.3）；另有分支准备（4.1.1）一处用户决策点。
 **档位分叉**：Step 3 的澄清强度按 `workflow.mode` 派生 —— `tweak` 走轻量调研（`policies/lite-clarify.md`），`normal` / `strict` 走 3.0–3.4 完整探索（3.0 是唯一带「提问下限」的步骤：≥3 问 / ≥3 类，模糊回答不计入）。
 **出口判档**：5.4.1 分级初判只落两轴字段，**改档在 5.5 ①**（全流程唯一的档位变更点）。
-**分支准备**（4.1.1）：git-flow 下每个任务一个功能分支、起点 develop，任务名一敲定就建 —— 此刻除名称外零产物，同名分支已存在时改名零成本；分支先写进 draft `state.yaml` 的 `worktree.branch` 再动 git，4.2 起的产物从一开始就落在功能分支上。主目录被另一个在途任务占用时：`tweak` 阻断，`normal` / `strict` 只建分支不切换。
+**分支准备**（4.1.1）：每个任务一个功能分支——git-flow 项目起点 develop、前缀读 `gitflow.prefix.feature`；未启用 git-flow 的项目走简单分支模式（`feature/<task_id>`，基于主干），任务名一敲定就建 —— 此刻除名称外零产物，同名分支已存在时改名零成本；分支先写进 draft `state.yaml` 的 `worktree.branch` 再动 git，4.2 起的产物从一开始就落在功能分支上。主目录被另一个在途任务占用时：`tweak` 阻断，`normal` / `strict` 只建分支不切换。
 **工作位置**（5.5 ②）：是否用 worktree 只对 `normal` / `strict` 问一次，`tweak` 固定工作目录模式。放在判档之后（定档后才知道问不问）、推进之前（被阻断时阶段不推进）。
 
 ### 4.2 plan（提案）
@@ -512,7 +512,7 @@ flowchart TD
 
 **Step 0 的锁**：`ship` 是唯一带串行保护的技能（`.polaris/.locks/ship.lock`）。
 **4.3 的不可拆分**：必须先 `harness-sync` 合回产物、再 `git worktree remove`；顺序反了会丢 `.polaris/` 产物。
-**交付边界**：ship 不做任何 git-flow 操作——不合并 develop、不推送、不删功能分支；两种隔离模式收尾后主目录都停在功能分支上，合并由用户自己跑 `git flow feature finish`。
+**交付边界**：ship 不做任何 git-flow 操作——不合并基线分支、不推送、不删功能分支；两种隔离模式收尾后主目录都停在功能分支上，合并由用户自行完成（git-flow 项目跑 `git flow feature finish`；未启用 git-flow 的项目自行合并）。
 
 ### 4.8 retro（复盘）
 
@@ -572,7 +572,7 @@ flowchart TD
 | `verify` | 4 / 15 | 意图验收确认；人工业务语义确认（质量底线） | 全档 |
 | `verify` | 各闸门与检查项触发（全局决策点） | 验证失败 / override / 规格漂移决策 | A 回 build / B 接受风险并记 override / C 放弃 |
 | `verify` | 15 | 人工业务语义确认 | 必现（light / full 都要） |
-| `specify` | 5.5 ② | 主目录停在 develop / 生产分支以外的分支上 | 2（采用当前分支作为功能分支 / 仍从 develop 新建） |
+| `specify` | 5.5 ② | 主目录停在基线分支 / 生产分支以外的分支上 | 2（采用当前分支作为功能分支 / 仍从基线分支新建） |
 | `specify` | 5.5 ② | 是否用 worktree（仅 `normal` / `strict`；`tweak` 固定工作目录模式） | 2（用 worktree / 留在工作目录） |
 | `specify` | 5.5 ② | 采用当前分支 + worktree，且主目录不干净（排除 `.polaris/`） | 3（代提交 / 用户自行提交 / 不用 worktree） |
 | `ship` | 2.5 | 工作区有未提交改动时 | 3（代提交不 push / 用户自行提交 / 先放着） |

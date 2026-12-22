@@ -216,10 +216,9 @@ run(process.execPath, [BIN, 'update', target, ...options.passthrough], {
 
 // ---- 4. 人工待办 ----
 console.log('\n剩下需要人做的：');
-console.log('  1. 为目标项目初始化 git flow（推荐用 Sourcetree）—— 不做的话 task-entry 会 exit 3');
-console.log('  2. 核对安装结果：');
+console.log('  1. 核对安装结果：');
 console.log(`     node ${BIN} doctor ${target}`);
 console.log(`     node ${BIN} status ${target}`);
 console.log(
-  '  3. 端到端：在目标项目里跑一次入口技能，看 task-entry / state next / hooks 是否按新逻辑走',
+  '  2. 端到端：在目标项目里跑一次入口技能，看 task-entry / state next / hooks 是否按新逻辑走',
 );

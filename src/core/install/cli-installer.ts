@@ -65,14 +65,40 @@ export async function installCliFromGitRepo(
   }
 }
 
-/** 本地目录通道：npm i -g <dir>；成功 true / 失败 false（不抛） */
+/**
+ * 组装本地介质（目录或 tgz）的全局安装参数。
+ *
+ * tgz 是自包含离线介质（离线包 bundle-deps 产物把运行时依赖闭包打进包内），追加
+ * `--offline --no-audit --no-fund` 禁止 npm 访问 registry：否则包内未 bundle 的
+ * optionalDependencies（如 codegraph 的异平台二进制）会被逐个查询 registry，
+ * 在 registry 不可达时靠 fetch 重试硬拖数分钟直至 spawn 超时。
+ * 目录形态（git 镜像 clone / 本地 build 源码）的依赖闭包不在包内，必须保留在线安装。
+ */
+export function buildLocalInstallArgs(
+  localPath: string,
+  registry?: string,
+  prefix?: string,
+): string[] {
+  const args = buildNpmGlobalInstallArgs(localPath, registry, prefix);
+  if (localPath.toLowerCase().endsWith('.tgz')) {
+    args.push('--offline', '--no-audit', '--no-fund');
+  }
+  return args;
+}
+
+/** 本地目录通道：npm i -g <目录或 tgz>；成功 true / 失败 false（不抛） */
 export function installCliFromLocalDir(
   localPath: string,
   registry?: string,
   prefix?: string,
 ): boolean {
   try {
-    npmInstallGlobal(localPath, registry, 180_000, prefix);
+    execFileSync(getNodeToolExecutable('npm'), buildLocalInstallArgs(localPath, registry, prefix), {
+      stdio: 'inherit',
+      timeout: 180_000,
+      // Windows 上 npm 是 .cmd，不能直接 execFile，必须经 shell 启动
+      shell: process.platform === 'win32',
+    });
     return true;
   } catch (error) {
     console.warn(`    ↳ 本地目录安装失败: ${(error as Error).message}`);

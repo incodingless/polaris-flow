@@ -53,6 +53,35 @@ export function getUserCliBinDir(): string {
 }
 
 //---------------------------------
+//     系统级共享目录（sudo 安装的离线组件）
+//---------------------------------
+
+/**
+ * 返回 sudo 安装（管理员装一次、所有用户共用）时离线组件的共享根目录。
+ *
+ * sudo 下 `polaris-preseed.cjs` 若按执行者 HOME 预种，组件会落进 root 的家目录
+ * （/var/root 或 /root，权限 700）——普通用户既看不到也无权读取，等于没种。
+ * 共享目录由管理员写入（755）、所有用户可读：`init` 的本地组件通道经
+ * `channels.ts` 的系统级配置兜底自动消费。
+ *
+ * Unix 为 `/usr/local/share/polaris`；Windows 不共享（管理员与否都能写自己的
+ * USERPROFILE，无此问题），返回 undefined。
+ * 支持 `POLARIS_SYSTEM_DIR` 覆盖：单测必须用它注入临时目录（与 `POLARIS_HOME_DIR` 同一先例）。
+ */
+export function getSystemPolarisDir(): string | undefined {
+  const override = process.env.POLARIS_SYSTEM_DIR?.trim();
+  if (override) return override;
+  if (process.platform === 'win32') return undefined;
+  return '/usr/local/share/polaris';
+}
+
+/** 返回系统级兜底配置 `<共享目录>/polaris.yaml`；平台不支持共享时返回 undefined */
+export function getSystemPolarisConfigPath(): string | undefined {
+  const dir = getSystemPolarisDir();
+  return dir ? path.join(dir, 'polaris.yaml') : undefined;
+}
+
+//---------------------------------
 //         项目 .polaris
 //---------------------------------
 

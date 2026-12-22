@@ -113,6 +113,31 @@ describe('worktree create', () => {
     ).toBe('experiment/line');
   });
 
+  it('切换场景：存量简单模式分支 + 新前缀——显式传 state 记录的分支名（specify 5.5.2 新契约）仍建成功', async () => {
+    // 简单模式仓库（无 gitflow 配置）：主干改名为 main，先建存量分支 feature/task-x
+    const main = await setupRepo('task-x');
+    repos.push(main);
+    git(main, ['branch', '-m', 'develop', 'main']);
+    git(main, ['config', '--unset', 'gitflow.branch.master']);
+    git(main, ['config', '--unset', 'gitflow.branch.develop']);
+    git(main, ['config', '--unset', 'gitflow.prefix.feature']);
+    expect(GitFlow.for(main).createFeatureBranch('task-x', false).exitCode).toBe(0);
+
+    // 中途启用 git-flow 且前缀改 feat/：此时按当前配置现算的缺省名是 feat/task-x（不存在）
+    git(main, ['config', 'gitflow.branch.master', 'main']);
+    git(main, ['config', 'gitflow.branch.develop', 'develop']);
+    git(main, ['config', 'gitflow.prefix.feature', 'feat/']);
+    expect(GitFlow.for(main).featureBranchName('task-x')).toBe('feat/task-x');
+
+    // specify 5.5.2 显式传 --branch（state 记录的 worktree.branch 字面量）⇒ 与存量分支对上
+    const result = await create('task-x', main, 'feature/task-x');
+    expect(result.exitCode).toBe(0);
+    expect(result.payload?.target_branch).toBe('feature/task-x');
+    expect(
+      git(path.join(containerOf(main), 'task-x'), ['branch', '--show-current']).trim(),
+    ).toBe('feature/task-x');
+  });
+
   it('容器在项目内：登记进 .git/info/exclude，不写 .gitignore、不产生提交', async () => {
     const main = await setupRepo('no-gitignore');
     repos.push(main);

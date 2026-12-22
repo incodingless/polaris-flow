@@ -1,8 +1,8 @@
 /**
- * 组件安装通道配置解析：CLI flag / 环境变量 / polaris.yaml 三层优先级。
+ * 组件安装通道配置解析：CLI flag / 环境变量 / 用户级 polaris.yaml / 系统级兜底 四层优先级。
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtemp, rm, writeFile } from 'fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
 import os from 'os';
 import path from 'path';
 
@@ -34,6 +34,7 @@ afterEach(async () => {
   // 沙箱环境可能禁止删除系统临时目录（EPERM），清理尽力而为，不影响断言
   await rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   for (const key of ALL_ENV_KEYS) delete process.env[key];
+  delete process.env.POLARIS_SYSTEM_DIR;
 });
 
 describe('parseLocalPathPair', () => {
@@ -131,5 +132,35 @@ describe('resolveInstallChannelConfig 优先级', () => {
       superpowers: '/env/superpowers',
       openspec: '/flag/openspec',
     });
+  });
+});
+
+describe('resolveInstallChannelConfig 系统级兜底（sudo 共享安装）', () => {
+  /** 写一份系统级共享配置并注入 POLARIS_SYSTEM_DIR */
+  async function seedSystemConfig(yaml: string): Promise<string> {
+    const systemDir = path.join(tmpDir, 'system');
+    await mkdir(systemDir, { recursive: true });
+    await writeFile(path.join(systemDir, 'polaris.yaml'), yaml, 'utf-8');
+    process.env.POLARIS_SYSTEM_DIR = systemDir;
+    return systemDir;
+  }
+
+  it('用户级完全没有 install 配置时读系统级兜底（sudo 安装场景）', async () => {
+    await seedSystemConfig('install:\n  local-paths:\n    openspec: /shared/openspec\n');
+    const config = await resolveInstallChannelConfig(undefined, configPath);
+    expect(config.localPaths.openspec).toBe('/shared/openspec');
+  });
+
+  it('用户级有任意 install 配置时整体忽略系统级', async () => {
+    await seedSystemConfig(
+      'install:\n  npm-registry: /shared/registry\n  local-paths:\n    openspec: /shared/openspec\n',
+    );
+    await writeFile(configPath, 'install:\n  github-mirror: https://user-only\n', 'utf-8');
+    const config = await resolveInstallChannelConfig(undefined, configPath);
+    // 用户级生效
+    expect(config.githubMirror).toBe('https://user-only');
+    // 系统级的 registry / local-paths 不混入：用户级一旦配置就整体接管
+    expect(config.npmRegistry).toBeUndefined();
+    expect(config.localPaths.openspec).toBeUndefined();
   });
 });

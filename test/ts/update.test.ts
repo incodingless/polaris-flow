@@ -20,14 +20,23 @@ import { computeAssetFingerprints } from '../../src/core/update/fingerprint.js';
 import { fileExists } from '../../src/utils/file-system.js';
 
 // 默认范围含程序本体（联网自更新）；本文件只测资产层，mock 掉程序层避免网络依赖与全局安装副作用
-const { updatePolarisProgramMock } = vi.hoisted(() => ({
+const { updatePolarisProgramMock, printVersionInfoMock } = vi.hoisted(() => ({
   updatePolarisProgramMock: vi.fn(),
+  printVersionInfoMock: vi.fn(),
 }));
 
 vi.mock('../../src/core/deps/self-update.js', () => ({
   updatePolarisProgram: updatePolarisProgramMock,
   buildGlobalInstallInvocation: () => ({ command: 'npm', args: ['install', '-g', 'test'] }),
 }));
+
+// 人类可读模式的版本横幅（printVersionInfo → checkForUpdate）会真实 `npm view`（execFileSync
+// 内部 15s 超时，同步阻塞事件循环）——与被测行为无关的独立网络调用，离线环境会把用例拖到超时。
+// 保留模块其余导出（getCurrentVersion / PACKAGE_NAME 被 update.ts 使用），只 mock 掉联网横幅。
+vi.mock('../../src/core/deps/version.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/core/deps/version.js')>();
+  return { ...actual, printVersionInfo: printVersionInfoMock };
+});
 
 /** 单次真实安装实测 28~34s */
 const INSTALL_TIMEOUT = 120_000;
@@ -85,6 +94,11 @@ beforeAll(async () => {
     latestVersion: null,
     reason: 'transient-runner',
   }));
+  // 版本横幅免网络实现：只输出「Polaris Flow vX」行，registry 探测按未执行处理（checked=false）
+  printVersionInfoMock.mockImplementation(async (log: (message: string) => void) => {
+    log('  Polaris Flow v0.0.0-test');
+    return { currentVersion: '0.0.0-test', latestVersion: null, hasUpdate: false, checked: false };
+  });
 });
 
 describe('runUpdate', () => {

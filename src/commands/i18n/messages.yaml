@@ -96,8 +96,8 @@ cgSkippedByUser:
   en: CodeGraph install skipped by user
   zh: 用户跳过 CodeGraph 安装
 setupComplete:
-  en: Polaris setup complete!
-  zh: Polaris 设置完成！
+  en: Polaris init complete!
+  zh: Polaris 初始化成功！
 initProjectRegistered:
   en: Project registered to ~/.polaris/projects.json (visible in the dashboard)
   zh: 项目已登记到 ~/.polaris/projects.json（可在 Dashboard 中查看）
@@ -131,6 +131,9 @@ failedStatus:
 workingDirs:
   en: 'Working directories: docs/superpowers/specs/, docs/superpowers/plans/'
   zh: 工作目录：docs/superpowers/specs/, docs/superpowers/plans/
+nextSteps:
+  en: 'Next steps:'
+  zh: 后续步骤：
 getStarted:
   en: 'Get started:'
   zh: 开始使用：
@@ -293,8 +296,8 @@ rootNotAllowed:
     容器 / CI 里确实需要 root：
       POLARIS_ALLOW_ROOT=1 polaris init
 gitMissing:
-  en: 'git not found — Superpowers / diagram skills cannot be fetched online; falling back to local copies under ~/.polaris/components'
-  zh: 未找到 git —— Superpowers / 图表技能无法在线拉取，回落到 ~/.polaris/components 本地副本
+  en: 'git not found — 1. cannot fetch Superpowers / diagram skills online; falling back to local copies under ~/.polaris/components; 2. cannot initialize git repository (check git environment)'
+  zh: 未找到 git 环境 —— 1. 无法在线拉取 Superpowers / 图表技能，回落到 ~/.polaris/components 本地副本；2. 无法初始化 git 仓库（请检查 git 环境）。
 gitRepoMissing:
   en: This directory is not under git yet. A repository will be created here.
   zh: 当前目录尚未纳入 git 版本管理，将在此处初始化仓库
@@ -317,8 +320,8 @@ worktreeContainerFailed:
   en: 'Worktree container not created ({path}): {error}'
   zh: 'worktree 容器创建失败（{path}）：{error}'
 gitFlowHint:
-  en: Initialize git flow for the project. Sourcetree is recommended for Git Flow initialization.
-  zh: 请为项目初始化git flow。推荐使用sourcetree来做Git Flow初始化。
+  en: 'git flow init (optional, run manually): run `git flow init -d` in the project root (or initialize via Sourcetree) to enable multi-branch parallel development. Without it Polaris runs in simple branch mode (based on the main branch).'
+  zh: 'git flow 初始化（可选，手动执行）：在项目根目录运行 `git flow init -d`（或在 Sourcetree 中初始化），以获得多分支并行开发能力；未启用时 Polaris 走基于主干的简单分支模式。'
 companionCliInUserDir:
   en: 'Companion CLIs installed to the user directory (global npm prefix is not writable). To run openspec / codegraph directly, add it to PATH:'
   zh: 伴生 CLI 已装到用户目录（全局 npm 前缀不可写）。要直接运行 openspec / codegraph，把它加进 PATH：
