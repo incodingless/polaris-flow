@@ -18,6 +18,8 @@ export type TaskReportItem = {
   checked: boolean;
   /** 任务标题（编号后的文本，去注释） */
   label: string;
+  /** 所在行（1-based，供标注类校验与消费者定位） */
+  line: number;
 };
 
 /** 单个批次（## N. 任务组）的结构信息 */
@@ -91,13 +93,14 @@ function parseStructure(lines: string[]): {
     const end = i + 1 < headers.length ? headers[i + 1].lineIdx : lines.length;
     const body = lines.slice(start, end);
     const top_tasks: TaskReportItem[] = [];
-    for (const l of body) {
-      const m = TOP_TASK_RE.exec(l);
+    for (let j = 0; j < body.length; j += 1) {
+      const m = TOP_TASK_RE.exec(body[j]);
       if (m) {
         top_tasks.push({
           id: m[2],
           checked: m[1].toLowerCase() === 'x',
           label: m[3].replace(/<!--.*?-->/g, '').trim(),
+          line: start + j + 1,
         });
       }
     }
@@ -262,6 +265,47 @@ export async function runTasksLint(filePath: string): Promise<TasksLintResult> {
   }
   if (missing > 0) {
     violations.push(`${missing} 个 TDD 任务缺少 5 步子任务结构(N.M.1~N.M.5)`);
+  }
+
+  // 占位符扫描（tasks 模板强制规则 3：禁止 TBD/TODO/「类似 Task N」等失败标志；
+  // 跳过代码围栏，命令文本里的 TODO 字样不误伤）
+  const PLACEHOLDER_RE = /\bTBD\b|\bTODO\b|implement later|<placeholder>|类似 Task \d+/i;
+  const placeholderHits: string[] = [];
+  let inFence = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i].startsWith('```')) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const m = PLACEHOLDER_RE.exec(lines[i]);
+    if (m) placeholderHits.push(`第${i + 1}行(${m[0]})`);
+  }
+  if (placeholderHits.length > 0) {
+    violations.push(`占位符残留 ${placeholderHits.length} 处: ${placeholderHits.join('、')}`);
+  }
+
+  // TDD 标注唯一性（tasks 模板强制规则 1：每条顶层任务有且仅有一种标注；
+  // Documentation Sync 组不标注，豁免。无批次结构的文档不触发）
+  const TDD_ANNOTATION_RE = /<!--\s*TDD 任务\s*-->/;
+  const NON_TDD_ANNOTATION_RE = /<!--\s*非 TDD 任务\s*-->/;
+  let missingAnnotation = 0;
+  let ambiguousAnnotation = 0;
+  for (const batch of parseStructure(lines).batches) {
+    if (batch.is_doc_sync) continue;
+    for (const task of batch.top_tasks) {
+      const raw = lines[task.line - 1] ?? '';
+      const count =
+        (TDD_ANNOTATION_RE.test(raw) ? 1 : 0) + (NON_TDD_ANNOTATION_RE.test(raw) ? 1 : 0);
+      if (count === 0) missingAnnotation += 1;
+      else if (count > 1) ambiguousAnnotation += 1;
+    }
+  }
+  if (missingAnnotation > 0) {
+    violations.push(`${missingAnnotation} 个顶层任务缺少 TDD/非 TDD 标注`);
+  }
+  if (ambiguousAnnotation > 0) {
+    violations.push(`${ambiguousAnnotation} 个顶层任务的 TDD 标注不唯一（TDD/非 TDD 只能二选一）`);
   }
 
   // 批次（## N. 任务组）结构校验：无数字编号组头的文档跳过（兼容旧格式/非模板文档）

@@ -87,7 +87,7 @@ describe('draft-create / task-init / task-finalize', () => {
     await mkdir(path.join(root, '.polaris'), { recursive: true });
     await writeFile(
       path.join(root, '.polaris', 'config.yaml'),
-      "language: zh\nplatform: claude\n",
+      'language: zh\nplatform: claude\n',
       'utf-8',
     );
 
@@ -117,7 +117,7 @@ describe('draft-create / task-init / task-finalize', () => {
     await mkdir(path.join(root, '.polaris'), { recursive: true });
     await writeFile(
       path.join(root, '.polaris', 'config.yaml'),
-      "language: zh\nplatform: claude\n",
+      'language: zh\nplatform: claude\n',
       'utf-8',
     );
 
@@ -147,7 +147,7 @@ describe('draft-create / task-init / task-finalize', () => {
     await mkdir(path.join(root, '.polaris'), { recursive: true });
     await writeFile(
       path.join(root, '.polaris', 'config.yaml'),
-      "language: zh\nplatform: claude\n",
+      'language: zh\nplatform: claude\n',
       'utf-8',
     );
 
@@ -175,7 +175,7 @@ describe('draft-create / task-init / task-finalize', () => {
     await mkdir(path.join(root, '.polaris'), { recursive: true });
     await writeFile(
       path.join(root, '.polaris', 'config.yaml'),
-      "language: zh\nplatform: claude\n",
+      'language: zh\nplatform: claude\n',
       'utf-8',
     );
 
@@ -263,7 +263,7 @@ describe('tasks-lint', () => {
     const file = path.join(root, 'tasks.md');
     const group = (n: number) =>
       ['## 1. 批次']
-        .concat(Array.from({ length: n }, (_, i) => `- [ ] 1.${i + 1} task`))
+        .concat(Array.from({ length: n }, (_, i) => `- [ ] 1.${i + 1} task <!-- 非 TDD 任务 -->`))
         .join('\n');
     await writeFile(
       file,
@@ -305,6 +305,80 @@ describe('tasks-lint', () => {
     );
     const r = await runTasksLint(file);
     expect(r.violations.some((v) => v.includes('批次'))).toBe(false);
+  });
+
+  it('占位符残留 → fail；代码围栏内的 TODO 不误伤', async () => {
+    const root = await tmpDir('polaris-lint-ph-');
+    const file = path.join(root, 'tasks.md');
+    await writeFile(
+      file,
+      [
+        '## 1. 批次',
+        '- [ ] 1.1 补充适当错误处理 <!-- TDD 任务 -->',
+        '  - [ ] 1.1.1 待定 TBD',
+        '```bash',
+        'grep -rn "TODO" src/',
+        '```',
+        '',
+        '## 2. Documentation Sync',
+        '- [ ] 2.1 sync',
+        '',
+      ].join('\n'),
+      'utf-8',
+    );
+    const r = await runTasksLint(file);
+    expect(r.pass).toBe(false);
+    const ph = r.violations.find((v) => v.includes('占位符残留'));
+    expect(ph).toBeTruthy();
+    expect(ph).toContain('TBD');
+    expect(ph).not.toContain('grep'); // 围栏内不扫
+  });
+
+  it('顶层任务缺 TDD 标注 → fail；标注唯一 → pass', async () => {
+    const root = await tmpDir('polaris-lint-anno-');
+    const file = path.join(root, 'tasks.md');
+    // 缺标注
+    await writeFile(
+      file,
+      [
+        '## 1. 批次',
+        '- [ ] 1.1 实现功能 <!-- TDD 任务 -->',
+        '  - [ ] 1.1.1 写失败测试',
+        '  - [ ] 1.1.2 验证 RED',
+        '  - [ ] 1.1.3 写最小实现',
+        '  - [ ] 1.1.4 验证 GREEN',
+        '  - [ ] 1.1.5 重构',
+        '- [ ] 1.2 无标注任务',
+        '',
+        '## 2. Documentation Sync',
+        '- [ ] 2.1 sync',
+        '',
+      ].join('\n'),
+      'utf-8',
+    );
+    const missing = await runTasksLint(file);
+    expect(missing.violations.some((v) => v.includes('缺少 TDD/非 TDD 标注'))).toBe(true);
+
+    // 双标注
+    await writeFile(
+      file,
+      [
+        '## 1. 批次',
+        '- [ ] 1.1 实现功能 <!-- TDD 任务 --> <!-- 非 TDD 任务 -->',
+        '  - [ ] 1.1.1 写失败测试',
+        '  - [ ] 1.1.2 验证 RED',
+        '  - [ ] 1.1.3 写最小实现',
+        '  - [ ] 1.1.4 验证 GREEN',
+        '  - [ ] 1.1.5 重构',
+        '',
+        '## 2. Documentation Sync',
+        '- [ ] 2.1 sync',
+        '',
+      ].join('\n'),
+      'utf-8',
+    );
+    const ambiguous = await runTasksLint(file);
+    expect(ambiguous.violations.some((v) => v.includes('标注不唯一'))).toBe(true);
   });
 });
 

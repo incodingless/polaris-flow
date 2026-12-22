@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}tasks
 description: "把已锁定的需求/设计拆解为可执行任务清单 tasks.md（含 TDD 标注）。当用户要求写实施计划、拆解任务、细化 tasks.md 时使用。不要用于：澄清需求（走 specify）、生成提案四件套（走 plan）、写代码（走 build）。"
-version: 0.13
+version: 0.14
 ---
 
 # Polaris 工作流 - 阶段：任务规划（tasks）
@@ -311,9 +311,9 @@ read_file ./templates/tasks-template.md
 #### 6.1 自审（主代理，writing-plans Self-Review）
 
 1. **规划依据覆盖**：`proposal` Scope、每条 `specs` 需求/场景、`detailed-design` 实现模块与测试策略（若已深化）——能否指出对应任务？非目标是否被误写入？缺口列出并补任务。
-2. **占位符扫描**：全文搜失败标志，清零。
+2. **占位符扫描**（形式部分已由 6.2 `tasks-lint` 静态校验：TBD / TODO / `<placeholder>` / `implement later` / 「类似 Task N」，跳过代码围栏）：自审只需按 lint 报告的行号逐处修正清零，不再自行全文搜。
 3. **类型/接口一致**：后任务 Consumes 与前任务 Produces 同名同义。
-4. **TDD 标注**：每条顶层任务有且仅有一种 HTML 注释类型；标注与 `runtime.tasks.tdd_policy` + 例外清单一致（`require_tdd` 下不得把行为变更标成非 TDD；`prefer_direct` 下不得无依据地把任务全打成 TDD）。
+4. **TDD 标注**：**形式**（每条顶层任务有且仅有一种 HTML 注释）已由 6.2 `tasks-lint` 校验；**语义一致性仍须自审**——标注与 `runtime.tasks.tdd_policy` + 例外清单一致（`require_tdd` 下不得把行为变更标成非 TDD；`prefer_direct` 下不得无依据地把任务全打成 TDD）。
 5. **用例清单覆盖**：每个 TDD 任务含 6 大类场景的用例清单（内容块，按 `./references/test-case-checklist.md`），枚举维度与被测对象类型匹配（纯函数至少 正常/边界/异常）；P0 覆盖全部核心路径与核心异常。
 6. **批次划分自检**：`## N.` 编号连续、单批顶层任务 ≤ 8；批次按依赖拓扑分层（Consumes 为空 → 最早批）、无环；TDD 任务用例清单+五步不跨批；混合 change 技术项独占最早批且被业务任务 Consumes 显式引用（writer 侧先自查，主审按 S2.6/S2.7 复核）。
 
