@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}ship
 description: "verify 通过后完成交付：终验、把代码提交到功能分支、worktree 产物合回与清理、OpenSpec 归档，并清空游标。当用户要求交付、收尾、归档、完结一个 change 时使用。不要用于：verify 未完成时强行交付、写业务实现、未经用户确认直接归档。"
-version: 0.9
+version: 0.10
 ---
 
 # Polaris 工作流 - 阶段：交付（ship）
@@ -124,21 +124,25 @@ stdout 一行 JSON：`repo_root`（**后续操作一律以它为仓库根**）/ 
 
 功能分支由 `specify` 出口（Step 5.5 ②）确定，本步只核对。**这是本阶段的交付边界**：代码在功能分支上即完成，不做任何 git-flow 操作，也不把功能分支合并进基线分支（git-flow 模式 = `develop`；简单分支模式 = 主干）——合并由用户自行完成：git-flow 项目跑 `git flow feature finish`；未启用 git-flow 的项目（简单分支模式）自行合并，**不给出具体命令**（本技能不做分支管理，避免见命令代跑）。
 
-| 隔离模式 | 核对命令 | 期望 |
-|---|---|---|
-| `worktree` | `git -C "$WORKTREE_PATH" branch --show-current` | = `worktree.branch` |
-| `branch` | `git -C "$MAIN_REPO" branch --show-current` | = `worktree.branch` |
+**核对由脚本执行**（唯一出处；核对目录的选择、detached HEAD 的处理、与 `worktree.branch` 的比较都在脚本里，禁止手拼 `git branch --show-current` 自比）：
 
-`$WORKTREE_PATH` 取交接里的 `worktree_path`（worktree 模式下非空）。`$MAIN_REPO` = 主仓根：worktree 模式取 `worktree.origin_repo`，工作目录模式即 `$REPO_ROOT`。
+```bash
+BR=$(node "$PLUGIN_ROOT/scripts/feature-branch-check.mjs" "$REPO_ROOT" --task-id "$task_id" ${worktree_path:+--worktree-path "$worktree_path"})
+BR_EXIT=$?
+```
 
-- 相符 ⇒ 输出 `[polaris-flow 开发]交付 - 代码已在功能分支 <worktree.branch> 上。`，进 Step 4
-- 不相符（detached HEAD、被切到了别的分支）⇒ 阻断：展示实际分支，提示用户切回后重新进入本技能；**不得**代为切分支
+stdout 一行 JSON：`check_dir`（实际核对的目录 = `worktree_path` 非空时的 worktree，否则主仓）/ `expected_branch`（state 的 `worktree.branch`）/ `actual_branch` / `detached` / `matched` / `branch_mode`（`flow` | `bare`）。
 
-**分支模式判定**（供 Step 7 摘要的「后续」文案二选一；**按任务冻结的分支模型**）：
+| `BR_EXIT` | 动作 |
+|---|---|
+| `0` | 输出 `[polaris-flow 开发]交付 - 代码已在功能分支 <expected_branch> 上。`，进 Step 4 |
+| `1` | **阻断**：展示 `actual_branch`（`detached=true` 时说明是 detached HEAD），提示用户切回 `<expected_branch>` 后重新进入本技能；**不得**代为切分支 |
+| `2` | state 异常（`worktree.branch` 为空 = 任务未走完 specify；或 state 文件缺失）：按 H12 阻断，回报 stderr |
 
-- `MODE` = 输入阶段已读 state 的 `git.branch_mode` 字段（`flow` / `bare`）；存量任务缺省时回落 live 探测：`node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$MAIN_REPO"` 的 `gitflow_initialized`
-- `MODE=flow` ⇒ git-flow 项目：摘要「后续」写 `git flow feature finish <task_id>`
-- `MODE=bare` ⇒ 简单分支模式：只写「自行合并」，**不指名具体合并命令**
+**分支模式**（供 Step 7 摘要的「后续」文案二选一）直接取 `branch_mode` —— 脚本按**任务冻结的** `git.branch_mode` 取值，存量任务缺省时回落 live 探测：
+
+- `flow` ⇒ git-flow 项目：摘要「后续」写 `git flow feature finish <task_id>`
+- `bare` ⇒ 简单分支模式：只写「自行合并」，**不指名具体合并命令**
 
 ### Step 4：worktree 产物合回 + 清理（仅 worktree 模式）
 

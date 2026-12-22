@@ -15,6 +15,7 @@ import { runMetricsAggregate } from '../../core/hooks/metrics-aggregate.js';
 import { runVerifySignals } from '../../core/hooks/verify-signals.js';
 import { runIntentionMigrate } from '../../core/hooks/intention-migrate.js';
 import { runPhaseEntryCheck } from '../../core/hooks/phase-entry-check.js';
+import { runFeatureBranchCheck } from '../../core/hooks/feature-branch-check.js';
 import { GitFlow } from '../../core/hooks/git-flow.js';
 import { create, removeWorktree } from '../../core/hooks/worktree.js';
 import { draftCreateCommand } from './draft-create.js';
@@ -141,6 +142,25 @@ export async function phaseEntryCheckCommand(
   }
   if (result.message) {
     console.error(`[phase-entry-check] ${result.message}`);
+  }
+  if (result.exitCode !== 0) process.exitCode = result.exitCode;
+}
+
+/** feature-branch-check：ship Step 3 只读核对代码是否已在功能分支上 */
+export async function featureBranchCheckCommand(
+  repoRoot: string,
+  options: { taskId: string; worktreePath?: string },
+): Promise<void> {
+  const result = await runFeatureBranchCheck({
+    repoRoot,
+    taskId: options.taskId,
+    worktreePath: options.worktreePath,
+  });
+  if (result.payload) {
+    console.log(JSON.stringify(result.payload));
+  }
+  if (result.message) {
+    console.error(`[feature-branch-check] ${result.message}`);
   }
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
 }

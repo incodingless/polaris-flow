@@ -37,6 +37,7 @@ import {
   verifySignalsCommand,
   intentionMigrateCommand,
   phaseEntryCheckCommand,
+  featureBranchCheckCommand,
 } from '../commands/hooks/hooks-rest.js';
 
 /** hooks/scripts 薄包装经 `_polaris-cli.mjs` 追加的平台选项 */
@@ -424,6 +425,19 @@ export function registerRuntimeCommands(program: Command): void {
         await phaseEntryCheckCommand(repoRoot, options);
       },
     );
+
+  program
+    .command('feature-branch-check')
+    .description(
+      'ship Step 3 只读核对：核对目录的当前分支是否等于 state.yaml 的 worktree.branch；顺带给分支模式（JSON）',
+    )
+    .argument('<repo_root>', '主仓根（worktree 模式另传 --worktree-path）')
+    .requiredOption('--task-id <id>', '任务 id')
+    .option('--worktree-path <path>', '交接里的 worktree_path；非空则核对它而非主仓')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string, options: { taskId: string; worktreePath?: string }) => {
+      await featureBranchCheckCommand(repoRoot, options);
+    });
 
   program
     .command('constitution-validity')
