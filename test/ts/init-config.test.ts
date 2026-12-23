@@ -14,7 +14,7 @@ import { PLATFORMS } from '../../src/core/platform/platforms.js';
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;
 
 describe('initPolarisConfig', () => {
-  it('layout 路径物化为绝对路径；worktree 指向项目内容器 `.worktree`；workflow 无 version/install-time', async () => {
+  it('layout 路径物化为绝对路径；worktree 指向项目内容器 `.worktree`；workflow 无 version/create-time', async () => {
     const tmp = await mkdtemp(path.join(os.tmpdir(), 'polaris-cfg-'));
     try {
       await initPolarisConfig(tmp, 'zh', 'project', [claude], true);
@@ -25,7 +25,7 @@ describe('initPolarisConfig', () => {
       const config = parseYaml(configRaw) as Record<string, unknown>;
       expect(config['worktree-dir']).toBeUndefined();
       const layout = config.layout as Record<string, unknown>;
-      expect(layout['worktree-dir']).toBe(getWorktreeRoot(tmp));
+      expect(layout.worktree_dir).toBe(getWorktreeRoot(tmp));
       expect(layout.openspec).toBe(path.join(tmp, 'openspec'));
       expect((layout.tasks as { root: string }).root).toBe(path.join(tmp, '.polaris', 'tasks'));
       expect((layout.docs as { root: string }).root).toBe(path.join(tmp, 'docs'));
@@ -37,6 +37,8 @@ describe('initPolarisConfig', () => {
       expect(docs.testcases).toBe('testcases');
       expect(config.platforms).toEqual(['claude']);
       expect(config.platform).toBeUndefined();
+      // plugin_root：按首平台（claude）写入仓库相对路径
+      expect(config.plugin_root).toBe('.claude/skills/polaris');
 
       const wfRaw = await readFile(path.join(tmp, '.polaris', 'workflow.yaml'), 'utf-8');
       expect(wfRaw).not.toMatch(/^version:/m);

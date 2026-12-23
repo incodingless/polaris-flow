@@ -32,7 +32,7 @@ def parse_simple_yaml_top_keys(yaml_path: Path):
     nested_workflow = set()
     in_runtime = False
     in_workflow = False
-    cur_workflow_sub = None  # 'tweak' | 'normal' | None
+    cur_workflow_sub = None  # workflow 下的嵌套子块（mode_change）
     for raw in text.splitlines():
         # 跳过注释和空行
         stripped = raw.strip()
@@ -81,7 +81,6 @@ def parse_ts_runtime_subfield_map(ts_path: Path):
     text = ts_path.read_text(encoding="utf-8")
     sub_types = {
         "specify": "TaskRuntimeSpecifyState",
-        "propose": "TaskRuntimeProposeState",
         "design": "TaskRuntimeDesignState",
         "plan": "TaskRuntimePlanState",
         "tasks": "TaskRuntimeTasksState",
@@ -227,7 +226,7 @@ def main():
         # workflow.mode_change.{before,after,reason} 是合法的两段引用（嵌套子块，模板/TS 已定义）
         if seg == "mode_change" and sub in {"before", "after", "reason"}:
             continue
-        # 其余两段路径（workflow.tweak.signals）一律是旧结构残留
+        # 其余两段路径一律非法（workflow 的唯一嵌套子块是 mode_change）
         bad_workflow.append(f"{seg}.{sub}")
     if bad_workflow:
         print(f"❌ 技能 workflow.{sorted(bad_workflow)[:8]} 不在模板/TS（共 {len(bad_workflow)} 条）")

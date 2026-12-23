@@ -43,7 +43,7 @@ RTID_EXIT=$?
 - **多个匹配**：**暂停等用户选**——列出候选让用户选择
 - **零匹配**：阻断，提示「未找到 关闭 Bug 阶段的 active change，请先执行 /polaris{{SKN_SPR}}debug{{SKN_SPR}}patch」
 
-> 中断续跑（任务已是 `phase=closeout` 或 `closeout.status=in_progress`）：从中断点续跑，不得因「已是 closeout」而报零匹配。
+> 中断续跑（任务已是 `workflow.phase=closeout` 或 `closeout.status=in_progress`）：从中断点续跑，不得因「已是 closeout」而报零匹配。
 
 **入口校验**（已完成 → 阻断重跑）：
 
@@ -54,7 +54,7 @@ RTID_EXIT=$?
 输出：`[polaris-flow 调试]缺陷修复 - 进入关闭 Bug：问题单号=<task_id>`
 
 执行：
-1. 更新 `state.yaml`：`phase: closeout`，`closeout.status: in_progress`。
+1. 更新 `state.yaml`：`workflow.phase: closeout`，`closeout.status: in_progress`。
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase --repo-root "$REPO_ROOT" --task-id "$task_id" --kind debug --phase closeout
@@ -107,7 +107,7 @@ cp "$TASK/bugfix-report.md" "$ARCHIVE/"
 
 **测试通道（bugfix）**
 
-- **建了 worktree**（`state.yaml` 的 `worktree.created_by_polaris_flow=true`）：清理 worktree（分支保留）：
+- **建了 worktree**（`state.yaml` 的 `git.worktree.created_by_polaris_flow=true`）：清理 worktree（分支保留）：
 
 ```bash
 WT_REMOVE_RESULT=$(node "$PLUGIN_ROOT/scripts/worktree-remove.mjs" "$worktree_path")

@@ -490,6 +490,15 @@ uninstallRemoveFailed:
 uninstallRootOwnerHint:
   en: 'Some paths are owned by root (likely from a previous sudo install); clean up manually, e.g. `sudo rm -rf <path>`'
   zh: 部分路径属主是 root（可能曾用 sudo 安装），普通用户无权删除；可手动清理，如 `sudo rm -rf <路径>`
+uninstallRequireRoot:
+  en: 'polaris uninstall must run as root: artifacts from a previous sudo install are root-owned and cannot be fully removed otherwise'
+  zh: polaris uninstall 需要 root 权限：此前 sudo 安装的产物属主为 root，普通用户删不干净
+uninstallSudoRerun:
+  en: 'Re-run as root to fully uninstall: sudo polaris uninstall'
+  zh: 请用 root 重新执行以彻底卸载：sudo polaris uninstall
+uninstallSystemDir:
+  en: system-level shared dir (offline components)
+  zh: 系统级共享目录（离线组件）
 uninstallNpmFailed:
   en: 'Failed to uninstall {command}: {error}'
   zh: '卸载失败 {command}：{error}'

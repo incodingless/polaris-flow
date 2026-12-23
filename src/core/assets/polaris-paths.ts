@@ -6,6 +6,7 @@
  */
 import os from 'os';
 import path from 'path';
+import { readFileSync } from 'fs';
 
 import type { WorkflowTaskKind } from '../config/workflow-state.js';
 
@@ -26,9 +27,60 @@ export type TaskStorageSegment = 'tasks' | 'testcases';
  * 的测试会删掉用户真实的 `~/.polaris`。刻意做成函数而不是常量 ——
  * 常量在模块加载时求值，测试来不及设环境变量（与 managed-projects 的
  * `POLARIS_PROJECTS_FILE` 同一先例）。
+ *
+ * **sudo 语义**：sudo 下 `os.homedir()` 返回 root 的家目录，`sudo polaris uninstall`
+ * 会删 root 的 `~/.polaris`、把真实用户的原样留下（卸载不干净的根源之一）。
+ * 设有 `SUDO_USER` 时按 /etc/passwd 解析真实发起用户的家目录（unix only），
+ * 全部命令由此对「发起用户」的家目录保持一致口径。
  */
 export function getPolarisHomeDir(): string {
-  return process.env.POLARIS_HOME_DIR?.trim() || path.join(os.homedir(), '.polaris');
+  const override = process.env.POLARIS_HOME_DIR?.trim();
+  if (override) return override;
+
+  if (process.platform !== 'win32' && process.env.SUDO_USER?.trim()) {
+    const home = resolveSudoUserHome();
+    if (home) return path.join(home, '.polaris');
+  }
+  return path.join(os.homedir(), '.polaris');
+}
+
+/** /etc/passwd 文本缓存（sudo 下的家目录解析高频调用，避免反复读盘） */
+let passwdTextCache: string | null | undefined;
+
+/** 读 /etc/passwd；读不到（非常规 unix 环境）返回 null */
+function readPasswdText(): string | null {
+  if (passwdTextCache !== undefined) return passwdTextCache;
+  try {
+    passwdTextCache = readFileSync('/etc/passwd', 'utf-8');
+  } catch {
+    passwdTextCache = null;
+  }
+  return passwdTextCache;
+}
+
+/** SUDO_USER 的家目录（按用户名缓存，SUDO_USER 变化时重算）；未 sudo / 解析不到返回 null */
+let sudoUserHomeCache: { user: string; home: string | null } | undefined;
+function resolveSudoUserHome(): string | null {
+  const sudoUser = process.env.SUDO_USER?.trim();
+  if (!sudoUser) return null;
+  if (sudoUserHomeCache?.user !== sudoUser) {
+    sudoUserHomeCache = { user: sudoUser, home: findUserHomeInPasswd(readPasswdText() ?? '', sudoUser) };
+  }
+  return sudoUserHomeCache.home;
+}
+
+/**
+ * 从 /etc/passwd 文本解析用户家目录（第 6 个冒号字段）；找不到或字段为空返回 null。
+ * 导出仅为单测：真实解析统一走 `getPolarisHomeDir` 的 sudo 分支。
+ */
+export function findUserHomeInPasswd(passwdText: string, user: string): string | null {
+  for (const line of passwdText.split('\n')) {
+    const fields = line.trim().split(':');
+    if (fields.length >= 6 && fields[0] === user) {
+      return fields[5] || null;
+    }
+  }
+  return null;
 }
 
 /** 返回 `~/.polaris/polaris.yaml` */

@@ -11,7 +11,7 @@ version: 0.8
 
 - **禁止**跳过 Step 1（ship lock）进入后续步骤（H11）
 - **禁止**跳过 Step 2.5 的提交确认：未提交改动不得被 `git worktree remove --force` 丢弃；本流程是 coding 链路里唯一执行 `git commit` 的阶段（build / verify 按约定不提交）
-- **禁止**在 `worktree.created_by_polaris_flow=true` 时，跳过 Step 4.5 的产物合回（`policies/polaris-sync.md`）直接 `git worktree remove`（H9）
+- **禁止**在 `git.worktree.created_by_polaris_flow=true` 时，跳过 Step 4.5 的产物合回（`policies/polaris-sync.md`）直接 `git worktree remove`（H9）
 - **禁止**未按 `./policies/decision-point.md` 询问用户就执行 `/opsx:archive` / `openspec archive`
 - **禁止**因 archive 失败回滚已完成的 worktree 合回；失败时**不做归档**（不声称 archived、不移动 openspec 目录），照常进入 Step 7.1
 - **tweak 快速工作流**：`workflow.mode=tweak` 时**必须**执行 Step 5.5 产物补齐；**禁止**跳过补齐直接 `openspec archive`，**禁止**因补齐失败阻断交付收尾
@@ -60,9 +60,9 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 |------|------|----------|
 | verify 已完成 | `runtime.verify.status=completed` | 阻断，提示先 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}verify` |
 | 未阻塞 | `runtime.verify.blocked != true`（或已合法 override） | 阻断，提示回 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}verify` 处理 |
-| worktree 模式 | `isolation=worktree`（即 `worktree.created_by_polaris_flow == true`） | 触发本 skill Step 4；工作目录模式 Step 4 整段跳过 |
+| worktree 模式 | `git.isolation=worktree`（即 `git.worktree.created_by_polaris_flow == true`） | 触发本 skill Step 4；工作目录模式 Step 4 整段跳过 |
 
-通过后由 Step 5 的脚本推进 `phase: ship`（本步不单独写）。
+通过后由 Step 5 的脚本推进 `workflow.phase: ship`（本步不单独写）。
 
 ## 流程
 
@@ -108,12 +108,12 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 
 | 隔离模式 | 核对命令 | 期望 |
 |---|---|---|
-| `worktree` | `git -C "$WORKTREE_PATH" branch --show-current` | = `worktree.branch` |
-| `branch` | `git -C "$MAIN_REPO" branch --show-current` | = `worktree.branch` |
+| `worktree` | `git -C "$WORKTREE_PATH" branch --show-current` | = `git.worktree.branch` |
+| `branch` | `git -C "$MAIN_REPO" branch --show-current` | = `git.worktree.branch` |
 
-`$WORKTREE_PATH` 取交接里的 `worktree_path`（worktree 模式下非空）。`$MAIN_REPO` = 主仓根：worktree 模式取 `worktree.origin_repo`，工作目录模式即 `$REPO_ROOT`。
+`$WORKTREE_PATH` 取交接里的 `worktree_path`（worktree 模式下非空）。`$MAIN_REPO` = 主仓根：worktree 模式取 `git.worktree.origin_repo`，工作目录模式即 `$REPO_ROOT`。
 
-- 相符 ⇒ 输出 `[polaris-flow 开发]交付 - 代码已在功能分支 <worktree.branch> 上。`，进 Step 4
+- 相符 ⇒ 输出 `[polaris-flow 开发]交付 - 代码已在功能分支 <git.worktree.branch> 上。`，进 Step 4
 - 不相符（detached HEAD、被切到了别的分支）⇒ 阻断：展示实际分支，提示用户切回后重新进入本技能；**不得**代为切分支
 
 **分支模式判定**（供 Step 7 摘要的「后续」文案二选一；**按任务冻结的分支模型**）：
@@ -124,12 +124,12 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 
 ### Step 4：worktree 产物合回 + 清理（仅 worktree 模式）
 
-**条件**：`state.yaml: isolation=worktree`。工作目录模式整段跳过——主目录本来就停在功能分支上。
+**条件**：`state.yaml: git.isolation=worktree`。工作目录模式整段跳过——主目录本来就停在功能分支上。
 **顺序不可调换**：4.1 读元信息 → 4.2 脏检查 → 4.3 先合回产物、再移除 worktree、最后主目录切回功能分支。
 
 #### 4.1 读取 worktree 元信息
 
-从 `worktree` 块取 `path`（`$WORKTREE_PATH`）、`branch`（`$BRANCH`）、`origin_repo`（`$ORIGIN_REPO`）。
+从 `git.worktree` 块取 `path`（`$WORKTREE_PATH`）、`branch`（`$BRANCH`）、`origin_repo`（`$ORIGIN_REPO`）。
 
 #### 4.2 脏检查
 
@@ -185,13 +185,13 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set runtime.ship.archive= \
   --set runtime.ship.archive_path= \
   --set runtime.ship.archive_error= \
-  --set "worktree.status=<removed|main>" \
-  --set phase=ship
+  --set "git.worktree.status=<removed|main>" \
+  --set workflow.phase=ship
 ```
 
 - `harness_sync = "n/a"`：工作目录模式，本次没有 worktree，无需合回。
 - `runtime.ship.archive_dir` 仅 `harness_sync ∈ {synced, partial_failure}` 时给路径，否则传空串。
-- `worktree.status`：worktree 模式写 `removed`（worktree 已移除，功能分支保留）；工作目录模式保持 `specify` 出口写的 `main`，该 `--set` 可省。
+- `git.worktree.status`：worktree 模式写 `removed`（worktree 已移除，功能分支保留）；工作目录模式保持 `specify` 出口写的 `main`，该 `--set` 可省。
 
 > Step 5 在 archive **之前**写入 `runtime.ship.status=delivered`，确保 archive 跳过/失败时合回结果不丢失。
 
@@ -254,7 +254,7 @@ openspec archive "$task_id" --yes
 
 ### Step 6.5：技术建设发布物（仅 `requirement_type=technical`）
 
-**触发**：`state.yaml` 顶层 `requirement_type=technical`；否则整步跳过。
+**触发**：`state.yaml` 的 `requirement.requirement_type=technical`；否则整步跳过。
 
 **目的**：technical 交付物 = 可复用技术实体（二方库 / 业务组件 / 中间件），归档之外还需生成发布物（**只生成，不自动发布**——发布是外部动作、需版本策略，由人触发）。
 
@@ -272,7 +272,7 @@ openspec archive "$task_id" --yes
 交付完成：
 
   task_id     : <task_id>
-  tier          : <current_tier>（complexity=<complexity_level> / risk=<risk_level>）   # 读 state.yaml 顶层分级三字段
+  tier          : <current_tier>（complexity=<complexity_level> / risk=<risk_level>）   # 读 state.yaml requirement 节点分级三字段
   功能分支      : <feature/...>   # 代码已提交在此分支；未合并基线分支
   提交          : <已代提交 <sha> | 用户自行提交 | 未提交（先放着）| 工作区已干净>   # 来自 Step 2.5
   worktree      : <已合回产物并移除 | 未创建（工作目录模式）>
@@ -298,7 +298,7 @@ openspec archive "$task_id" --yes
 
 **必做**（含 `runtime.ship.archive=failed`：OpenSpec 目录仍在原位，仅清 polaris 游标与 tasks 档案）。
 
-**① 子任务收尾联动（拆分子任务才执行）**：`finish-child.mjs` 读本任务 `parent_task_id` —— `none` 则跳过；否则从父任务 `pending_children` 移除自己，父已无剩余子任务时归档父任务（`intention.md` 归档到 `.polaris/archive/<父id>/` + 复用 `ship-cleanup` 清父任务）。**必须先于 ②**（本任务的 `state.yaml` 此时仍在，`parent_task_id` 读得到）：
+**① 子任务收尾联动（拆分子任务才执行）**：`finish-child.mjs` 读本任务 `task_splitting.parent_task_id` —— `none` 则跳过；否则从父任务 `task_splitting.pending_children` 移除自己，父已无剩余子任务时归档父任务（`intention.md` 归档到 `.polaris/archive/<父id>/` + 复用 `ship-cleanup` 清父任务）。**必须先于 ②**（本任务的 `state.yaml` 此时仍在，`task_splitting.parent_task_id` 读得到）：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/finish-child.mjs" "$REPO_ROOT" "$task_id" || exit 1
@@ -324,9 +324,9 @@ git -C "$MAIN_REPO" status --porcelain
 
 - ship lock 已获取并在流程结束时由 trap 释放
 - Step 2.5 已处理（已代提交 / 用户自行提交 / 选先放着 / 工作区已干净）
-- Step 3 已核对：代码在功能分支 `worktree.branch` 上
+- Step 3 已核对：代码在功能分支 `git.worktree.branch` 上
 - `runtime.ship.status=delivered` 已写入
-- 若 `isolation=worktree`：已完成 4.3（产物已合回、worktree 已移除、主目录已切到功能分支）
+- 若 `git.isolation=worktree`：已完成 4.3（产物已合回、worktree 已移除、主目录已切到功能分支）
 - Step 5.5 已处理（补齐 done / 无需补齐 / 失败已记录）
 - Step 6.5 已处理（technical 时生成发布物；非 technical 跳过）
 - archive 已询问；选 A 成功则为 archived，失败则为 failed（**未**移动 openspec）
@@ -334,7 +334,7 @@ git -C "$MAIN_REPO" status --porcelain
 
 ## 上下文压缩恢复
 
-重载：`task_id`、`worktree_path`、`verify.*`（status / blocked / overall_score）、`ship.*`、`worktree.*`、本 skill 停在哪一步。
+重载：`task_id`、`worktree_path`、`verify.*`（status / blocked / overall_score）、`ship.*`、`git.worktree.*`、本 skill 停在哪一步。
 
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 Step 1 → 重新获取 lock（注意 stale）

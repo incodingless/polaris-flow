@@ -48,7 +48,13 @@ async function appendTask(
     startedAt: '2026-07-21T00:00:00Z',
   });
   expect(result.exitCode).toBe(0);
-  await seedTaskFiles(repo, kind, taskId, { 'state.yaml': `phase: ${phase}\n` }, mtimeMs);
+  await seedTaskFiles(
+    repo,
+    kind,
+    taskId,
+    { 'state.yaml': `workflow:\n  phase: ${phase}\n` },
+    mtimeMs,
+  );
 }
 
 /**
@@ -350,21 +356,21 @@ describe('runWorkflowEntry', () => {
       repo,
       'coding',
       'c-full',
-      { 'state.yaml': 'phase: plan\nworkflow:\n  mode: strict\n' },
+      { 'state.yaml': 'workflow:\n  phase: plan\n  mode: strict\n' },
       Date.now(),
     );
     await seedTaskFiles(
       repo,
       'coding',
       'c-tweak',
-      { 'state.yaml': 'phase: plan\nworkflow:\n  mode: tweak\n' },
+      { 'state.yaml': 'workflow:\n  phase: plan\n  mode: tweak\n' },
       Date.now(),
     );
     await seedTaskFiles(
       repo,
       'coding',
       'c-ship',
-      { 'state.yaml': 'phase: ship\nworkflow:\n  mode: tweak\n' },
+      { 'state.yaml': 'workflow:\n  phase: ship\n  mode: tweak\n' },
       Date.now(),
     );
 
@@ -421,14 +427,16 @@ describe('runWorkflowEntry', () => {
       'p-root',
       {
         'state.yaml': [
-          'phase: specify',
-          'split_status: completed',
-          'pending_children:',
-          '  - task_id: c-api',
-          '    requirement_type: technical',
-          '  - task_id: c-ui',
-          '    requirement_type: business',
-          '    depends_on: [c-api]',
+          'workflow:',
+          '  phase: specify',
+          'task_splitting:',
+          '  split_status: completed',
+          '  pending_children:',
+          '    - task_id: c-api',
+          '      requirement_type: technical',
+          '    - task_id: c-ui',
+          '      requirement_type: business',
+          '      depends_on: [c-api]',
           '',
         ].join('\n'),
       },
@@ -438,14 +446,20 @@ describe('runWorkflowEntry', () => {
       repo,
       'coding',
       'c-ui',
-      { 'state.yaml': 'phase: specify\nparent_task_id: p-root\ndepends_on: [c-api]\n' },
+      {
+        'state.yaml':
+          'workflow:\n  phase: specify\ntask_splitting:\n  parent_task_id: p-root\n  depends_on: [c-api]\n',
+      },
       2,
     );
     await seedTaskFiles(
       repo,
       'coding',
       'c-api',
-      { 'state.yaml': 'phase: specify\nparent_task_id: p-root\ndepends_on: []\n' },
+      {
+        'state.yaml':
+          'workflow:\n  phase: specify\ntask_splitting:\n  parent_task_id: p-root\n  depends_on: []\n',
+      },
       3,
     );
 
@@ -473,12 +487,14 @@ describe('runWorkflowEntry', () => {
       'p-root',
       {
         'state.yaml': [
-          'phase: specify',
-          'split_status: completed',
-          'pending_children:',
-          '  - task_id: c-ui',
-          '    requirement_type: business',
-          '    depends_on: [c-api]',
+          'workflow:',
+          '  phase: specify',
+          'task_splitting:',
+          '  split_status: completed',
+          '  pending_children:',
+          '    - task_id: c-ui',
+          '      requirement_type: business',
+          '      depends_on: [c-api]',
           '',
         ].join('\n'),
       },
@@ -538,7 +554,7 @@ describe('runWorkflowEntry', () => {
       wtRepo,
       'coding',
       'c-wt',
-      { 'state.yaml': 'phase: plan\nworkflow:\n  mode: normal\n' },
+      { 'state.yaml': 'workflow:\n  phase: plan\n  mode: normal\n' },
       Date.now(),
     );
 
@@ -666,14 +682,14 @@ describe('runWorkflowEntry', () => {
       repo,
       'requirement',
       'workorder-dispatch',
-      { 'state.yaml': 'phase: discovery\n', 'req_baseline.md': '# 近\n' },
+      { 'state.yaml': 'workflow:\n  phase: discovery\n', 'req_baseline.md': '# 近\n' },
       newer,
     );
     await seedTaskFiles(
       repo,
       'requirement',
       'traffic-file-restore',
-      { 'state.yaml': 'phase: discovery\n' },
+      { 'state.yaml': 'workflow:\n  phase: discovery\n' },
       older,
     );
 
@@ -698,21 +714,21 @@ describe('runWorkflowEntry', () => {
       repo,
       'requirement',
       'still-discovering-recent',
-      { 'state.yaml': 'phase: discovery\n' },
+      { 'state.yaml': 'workflow:\n  phase: discovery\n' },
       newer,
     );
     await seedTaskFiles(
       repo,
       'requirement',
       'already-draft',
-      { 'state.yaml': 'phase: draft\n' },
+      { 'state.yaml': 'workflow:\n  phase: draft\n' },
       Date.parse('2026-09-30T00:00:00Z'),
     );
     await seedTaskFiles(
       repo,
       'requirement',
       'still-discovering-old',
-      { 'state.yaml': 'phase: discovery\n' },
+      { 'state.yaml': 'workflow:\n  phase: discovery\n' },
       older,
     );
 
@@ -744,7 +760,7 @@ describe('runWorkflowEntry', () => {
       repo,
       'requirement',
       'has-state',
-      { 'state.yaml': 'phase: discovery\n' },
+      { 'state.yaml': 'workflow:\n  phase: discovery\n' },
       older,
     );
 
@@ -783,7 +799,13 @@ describe('runWorkflowEntry', () => {
     await appendTask(repo, 'testcase', 'recent-case', 'draft');
     await appendTask(repo, 'testcase', 'stale-case', 'draft');
     await seedTaskFiles(repo, 'testcase', 'recent-case', { 'testcase_plan.md': '# 近\n' }, newer);
-    await seedTaskFiles(repo, 'testcase', 'stale-case', { 'state.yaml': 'phase: draft\n' }, older);
+    await seedTaskFiles(
+      repo,
+      'testcase',
+      'stale-case',
+      { 'state.yaml': 'workflow:\n  phase: draft\n' },
+      older,
+    );
     // 若误读 .polaris/tasks/，recent-case 会变成最旧（无文件）
     await seedTaskFiles(
       repo,

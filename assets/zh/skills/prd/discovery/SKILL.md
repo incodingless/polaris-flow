@@ -95,9 +95,9 @@ node "<skill-dir>/scripts/drop-tasks.mjs" --repo-root "$REPO_ROOT" \
 
 | `state.yaml` 状态 / 判断依据 | 进入步骤 |
 |---|---|
-| `phase=discovery` 且《需求基线》仅为 2.5 写入的基础档案（第 3~7 章为空或模板占位） | 视为**未启动的基础任务**，目录/游标/初稿均已就绪，直接进入 **Step 3** 按该任务范围推进 |
-| `phase=discovery` 且已有第 3 章实质内容 | 从对应未完成步骤续写（Step 3 之后） |
-| `phase=draft` 或更后 | 提示用户该任务已过 discovery，引导到对应后续技能 |
+| `workflow.phase=discovery` 且《需求基线》仅为 2.5 写入的基础档案（第 3~7 章为空或模板占位） | 视为**未启动的基础任务**，目录/游标/初稿均已就绪，直接进入 **Step 3** 按该任务范围推进 |
+| `workflow.phase=discovery` 且已有第 3 章实质内容 | 从对应未完成步骤续写（Step 3 之后） |
+| `workflow.phase=draft` 或更后 | 提示用户该任务已过 discovery，引导到对应后续技能 |
 | 无法判定 | 按 `./policies/decision-point.md` 询问用户从哪个步骤继续 |
 
 **命名标识补齐**（续写既有任务时先查 `state.yaml`）：

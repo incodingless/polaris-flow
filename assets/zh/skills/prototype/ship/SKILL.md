@@ -48,7 +48,7 @@ RTID_EXIT=$?
 - **多个匹配**：按 `./policies/decision-point.md` 列出候选让用户选择
 - **零匹配**：阻断，提示「未找到 ship 阶段的 active change，请先执行 /polaris{{SKN_SPR}}prototype{{SKN_SPR}}blueprint」
 
-> 若选择的任务已是 `phase=ship`（中断续跑），可从中断点续跑；不得重新筛成「零匹配」。
+> 若选择的任务已是 `workflow.phase=ship`（中断续跑），可从中断点续跑；不得重新筛成「零匹配」。
 
 **入口校验**：
 
@@ -128,7 +128,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set "review.finished_at=<ISO>"
 ```
 
-> `review.status` 必须在此写入：`build` 出口直接置 `phase=ship`，评审**由本技能 Step 1 执行而非独立阶段**，
+> `review.status` 必须在此写入：`build` 出口直接置 `workflow.phase=ship`，评审**由本技能 Step 1 执行而非独立阶段**，
 > 若不记录，Dashboard 只能按「游标已越过它」把 `review` **推定**为完成 —— 那是猜的，不是记的。
 > `review.started_at` 刻意不写：评审与本步同段执行，写一个回推的开始时间不如不写。
 

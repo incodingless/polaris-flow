@@ -10,7 +10,7 @@ node "$PLUGIN_ROOT/scripts/harness-sync.mjs" <worktree_path> <origin_repo> <chan
 
 ## 触发条件
 
-由 `ship` Step 4.3 触发：worktree 模式（`isolation=worktree`）且 Step 4.2 脏检查已通过。工作目录模式没有 worktree，不触发本 policy。
+由 `ship` Step 4.3 触发：worktree 模式（`git.isolation=worktree`）且 Step 4.2 脏检查已通过。工作目录模式没有 worktree，不触发本 policy。
 
 ## 关键约束
 
@@ -61,4 +61,4 @@ node "$PLUGIN_ROOT/scripts/harness-sync.mjs" <worktree_path> <origin_repo> <chan
 | `partial_failure` | 脚本 exit 1 |
 | `skipped_no_source` | 脚本 exit 3 |
 | `deferred_archive_conflict` | 脚本 exit 2 + 用户选 C(skip) |
-| `n/a` | 工作目录模式（`isolation=branch`），没有 worktree |
+| `n/a` | 工作目录模式（`git.isolation=branch`），没有 worktree |

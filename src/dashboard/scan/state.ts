@@ -185,13 +185,17 @@ export function readTaskRuntime(
   }
 
   base.channel = typeof state.channel === 'string' ? state.channel : '';
-  base.phase = typeof state.phase === 'string' ? state.phase : '';
+  base.phase =
+    typeof (state.workflow as Record<string, unknown> | undefined)?.phase === 'string'
+      ? ((state.workflow as Record<string, unknown>).phase as string)
+      : '';
   base.mode = modeFromState(state);
   base.phaseStatuses = collectPhaseStatuses(state);
   base.title =
     nameFromState(state, kind) || titleFromArtifacts(projectRoot, kind, taskId) || taskId;
 
-  const worktree = state.worktree;
+  const git = state.git as Record<string, unknown> | undefined;
+  const worktree = git?.worktree;
   if (worktree && typeof worktree === 'object') {
     const wtPath = (worktree as Record<string, unknown>).path;
     base.worktreePath = typeof wtPath === 'string' ? wtPath : '';

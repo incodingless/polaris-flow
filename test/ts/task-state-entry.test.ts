@@ -63,7 +63,7 @@ describe('path helpers', () => {
 describe('applyEnter / complete / identity', () => {
   it('change 走 runtime 块；requirement 走顶层块', () => {
     const entered = applyEnterPhase({}, 'draft', 'top-level');
-    expect(entered.phase).toBe('draft');
+    expect(getByPath(entered, 'workflow.phase')).toBe('draft');
     expect(getByPath(entered, 'draft.status')).toBe('in_progress');
     expect(getByPath(entered, 'draft.started_at')).toBeTruthy();
 
@@ -72,14 +72,17 @@ describe('applyEnter / complete / identity', () => {
 
     const done = applyCompletePhase(entered, 'draft', 'top-level', 'refine');
     expect(getByPath(done, 'draft.status')).toBe('completed');
-    expect(done.phase).toBe('refine');
+    expect(getByPath(done, 'workflow.phase')).toBe('refine');
   });
 
   it('set-identity 只写传入顶层键', () => {
-    const s = applyIdentity({ phase: 'discovery' }, { reqNameCn: '权限', reqPrefix: 'UAP' });
+    const s = applyIdentity({ workflow: { phase: 'discovery' } } as Record<string, unknown>, {
+      reqNameCn: '权限',
+      reqPrefix: 'UAP',
+    });
     expect(s.req_name_cn).toBe('权限');
     expect(s.req_prefix).toBe('UAP');
-    expect(s.phase).toBe('discovery');
+    expect(getByPath(s, 'workflow.phase')).toBe('discovery');
     expect(() => applyIdentity({}, {})).toThrow(/至少需要一个/);
   });
 });
@@ -88,7 +91,7 @@ describe('runTaskStateEntry', () => {
   it('get / set / enter-phase / complete-phase / get-identity 端到端', async () => {
     const repo = await tmpRepo();
     const statePath = path.join(repo, '.polaris', 'tasks', 't1', 'state.yaml');
-    await writeFile(statePath, 'kind: requirement\nphase: idle\n', 'utf-8');
+    await writeFile(statePath, 'task_kind: requirement\nworkflow:\n  phase: idle\n', 'utf-8');
 
     const setR = await runTaskStateEntry({
       op: 'set',
@@ -156,7 +159,7 @@ describe('runTaskStateEntry', () => {
 
     await writeFile(
       statePath,
-      'kind: coding\nphase: specify\nworkflow:\n  mode: tweak\nruntime: {}\n',
+      'task_kind: coding\nworkflow:\n  phase: specify\n  mode: tweak\nruntime: {}\n',
       'utf-8',
     );
     const tweak = await runTaskStateEntry({
@@ -171,7 +174,7 @@ describe('runTaskStateEntry', () => {
 
     await writeFile(
       statePath,
-      'kind: coding\nphase: specify\nworkflow:\n  mode: strict\nruntime: {}\n',
+      'task_kind: coding\nworkflow:\n  phase: specify\n  mode: strict\nruntime: {}\n',
       'utf-8',
     );
     const strict = await runTaskStateEntry({
@@ -190,7 +193,7 @@ describe('runTaskStateEntry', () => {
     const statePath = path.join(repo, '.polaris', 'tasks', 't1', 'state.yaml');
     await writeFile(
       statePath,
-      'kind: coding\nphase: plan\nworkflow:\n  mode: strict\nruntime: {}\n',
+      'task_kind: coding\nworkflow:\n  phase: plan\n  mode: strict\nruntime: {}\n',
       'utf-8',
     );
     const r = await runTaskStateEntry({
@@ -210,7 +213,11 @@ describe('runTaskStateEntry', () => {
   it('change enter-phase 写入 runtime.<phase>', async () => {
     const repo = await tmpRepo();
     const statePath = path.join(repo, '.polaris', 'tasks', 't1', 'state.yaml');
-    await writeFile(statePath, 'kind: coding\nphase: tasks\nruntime: {}\n', 'utf-8');
+    await writeFile(
+      statePath,
+      'task_kind: coding\nworkflow:\n  phase: tasks\nruntime: {}\n',
+      'utf-8',
+    );
 
     const r = await runTaskStateEntry({
       op: 'enter-phase',
@@ -229,7 +236,7 @@ describe('runTaskStateEntry', () => {
   it('prototype set-identity 写 name/page_prefix', async () => {
     const repo = await tmpRepo();
     const statePath = path.join(repo, '.polaris', 'tasks', 't1', 'state.yaml');
-    await writeFile(statePath, 'kind: prototype\nphase: blueprint\n', 'utf-8');
+    await writeFile(statePath, 'task_kind: prototype\nworkflow:\n  phase: blueprint\n', 'utf-8');
 
     const r = await runTaskStateEntry({
       op: 'set-identity',
@@ -271,10 +278,10 @@ describe('runTaskStateEntry', () => {
     const wtState = path.join(wt, '.polaris', 'tasks', 't1', 'state.yaml');
     await writeFile(
       mainState,
-      `kind: coding\nphase: plan\nworktree:\n  path: ${JSON.stringify(wt)}\n`,
+      `task_kind: coding\nworkflow:\n  phase: plan\ngit:\n  worktree:\n    path: ${JSON.stringify(wt)}\n`,
       'utf-8',
     );
-    await writeFile(wtState, 'kind: coding\nphase: plan\nruntime: {}\n', 'utf-8');
+    await writeFile(wtState, 'task_kind: coding\nworkflow:\n  phase: plan\nruntime: {}\n', 'utf-8');
 
     const r = await runTaskStateEntry({
       op: 'enter-phase',
@@ -288,6 +295,5 @@ describe('runTaskStateEntry', () => {
     expect(wtRaw).toMatch(/phase:\s*design/);
     const mainRaw = await readFile(mainState, 'utf-8');
     expect(mainRaw).toMatch(/phase:\s*plan/);
-
   });
 });

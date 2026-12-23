@@ -45,7 +45,7 @@ async function seedState(
 ): Promise<void> {
   const dir = path.join(repo, '.polaris', segmentOf(kind), taskId);
   await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, 'state.yaml'), `phase: ${phase}\n`, 'utf-8');
+  await writeFile(path.join(dir, 'state.yaml'), `workflow:\n  phase: ${phase}\n`, 'utf-8');
 }
 
 /** 写一条游标条目 + 它的 state.yaml */
@@ -90,9 +90,7 @@ describe('findEntryByTaskId', () => {
 
   it('命中 debug_tasks 列表，返回 kind=debug', () => {
     const state = emptyWorkflowState();
-    state.debug_tasks = [
-      { task_id: 'd1', worktree_path: '', started_at: '', channel: 'bugfix' },
-    ];
+    state.debug_tasks = [{ task_id: 'd1', worktree_path: '', started_at: '', channel: 'bugfix' }];
     expect(findEntryByTaskId(state, 'd1')).toEqual({
       kind: 'debug',
       entry: {
@@ -132,7 +130,9 @@ describe('buildSkillName', () => {
 describe('isAutoTransitionEnabled', () => {
   it('config off → false；task false → false；缺省 → false（出厂 manual）', () => {
     expect(isAutoTransitionEnabled({ auto_transition: 'off' } as never, null)).toBe(false);
-    expect(isAutoTransitionEnabled(null, { auto_transition: false } as never)).toBe(false);
+    expect(isAutoTransitionEnabled(null, { workflow: { auto_transition: false } } as never)).toBe(
+      false,
+    );
     expect(isAutoTransitionEnabled(null, null)).toBe(false);
     expect(isAutoTransitionEnabled({ auto_transition: 'auto' } as never, null)).toBe(true);
   });
@@ -154,9 +154,12 @@ describe('isAutoTransitionEnabled', () => {
     ).toBe(false);
     // 任务级 auto 同样受联动约束
     expect(
-      isAutoTransitionEnabled({ context_compression: 'off' } as never, {
-        auto_transition: true,
-      } as never),
+      isAutoTransitionEnabled(
+        { context_compression: 'off' } as never,
+        {
+          workflow: { auto_transition: true },
+        } as never,
+      ),
     ).toBe(false);
   });
 });

@@ -306,7 +306,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 2. 需求条目清单已编号且无重复，补编项已标注；
 3. 测试意图清单三级完整、每条可追溯到需求条目编号、范围内无漏覆盖；
 4. 范围 / 粒度 / 分层 / 自动化四项策略均已经**用户明确确认**并落盘；
-5. `testcase_plan.md` 已落盘，`state.yaml` 已推进 `phase=draft` 且 `discovery.status=completed`。
+5. `testcase_plan.md` 已落盘，`state.yaml` 已推进 `workflow.phase=draft` 且 `discovery.status=completed`。
 
 未同时满足五条，不得宣告本阶段完成。
 

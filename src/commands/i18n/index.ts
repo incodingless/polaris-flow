@@ -45,11 +45,11 @@ function parseTranslationEntry(
   const result = {} as Record<Languages, string>;
 
   for (const language of LANGUAGES) {
-    const text = value[language.code];
+    const text = value[language.id];
     if (typeof text !== 'string') {
-      throw new Error(`i18n config key "${key}" missing "${language.code}" in ${configPath}`);
+      throw new Error(`i18n config key "${key}" missing "${language.id}" in ${configPath}`);
     }
-    result[language.code] = text;
+    result[language.id] = text;
   }
 
   return result;

@@ -31,7 +31,7 @@ CREATE_EXIT=$?
   - ⚠️ 它**不放宽 draft 态**：`createTask` 内部先拦 `draft-*` 在途（返回 `draft-in-flight`）；
   - ⚠️ 与 `--task-id` **互斥**（本步不带 `--task-id`）。
   - 🔴 **判据只有一条**：游标 `task_id` 以 `draft-` 开头 = draft 态（与 `draft-create` 的单 draft 锁同源）。
-    **不看** `phase` / `runtime.specify.status` —— finalize 之后 `phase` 仍是 `specify`、
+    **不看** `workflow.phase` / `runtime.specify.status` —— finalize 之后 `workflow.phase` 仍是 `specify`、
     `runtime.specify.status` 在 finalize 之后推进之前是 `completed`，两者都会把已 finalize 的正式任务误判成 draft。
 - `CREATE_EXIT != 0` → **阻断**，按 stderr 处理（缺 `--mode` / 非法档 / 环境问题）。
   - stderr 提示「项目未纳入 git 版本管理」时 → 提示用户先执行 `git init` 再重试；**不得**继续建任务。

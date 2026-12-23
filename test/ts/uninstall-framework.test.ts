@@ -4,6 +4,8 @@
  * 框架卸载必须交互：`vi.mock('@inquirer/prompts')` 固定 checkbox/confirm 的返回值，
  * 模拟「多选项目 + 确认」等交互路径；`POLARIS_PROJECTS_FILE` 与 `POLARIS_HOME_DIR`
  * 把注册表和 `~/.polaris` 隔离到临时目录（否则会删用户真实主目录）；
+ * 卸载第一步要求 root，beforeEach 里 stub `process.getuid` → 0 放行门禁
+ * （CI 以普通用户跑测试；root 门禁本身的用例见 uninstall-root-gate.test.ts）；
  * `vi.mock('child_process')` 令 execFileSync 抛错 —— global-uninstall 的探测全部
  * catch 落空 → 回落 npm 命令，npm 卸载执行同样被 mock 吃掉，测试不触真实 npm。
  */
@@ -80,9 +82,16 @@ beforeEach(async () => {
 
   process.env.POLARIS_PROJECTS_FILE = path.join(homeDir, 'projects.json');
   process.env.POLARIS_HOME_DIR = homeDir;
+  // 隔离系统级共享目录：不设会探测到机器真实的 /usr/local/share/polaris 并纳入删除计划
+  process.env.POLARIS_SYSTEM_DIR = path.join(root, 'no-such-system-dir');
 
   originalIsTTY = process.stdin.isTTY;
   Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+
+  // 卸载第一步要求 root：stub getuid → 0 放行门禁（Windows 无 getuid，门禁本就跳过）
+  if (typeof process.getuid === 'function') {
+    vi.spyOn(process, 'getuid').mockReturnValue(0);
+  }
 
   vi.mocked(checkbox).mockReset();
   vi.mocked(confirm).mockReset();
@@ -94,6 +103,7 @@ beforeEach(async () => {
 afterEach(() => {
   delete process.env.POLARIS_PROJECTS_FILE;
   delete process.env.POLARIS_HOME_DIR;
+  delete process.env.POLARIS_SYSTEM_DIR;
   Object.defineProperty(process.stdin, 'isTTY', {
     value: originalIsTTY,
     configurable: true,

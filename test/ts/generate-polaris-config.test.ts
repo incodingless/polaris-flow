@@ -32,9 +32,11 @@ describe('generatePolarisConfig', () => {
     expect(parsed.platforms).toEqual(['trae', 'claude']);
     expect(parsed.platform).toBeUndefined();
     expect(parsed.scope).toBe('project');
-    expect(typeof parsed['install-time']).toBe('string');
-    expect(String(parsed['install-time'])).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(parsed['main-repo-root']).toBe(path.resolve(tmpDir));
+    expect(typeof parsed.create_time).toBe('string');
+    expect(String(parsed.create_time)).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(parsed.main_repo_root).toBe(path.resolve(tmpDir));
+    // plugin_root：project 范围取首平台的仓库相对路径
+    expect(parsed.plugin_root).toBe('.trae/skills/polaris');
     expect(parsed['worktree-dir']).toBeUndefined();
     expect(parsed.kind).toBe('solo');
     expect(parsed.model).toBeTruthy();
@@ -42,7 +44,7 @@ describe('generatePolarisConfig', () => {
     expect(raw).toContain('# 基础配置');
 
     const layout = parsed.layout as Record<string, unknown>;
-    expect(layout['worktree-dir']).toBe(getWorktreeRoot(tmpDir));
+    expect(layout.worktree_dir).toBe(getWorktreeRoot(tmpDir));
     expect(layout.openspec).toBe(path.join(path.resolve(tmpDir), 'openspec'));
     expect((layout.tasks as { root: string }).root).toBe(
       path.join(path.resolve(tmpDir), '.polaris', 'tasks'),
@@ -82,9 +84,11 @@ describe('generatePolarisConfig', () => {
     expect(parsed.platforms).toEqual(['cursor']);
     expect(parsed.platform).toBeUndefined();
     expect(parsed.scope).toBe('global');
-    expect(parsed['main-repo-root']).toBe(path.resolve(tmpDir));
+    expect(parsed.main_repo_root).toBe(path.resolve(tmpDir));
+    // plugin_root：global 范围为主目录绝对路径（<home>/.cursor/skills/polaris）
+    expect(parsed.plugin_root).toBe(path.join(os.homedir(), '.cursor', 'skills', 'polaris'));
     const layout = parsed.layout as Record<string, unknown>;
-    expect(layout['worktree-dir']).toBe(getWorktreeRoot(tmpDir));
+    expect(layout.worktree_dir).toBe(getWorktreeRoot(tmpDir));
     expect(parsed.kind).toBe('solo');
     expect(raw).not.toContain('<project_root>');
     expect(raw).toContain('# 基础配置');

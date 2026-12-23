@@ -93,7 +93,7 @@ export function buildSkillName(separator: string, family: string, skill: string)
 /**
  * 判定是否自动衔接。
  * 优先级：项目 config 的 `auto_transition`（`'auto'|'off'`，文档约定控制点）
- * → 任务 state 的 `auto_transition`（boolean）→ **默认 manual**。
+ * → 任务 state 的 `workflow.auto_transition`（boolean）→ **默认 manual**。
  *
  * 2026-09-22 起出厂默认改为 manual（`false`）：每完成一个技能停下并提示用户新开会话，
  * 而不是在同一会话连跑。需要连续执行的用户显式设 `auto_transition: auto`。
@@ -105,19 +105,19 @@ export function isAutoTransitionEnabled(
   config: ProjectPolarisConfig | null,
   taskState: TaskState | null,
 ): boolean {
-  // 类型声明为 'auto'|'off'，但历史落盘值可能为 boolean true/false（见 formatPolarisConfigYaml）。
+  // 类型声明为 'auto'|'off'，但历史落盘值可能为 boolean true/false（旧版 init 生成器产物），读取侧归一。
   const cfg = config?.auto_transition as unknown;
 
   // 显式关闭优先：config 或任务级任一为 false/off 即 manual
   if (cfg === 'off' || cfg === false) {
     return false;
   }
-  if (taskState?.auto_transition === false) {
+  if (taskState?.workflow?.auto_transition === false) {
     return false;
   }
 
   // 开启来源：config 'auto' 或任务级 true；两者都未声明 → 出厂 manual
-  const wantsAuto = cfg === 'auto' || taskState?.auto_transition === true;
+  const wantsAuto = cfg === 'auto' || taskState?.workflow?.auto_transition === true;
   if (!wantsAuto) {
     return false;
   }
@@ -182,7 +182,7 @@ export async function runStateNext(args: StateNextArgs): Promise<StateNextResult
   // 阶段不在游标里：读该任务的 state.yaml（位置由条目的 worktree_path 决定）。
   const statePath = resolveTaskStatePath(repoRoot, hit.kind, taskId, hit.entry.worktree_path);
   const taskState = await loadTaskStateFromFile(statePath);
-  const phase = String(taskState?.phase ?? '');
+  const phase = String(taskState?.workflow?.phase ?? '');
 
   const skill = skillForPhase(hit.kind, phase);
   if (!skill) {

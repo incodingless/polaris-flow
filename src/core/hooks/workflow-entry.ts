@@ -366,7 +366,7 @@ async function computeBlockedBy(
     return [];
   }
   const pendingIds = new Set(
-    (parentState.pending_children ?? []).map((c) => (c.task_id ?? '').trim()),
+    (parentState.task_splitting?.pending_children ?? []).map((c) => (c.task_id ?? '').trim()),
   );
   return dependsOn.filter((id) => pendingIds.has(id));
 }
@@ -388,13 +388,15 @@ export async function buildDispatchRow(
 ): Promise<WorkflowDispatchRow> {
   const statePath = resolveTaskStatePath(repoRoot, kind, taskId, worktreePath);
   const state = await loadTaskStateFromFile(statePath);
-  const phase = String(state?.phase ?? '');
+  const phase = String(state?.workflow?.phase ?? '');
   // 归一到现行名（历史 `full` → `strict`）—— 让 `mode` 与 `mode_label` 指向同一个值；
-  // 与 `state.yaml` 里同名的 `verify_mode` 无关（那是验证强度，另一个维度）。
+  // 与 `state.yaml` 里 `workflow.verify_mode` 同名的只是验证强度快照（另一个维度）。
   const mode = normalizeMode(String(state?.workflow?.mode ?? ''));
   const skill = skillForModePhase(kind, phase);
-  const parentTaskId = String(state?.parent_task_id ?? '');
-  const dependsOn = Array.isArray(state?.depends_on) ? state.depends_on.map(String) : [];
+  const parentTaskId = String(state?.task_splitting?.parent_task_id ?? '');
+  const dependsOn = Array.isArray(state?.task_splitting?.depends_on)
+    ? state.task_splitting.depends_on.map(String)
+    : [];
   const blockedBy = await computeBlockedBy(repoRoot, kind, parentTaskId, dependsOn);
   return {
     task_id: taskId,
@@ -407,7 +409,7 @@ export async function buildDispatchRow(
     skill,
     skill_label: skillLabel(kind, skill ?? ''),
     parent_task_id: parentTaskId,
-    split_status: String(state?.split_status ?? ''),
+    split_status: String(state?.task_splitting?.split_status ?? ''),
     depends_on: dependsOn,
     blocked_by: blockedBy,
     state_readable: state !== null,

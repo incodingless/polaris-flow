@@ -45,7 +45,7 @@ export type SessionRuntimePaths = {
   /**
    * 会话工作目录映射（worktree 感知快照）：JSON 对象，key = 在途任务 `task_id`，
    * value = 该任务工作根（首选 state.yaml `work_dir`；为空回退：启用 worktree → worktree 根；否则主仓根）。
-   * 任务交接的 `work_dir` / `worktree_path` / `state.yaml: isolation` 是唯一真相，与快照冲突时以任务为准。
+   * 任务交接的 `work_dir` / `worktree_path` / `state.yaml: git.isolation` 是唯一真相，与快照冲突时以任务为准。
    */
   WORK_DIRS: string;
   /** 技能布局：flat → 技能目录 = `${SKILLS_ROOT}/<name>`；nested → `${PLUGIN_ROOT}/<family>/<name>` */
@@ -128,7 +128,7 @@ export function formatSessionPathContext(
     `subagent_agents_summary=count=${count}; ids=${ids}`,
     `Placeholders: never expand <repo_root> / <platform>.`,
     `Path resolution:`,
-    `- WORK_DIRS = JSON map task_id -> work dir snapshot at SessionStart (prefer state.yaml top-level work_dir; fallback: task with worktree enabled -> its worktree root; otherwise repo root). Task handover work_dir / worktree_path / state.yaml isolation remain the source of truth - if a task disagrees with this snapshot, follow the task.`,
+    `- WORK_DIRS = JSON map task_id -> work dir snapshot at SessionStart (prefer state.yaml top-level work_dir; fallback: task with worktree enabled -> its worktree root; otherwise repo root). Task handover work_dir / worktree_path / state.yaml git.isolation remain the source of truth - if a task disagrees with this snapshot, follow the task.`,
     `- Shell scripts & plugin common files (scripts/templates/hooks/scorers): always use $PLUGIN_ROOT absolute paths.`,
     `- Relative ./xxx in a SKILL.md resolves against that SKILL.md's own skill dir:`,
     `- SKILLS_LAYOUT=flat: \${SKILLS_ROOT}/<skill-name>   (<skill-name> = frontmatter "name" of that SKILL.md)`,

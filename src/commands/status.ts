@@ -88,7 +88,7 @@ export async function runStatus(rawPath: string, options: StatusOptions = {}): P
     for (const entry of entries) {
       const statePath = resolveTaskStatePath(mainRepo, kind, entry.task_id, entry.worktree_path);
       const taskState = await loadTaskStateFromFile(statePath);
-      const phase = String(taskState?.phase ?? '') || t(lang, 'statusUnknownPhase');
+      const phase = String(taskState?.workflow?.phase ?? '') || t(lang, 'statusUnknownPhase');
       const worktree = entry.worktree_path ? ` @ ${entry.worktree_path}` : '';
       console.log(`  • ${entry.task_id} [${phase}]${worktree}`);
     }

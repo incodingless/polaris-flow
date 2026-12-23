@@ -15,16 +15,19 @@ platforms:
 scope: "project"
 
 # 安装时间
-install-time: "2026-06-25T02:05:29.066Z"
+create_time: "2026-06-25T02:05:29.066Z"
 
 # 仓库根目录
-main-repo-root: "<project_root>"
+main_repo_root: "<project_root>"
+
+# 插件根（技能安装目录，init 按首平台覆盖写入；project 范围为仓库相对路径，global 范围为绝对路径）
+plugin_root: "<project_root>/.claude/skills/polaris"
 
 # 布局配置
 layout:
 
   # 工作树容器
-  worktree-dir: "<project_root>/.worktree"
+  worktree_dir: "<project_root>/.worktree"
 
   # openspec目录
   openspec: "<project_root>/openspec"
@@ -81,17 +84,17 @@ kind: "solo"
 
 # 上下文压缩
 # 可选值: off-关闭 | beta-开启
-context-compression: beta
+context_compression: beta
 
 # 自动衔接下一阶段
 # 可选值: auto-自动衔接（须 context-compression 非 off）| off-手动衔接
 # 出厂默认 off：每个阶段完成后停下并告知下一阶段，由用户新开会话后进入
-auto-transition: off
+auto_transition: off
 
 # 宿主形态（影响「压缩上下文」的提示语：IDE 点按钮 / CLI 输入斜杠命令）
 # 可选值: ide-IDE 面板 | cli-命令行
 # 留空（""）= 未声明 → 提示语同时给出两种形式（不猜，见设计文档 §5.6.3）
-host-form: ""
+host_form: ""
 
 ####################
 # 高级配置 
@@ -103,15 +106,15 @@ scorer:
   # 权重配置
   weights:
     # 审计违规率
-    audit-violation-rate: 1.0
+    audit_violation_rate: 1.0
     # 宪法违规数量
-    constitution-violation-count: 1.0
+    constitution_violation_count: 1.0
     # 测试覆盖率
-    test-coverage: 1.0
+    test_coverage: 1.0
     # 代码复杂度
     complexity: 1.0
     # 文档同步
-    doc-sync: 1.0
+    doc_sync: 1.0
 
 # 质量评分阈值配置
 thresholds:

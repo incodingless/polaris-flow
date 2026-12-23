@@ -11,7 +11,7 @@ language: "zh"
 create_time: ""
 
 # 仓库根目录
-main-repo-root: "<project_root>"
+main_repo_root: "<project_root>"
 
 ####################
 # 运行配置
@@ -20,13 +20,17 @@ main-repo-root: "<project_root>"
 task_id: ""
 
 # 任务类型
-kind: debug
+task_kind: debug
 
 # 通道：bugfix-测试缺陷修复 | hotfix-生产故障修复
 channel: ""
 
-# 当前阶段：idle-空闲 | diagnose-诊断 | patch-修复 | closeout-关单
-phase: idle
+####################
+# 工作流配置
+####################
+workflow:
+  # 当前阶段：idle-空闲 | diagnose-诊断 | patch-修复 | closeout-关单
+  phase: idle
 
 # 跨技能回退留痕（from / to / reason / at）
 regressions: []
@@ -34,20 +38,24 @@ regressions: []
 # 过程档案相对路径（diagnose-brief.md）
 brief_path: ""
 
-# 工作树信息
-worktree:
-  # 是否由 polaris-flow 创建
-  created_by_polaris_flow: false
-  # 工作树路径
-  path: ""
-  # 工作树分支
-  branch: ""
-  # 工作树源仓库
-  origin_repo: ""
-  # 工作树状态
-  status: ""     
-  # 工作树创建时间
-  created_at: ""
+####################
+# git 快照（隔离模式 + 工作树信息）
+####################
+git:
+  # 工作树信息
+  worktree:
+    # 是否由 polaris-flow 创建
+    created_by_polaris_flow: false
+    # 工作树路径
+    path: ""
+    # 工作树分支
+    branch: ""
+    # 工作树源仓库
+    origin_repo: ""
+    # 工作树状态
+    status: ""
+    # 工作树创建时间
+    created_at: ""
 
 ####################
 # 阶段运行态（runtime.<phase>）

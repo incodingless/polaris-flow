@@ -89,7 +89,7 @@ function resolvePatchValue(
     planRel: string;
     mainRepoRoot: string;
     worktreeDir: string;
-    installTime: string;
+    createTime: string;
   },
 ): string {
   switch (raw) {
@@ -105,14 +105,14 @@ function resolvePatchValue(
       return vars.mainRepoRoot;
     case '$worktreeDir':
       return vars.worktreeDir;
-    case '$installTime':
-      return vars.installTime;
+    case '$createTime':
+      return vars.createTime;
     default:
       return raw;
   }
 }
 
-/** init 补丁变量（含从项目 config 解析的仓库根 / 工作树目录 / 安装时间） */
+/** init 补丁变量（含从项目 config 解析的仓库根 / 工作树目录 / 创建时间） */
 type InitPatchVars = {
   taskId: string;
   now: string;
@@ -120,7 +120,7 @@ type InitPatchVars = {
   planRel: string;
   mainRepoRoot: string;
   worktreeDir: string;
-  installTime: string;
+  createTime: string;
 };
 
 /** 对 state 模板文档应用 initPatches（点路径写入对应节点） */
@@ -274,7 +274,7 @@ export async function init(
     planRel: '',
     mainRepoRoot: config?.main_repo_root || root,
     worktreeDir: config?.layout?.worktree_dir || getWorktreeRoot(root),
-    installTime: localIso(new Date(config?.install_time ?? Date.now())),
+    createTime: localIso(new Date(config?.create_time ?? Date.now())),
   };
 
   try {
@@ -359,7 +359,9 @@ export async function finalize(
     await patchTaskStateFile(stateYaml, {
       change_id: changeId,
       task_id: changeId,
-      phase: 'specify',
+      workflow: {
+        phase: 'specify',
+      },
       runtime: {
         specify: {
           intention_path: intentionRel,

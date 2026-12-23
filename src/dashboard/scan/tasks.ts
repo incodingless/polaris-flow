@@ -110,7 +110,9 @@ function readKindFromArchive(archiveTaskDir: string): WorkflowTaskKind | null {
   }
   try {
     const parsed = parseYaml(readFileSync(statePath, 'utf-8')) as Record<string, unknown> | null;
-    return parseWorkflowTaskKind(typeof parsed?.kind === 'string' ? parsed.kind : undefined);
+    return parseWorkflowTaskKind(
+      typeof parsed?.task_kind === 'string' ? parsed.task_kind : undefined,
+    );
   } catch {
     return null;
   }

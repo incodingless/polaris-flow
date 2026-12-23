@@ -86,7 +86,7 @@ RTID_EXIT=$?
 ```
 
 - ⚠️ **拆分父任务（`split_status=completed`）不转交 specify**：用户选它时，告知「这是已拆分的父任务，请选它的子任务继续」；**不得**为它重新走 clarify、**不得**推进阶段、**不得**归档它（归档由最后一个子任务 ship 触发）。
-- ⚠️ **`blocked_by` 非空的子任务不转交**：用户选它时，告知「它依赖的 <ids> 还没 ship，先完成 <ids>」并**停下等用户改选**；**不得**用「先做一半也行」为它开路 —— 依赖未完成就开工，业务项会建在被推翻的接口上。判据由 `workflow-entry` 算好（= `depends_on` ∩ 父任务未完成的 `pending_children`），**本技能不自己推导、也不缓存**：依赖项 ship 后 `finish-child` 会把它从父清单移除，下次读到的 `blocked_by` 自然为空。**上游已指定 `task_id` 时本条同样生效**（不因「上游指定」就跳过拦截），此时回落到 A/B/C 让用户改选。
+- ⚠️ **`blocked_by` 非空的子任务不转交**：用户选它时，告知「它依赖的 <ids> 还没 ship，先完成 <ids>」并**停下等用户改选**；**不得**用「先做一半也行」为它开路 —— 依赖未完成就开工，业务项会建在被推翻的接口上。判据由 `workflow-entry` 算好（= `depends_on` ∩ 父任务未完成的 `task_splitting.pending_children`），**本技能不自己推导、也不缓存**：依赖项 ship 后 `finish-child` 会把它从父清单移除，下次读到的 `blocked_by` 自然为空。**上游已指定 `task_id` 时本条同样生效**（不因「上游指定」就跳过拦截），此时回落到 A/B/C 让用户改选。
 - ⚠️ 该行 `state_readable=false` 或 `phase` 为空 → **阻断**：把 `state_path` 交给用户人工确认，不得猜。
 - ⚠️ 该行 `skill` 为 `null` → **阻断**：没有可路由的技能，把 `phase` / `state_path` 交给用户。两种情形：
   - **`retro`（旁路，刻意豁免调度）** → 告诉用户「该行不该由本技能接手 —— 让它**自己**跑（说『看度量 / 复盘』）」。
@@ -123,7 +123,7 @@ RTID_EXIT=$?
 1. **非空校验**（H14）：`需求内容` 为空 → 阻断，要求用户先说明要做什么。
 2. **性质判定**：`read_file ./policies/requirement-admission.md`，按其 **§五 判定步骤 + 成分扫描**对 `需求内容` 原文 + `附加上下文` 判——
    - **功能开发** → 放行，继续建任务（`requirement_type` 保持缺省 `business`）
-   - **技术需求**（NFR / 建设任一）→ 放行，继续建任务；**全部成分为 technical 时**在 3.2 建任务后落 `requirement_type=technical`（见 3.2.1）
+   - **技术需求**（NFR / 建设任一）→ 放行，继续建任务；**全部成分为 technical 时**在 3.2 建任务后落 `requirement.requirement_type=technical`（见 3.2.1）
    - **重构**（跨模块结构重整、需独立等价回归）→ 拒绝，**提示用户走 M12 重构通道**（`polaris{{SKN_SPR}}coding{{SKN_SPR}}refactor`）—— 该技能**当前尚未提供**，未就绪期间按 `block` 阻断
    - **缺陷修复** / **非开发输入** → 按 policy **§七 拒绝**（不建任务，给出路由 / 补全提示），停下等用户改选或补全
    - **ambiguous** → 按 `./policies/decision-point.md` 问用户，不自行猜
@@ -199,7 +199,7 @@ Step 3 准入判定的成分清单**不含任何 `business` 项**时，建任务
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
-  --set requirement_type=technical
+  --set requirement.requirement_type=technical
 ```
 
 - `task_id` 取 3.2 返回的 `draft_name`。

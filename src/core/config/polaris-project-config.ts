@@ -3,13 +3,14 @@
  * 供 init、hooks、CLI 统一 load / save / patch。
  */
 import path from 'path';
-import { writeFile, readFile } from 'fs/promises';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { readFile } from 'fs/promises';
+import { parse as parseYaml } from 'yaml';
 
-import { fileExists, ensureDir } from '../../utils/file-system.js';
+import { fileExists } from '../../utils/file-system.js';
 import { localIso } from '../../utils/time.js';
 import { getPolarisConfigPath, getPolarisDir, type InstallScope } from '../assets/polaris-paths.js';
 import { HarnessType, Platform, HostForm } from '../platform/platforms.js';
+import { LANGUAGES } from '../domain/languages.js';
 import os from 'os';
 
 export { getPolarisConfigPath } from '../assets/polaris-paths.js';
@@ -17,18 +18,8 @@ export type { InstallScope } from '../assets/polaris-paths.js';
 
 /** 上下文压缩开关，可选值: off-不压缩 | beta-压缩 */
 export type ContextCompression = 'off' | 'beta';
-/** 审查模式，可选值: off-不审查 | standard-标准审查 | thorough-彻底审查 */
-export type ReviewMode = 'off' | 'standard' | 'thorough';
-/** 隔离模式，可选值: worktree-工作树隔离 | branch-分支隔离 */
-export type IsolationMode = 'worktree' | 'branch';
-/** 验证模式，可选值: light-轻量验证 | heavy-重量验证 */
-export type VerifyMode = 'light' | 'heavy';
 /** 自动过渡，可选值: auto-自动过渡 | off-手动过渡 */
 export type AutoTransition = 'auto' | 'off';
-/** 开发模式，可选值: tdd-测试驱动开发 | none-非测试驱动开发 */
-export type BuildMode = 'tdd' | 'none';
-/** 工作流类型，可选值: sdd | tweak | bugfix | strict（sdd / bugfix 为历史值） */
-export type WorkflowType = 'sdd' | 'tweak' | 'bugfix' | 'strict';
 /**
  * 任务阶段。
  *
@@ -42,35 +33,29 @@ export type WorkflowType = 'sdd' | 'tweak' | 'bugfix' | 'strict';
  */
 export type TaskPhase = string;
 
-/** 语言, 可选值: en-英文 | zh-中文 */
+/** 语言清单唯一来源是 domain 层 `languages.ts`，此处仅引用并派生配置侧类型 */
+export { LANGUAGES };
 
-export type Language = {
-  code: string;
-  name: string;
-};
-
-export const LANGUAGES = [
-  { code: 'en', name: 'English' },
-  { code: 'zh', name: '中文' },
-] as const;
-
-export const LANGUAGE_CODES = LANGUAGES.map((language) => language.code);
+export const LANGUAGE_CODES = LANGUAGES.map((language) => language.id);
 export type Languages = (typeof LANGUAGE_CODES)[number];
 
-/** init 写入 config 时的可选平台字段 */
+/**
+ * 项目配置（`.polaris/config.yaml`），键位对齐 `assets/shared/templates/config.example.yaml`。
+ * 模板没有的键不在此声明（config.review_mode / build_mode / phase / models / plugins
+ * 均为旧设计残留，已于 2026-12-23 清除；review_mode / build_mode 的真身在任务 state）。
+ */
 export type ProjectPolarisConfig = {
   language: Languages;
-  install_time: Date;
+  /** 安装时间（ISO 字符串；normalize 缺失时回填） */
+  create_time: string | Date;
   platforms: Platform[];
   scope: InstallScope;
   main_repo_root: string;
+  /** 插件根 `.<platform>/skills/polaris`（init 按首平台写入；resolveSkillNameSeparator 消费） */
   plugin_root: string;
   kind: string;
   /** 布局配置（对齐 config.example.yaml `layout` 段；kebab 键经 flattenKebabKeys 归一为 snake） */
   layout?: PolarisLayoutConfig;
-  plugins?: Record<string, string | number>;
-  workflow?: WorkflowType;
-  phase?: TaskPhase;
   auto_transition?: AutoTransition;
   context_compression?: ContextCompression;
   /**
@@ -78,9 +63,6 @@ export type ProjectPolarisConfig = {
    * 语义与消费见 `docs/specs/2026-09-22-context-boundary-and-compaction-design.md` §5.6.3。
    */
   host_form?: HostForm;
-  review_mode?: ReviewMode;
-  build_mode?: BuildMode;
-  models?: PolarisModelSlots;
   model?: PolarisModelConfig;
   scorer?: PolarisScorerConfig;
   thresholds?: PolarisThresholds;
@@ -88,6 +70,10 @@ export type ProjectPolarisConfig = {
   tiers?: Record<string, { path: string[] }>;
   deepread?: PolarisDeepreadConfig;
   constitution?: PolarisConstitutionConfig;
+  /** 需求命名规则（config.example.yaml `req_naming` 段） */
+  req_naming?: PolarisReqNamingConfig;
+  /** 构建 / 测试执行配置（config.example.yaml `test` 段；verify 技能消费，执行期只读 H16） */
+  test?: PolarisTestConfig;
 };
 
 /** 布局配置（config.example.yaml `layout` 段） */
@@ -157,76 +143,41 @@ export type PolarisConstitutionConfig = {
   path?: string;
 };
 
+/** 需求命名规则（config.example.yaml `req_naming` 段） */
+export type PolarisReqNamingConfig = {
+  /** 前缀规则：derived-从需求派生 | fixed-固定模式 | manual-人工指定 */
+  prefix_rule?: string;
+  /** 固定前缀模式（仅 fixed 使用；占位符运行时求解） */
+  prefix_pattern?: string;
+  /** 命名冲突处置策略 */
+  conflict_policy?: string;
+};
+
+/** 构建 / 测试命令槽（config.example.yaml `test.commands` 的五个槽位名） */
+export type PolarisTestCommandSlot = 'build' | 'unit' | 'contract' | 'integration' | 'smoke';
+
+/** 构建 / 测试执行配置（config.example.yaml `test` 段；verify 技能消费，执行期只读 H16） */
+export type PolarisTestConfig = {
+  /** 命令槽；留空 = 该槽不可用，verify 走探测回路 */
+  commands?: Partial<Record<PolarisTestCommandSlot, string>>;
+  /** 来源标记：probed-探测 | confirmed-确认回路固化 | corrected-人工修正 */
+  source?: string;
+  /** 固化时间（程序写入） */
+  confirmed_at?: string;
+  /** 超时（秒），按槽位覆盖 */
+  timeout?: Partial<Record<PolarisTestCommandSlot, number>>;
+  /** 失败测试处置：retry_and_mark | fail_on_flake | retry_once */
+  flaky_policy?: string;
+  /** 探测不到测试入口的处置：by_mode | block | pass（只作用于测试槽） */
+  no_framework_policy?: string;
+  /** 基线红名单来源（项目 CI 本身有红时启用） */
+  baseline?: { command?: string; file?: string };
+};
+
 export interface GlobalPolarisConfig {
-  install_time?: string | Date;
+  create_time?: string | Date;
   version: string;
   dashboard_port: number;
-}
-
-/**
- * 生成 init 阶段的默认配置（最小集，保持既有落盘格式）
- * @param language
- * @param options
- * @returns
- */
-export function createDefaultProjectPolarisConfig(
-  language: Languages,
-  platforms: Platform[],
-  scope: InstallScope,
-  main_repo_root: string,
-  plugin_root: string,
-  kind: string,
-): ProjectPolarisConfig {
-  return {
-    language: language ?? 'zh',
-    install_time: new Date(),
-    platforms: platforms,
-    scope: scope,
-    main_repo_root: main_repo_root,
-    plugin_root: plugin_root,
-    kind: kind,
-  };
-}
-
-/** 将 init 最小配置格式化为带分区注释的 YAML 文本 */
-function formatPolarisConfigYaml(config: ProjectPolarisConfig): string {
-  const lines = [
-    '# 基础',
-    `language: ${config.language ?? 'zh'}`,
-    `install_time: '${config.install_time ?? localIso()}'`,
-  ];
-
-  if (config.platforms) {
-    lines.push(`platforms: ${config.platforms.map((platform) => platform.name).join(',')}`);
-  }
-  if (config.scope) {
-    lines.push(`scope: ${config.scope}`);
-  }
-  if (config.main_repo_root) {
-    lines.push(`main_repo_root: ${config.main_repo_root}`);
-  }
-  if (config.plugin_root) {
-    lines.push(`plugin_root: ${config.plugin_root}`);
-  }
-
-  lines.push(
-    '',
-    '# 工作流状态',
-    `workflow: '${config.workflow ?? ''}'`,
-    `phase: '${config.phase ?? ''}'`,
-    `auto_transition: ${config.auto_transition ?? 'off'}`,
-    '',
-    '# 功能开关',
-    '# context_compression: off | beta',
-    `context_compression: ${config.context_compression ?? 'beta'}`,
-    '# review_mode: off | standard | thorough',
-    `review_mode: ${config.review_mode ?? 'off'}`,
-    '# host_form: ide | cli（留空 = 未声明，压缩提示降级为双形式）',
-    `host_form: '${config.host_form ?? ''}'`,
-    '',
-  );
-
-  return lines.join('\n');
 }
 
 /**
@@ -239,8 +190,8 @@ export function normalizePolarisConfig(raw: Record<string, unknown>): ProjectPol
   if (!config.language) {
     config.language = 'zh' as Languages;
   }
-  if (!config.install_time) {
-    config.install_time = new Date();
+  if (!config.create_time) {
+    config.create_time = localIso();
   }
 
   return config;
@@ -272,62 +223,6 @@ function flattenKebabKeys(value: unknown): unknown {
   return out;
 }
 
-/**
- * 深度合并 plain object（数组直接覆盖，不按元素合并）。
- */
-function deepMerge<T extends Record<string, unknown>>(base: T, patch: Partial<T>): T {
-  const result: Record<string, unknown> = { ...base };
-  for (const [key, value] of Object.entries(patch)) {
-    if (value === undefined) continue;
-    const existing = result[key];
-    if (
-      value &&
-      typeof value === 'object' &&
-      !Array.isArray(value) &&
-      existing &&
-      typeof existing === 'object' &&
-      !Array.isArray(existing)
-    ) {
-      result[key] = deepMerge(
-        existing as Record<string, unknown>,
-        value as Record<string, unknown>,
-      );
-    } else {
-      result[key] = value;
-    }
-  }
-  return result as T;
-}
-
-/** 若 config.yaml 不存在则写入默认配置 */
-export async function writeProjectPolarisConfigIfMissing(
-  projectPath: string,
-  lang: Languages,
-  platforms: Platform[],
-  scope: InstallScope,
-  main_repo_root: string,
-  plugin_root: string,
-  kind: string,
-): Promise<boolean> {
-  await ensureDir(getPolarisDir(projectPath));
-
-  const configPath = getPolarisConfigPath(projectPath);
-  if (await fileExists(configPath)) {
-    return false;
-  }
-
-  const config = createDefaultProjectPolarisConfig(
-    lang,
-    platforms,
-    scope,
-    main_repo_root,
-    plugin_root,
-    kind,
-  );
-  await writeFile(configPath, formatPolarisConfigYaml(config), 'utf-8');
-  return true;
-}
-
 /** 读取 `.polaris/config.yaml`；不存在或解析失败时返回 null */
 export async function loadPolarisConfig(projectPath: string): Promise<ProjectPolarisConfig | null> {
   const configPath = getPolarisConfigPath(projectPath);
@@ -345,31 +240,6 @@ export async function loadPolarisConfig(projectPath: string): Promise<ProjectPol
   } catch {
     return null;
   }
-}
-
-/** 将配置整文件写回（YAML，无额外分区注释） */
-export async function savePolarisConfig(
-  projectPath: string,
-  config: ProjectPolarisConfig,
-): Promise<void> {
-  await ensureDir(getPolarisDir(projectPath));
-  const configPath = getPolarisConfigPath(projectPath);
-  const text = stringifyYaml(config, { lineWidth: 0 });
-  await writeFile(configPath, text.endsWith('\n') ? text : `${text}\n`, 'utf-8');
-}
-
-/** 读-合并-写：partial 深度合并到现有配置；文件不存在时以 partial 为底新建 */
-export async function patchPolarisConfig(
-  projectPath: string,
-  partial: Partial<ProjectPolarisConfig>,
-): Promise<ProjectPolarisConfig> {
-  const existing = (await loadPolarisConfig(projectPath)) ?? {};
-  const merged = deepMerge(
-    existing as Record<string, unknown>,
-    partial as Record<string, unknown>,
-  ) as ProjectPolarisConfig;
-  await savePolarisConfig(projectPath, merged);
-  return merged;
 }
 
 /**

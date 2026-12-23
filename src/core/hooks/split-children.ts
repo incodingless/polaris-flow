@@ -38,7 +38,9 @@ const VALID_REQUIREMENT_TYPES = ['business', 'technical'];
  * 依赖只允许引用**同一批拆分项**：跨任务依赖（引用已完成任务或批次外任务）没有完成判据 ——
  * 「是否完成」只能靠父任务 `pending_children` 的收缩来表达，批次外的 id 永远不会出现在该清单里。
  */
-function validateChildren(pending: NonNullable<TaskState['pending_children']>): string | null {
+function validateChildren(
+  pending: NonNullable<NonNullable<TaskState['task_splitting']>['pending_children']>,
+): string | null {
   // ① 逐项：task_id 非空且不重复、性质合法
   const ids = new Set<string>();
   for (const [i, child] of pending.entries()) {
@@ -122,7 +124,7 @@ export async function createChildTasks(
   if (!parent) {
     return { exitCode: 2, message: `父任务 state 读不到：${parentTaskId}` };
   }
-  const pending = parent.pending_children ?? [];
+  const pending = parent.task_splitting?.pending_children ?? [];
   if (pending.length === 0) {
     return { exitCode: 0, created: [], message: '无待建子任务（pending_children 为空）' };
   }
@@ -169,10 +171,10 @@ export async function createChildTasks(
     // 写父子关系 + 档位 + 性质 + 依赖（mode 缺省 normal = 宁严；性质/依赖已在前置校验保证合法）
     // 无依赖写 `[]` 而非留空：读端只判空数组，不必区分「字段缺失」与「确实无依赖」。
     const sets = [
-      `parent_task_id=${parentTaskId}`,
+      `task_splitting.parent_task_id=${parentTaskId}`,
       `workflow.mode=${child.mode ?? 'normal'}`,
-      `requirement_type=${child.requirement_type.trim()}`,
-      `depends_on=${JSON.stringify((child.depends_on ?? []).map((d) => (d ?? '').trim()))}`,
+      `requirement.requirement_type=${child.requirement_type.trim()}`,
+      `task_splitting.depends_on=${JSON.stringify((child.depends_on ?? []).map((d) => (d ?? '').trim()))}`,
     ];
     const wrote = await runTaskStateEntry({
       op: 'set',
@@ -194,7 +196,7 @@ export async function createChildTasks(
   // 标记拆分完成；pending_children **不清空** —— 它转作「未完成子任务追踪清单」：
   // 每个子任务 ship 时从父 pending_children 移除自己，最后一个 ship 时归档父任务。
   await patchTaskState(repoRoot, parentTaskId, {
-    split_status: 'completed',
+    task_splitting: { ...(parent.task_splitting ?? {}), split_status: 'completed' },
   });
 
   return { exitCode: 0, created };

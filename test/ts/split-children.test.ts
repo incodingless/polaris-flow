@@ -44,7 +44,7 @@ describe('createChildTasks', () => {
     const root = await tmpRepo();
     const parentId = 'order-export';
     const parent = createDefaultTaskState({ change_id: parentId, phase: 'specify' });
-    parent.pending_children = [
+    parent.task_splitting!.pending_children = [
       { task_id: 'order-export-api', requirement_type: 'business', mode: 'normal' },
       { task_id: 'order-export-permission', requirement_type: 'business', mode: 'normal' },
       { task_id: 'order-export-audit', requirement_type: 'technical', mode: 'strict' },
@@ -61,18 +61,18 @@ describe('createChildTasks', () => {
 
     // 子任务 parent_task_id / mode / requirement_type 正确
     const api = await loadTaskState(root, 'order-export-api');
-    expect(api?.parent_task_id).toBe(parentId);
+    expect(api?.task_splitting?.parent_task_id).toBe(parentId);
     expect(api?.workflow?.mode).toBe('normal');
-    expect(api?.requirement_type).toBe('business');
+    expect(api?.requirement?.requirement_type).toBe('business');
     const audit = await loadTaskState(root, 'order-export-audit');
-    expect(audit?.parent_task_id).toBe(parentId);
+    expect(audit?.task_splitting?.parent_task_id).toBe(parentId);
     expect(audit?.workflow?.mode).toBe('strict');
-    expect(audit?.requirement_type).toBe('technical');
+    expect(audit?.requirement?.requirement_type).toBe('technical');
 
     // 父任务 pending_children 保留作追踪清单 + split_status=completed
     const reloadedParent = await loadTaskState(root, parentId);
-    expect(reloadedParent?.pending_children).toHaveLength(3);
-    expect(reloadedParent?.split_status).toBe('completed');
+    expect(reloadedParent?.task_splitting?.pending_children).toHaveLength(3);
+    expect(reloadedParent?.task_splitting?.split_status).toBe('completed');
 
     // 游标注册了三个子任务
     const wf = await loadWorkflowState(root);
@@ -91,8 +91,8 @@ describe('createChildTasks', () => {
     const result = await createChildTasks(root, parentId);
     expect(result.exitCode).toBe(0);
     expect(result.created).toEqual([]);
-    // 父任务未被改动（仍无 split_status）
-    expect((await loadTaskState(root, parentId))?.split_status).toBeUndefined();
+    // 父任务未被改动（split_status 仍为空）
+    expect((await loadTaskState(root, parentId))?.task_splitting?.split_status).toBe('');
   });
 
   it('父任务 state 读不到 → exit 2', async () => {
@@ -106,7 +106,7 @@ describe('createChildTasks', () => {
     const root = await tmpRepo();
     const parentId = 'missing-type';
     const parent = createDefaultTaskState({ change_id: parentId, phase: 'specify' });
-    parent.pending_children = [
+    parent.task_splitting!.pending_children = [
       { task_id: 'child-a', requirement_type: 'business', mode: 'normal' },
       { task_id: 'child-b', mode: 'normal' } as unknown as PendingChild,
     ];
@@ -120,14 +120,14 @@ describe('createChildTasks', () => {
     expect(await loadTaskState(root, 'child-a')).toBeNull();
     expect(await loadTaskState(root, 'child-b')).toBeNull();
     // 父任务未被标记完成
-    expect((await loadTaskState(root, parentId))?.split_status).toBeUndefined();
+    expect((await loadTaskState(root, parentId))?.task_splitting?.split_status).toBe('');
   });
 
   it('拆分项 requirement_type 非法（NFR）→ exit 2，一个子任务都不建', async () => {
     const root = await tmpRepo();
     const parentId = 'illegal-type';
     const parent = createDefaultTaskState({ change_id: parentId, phase: 'specify' });
-    parent.pending_children = [
+    parent.task_splitting!.pending_children = [
       { task_id: 'child-c', requirement_type: 'NFR', mode: 'strict' },
     ];
     await saveTaskState(root, parentId, parent);
@@ -142,7 +142,7 @@ describe('createChildTasks', () => {
     const root = await tmpRepo();
     const parentId = 'deps-parent';
     const parent = createDefaultTaskState({ change_id: parentId, phase: 'specify' });
-    parent.pending_children = [
+    parent.task_splitting!.pending_children = [
       { task_id: 'c-comp', requirement_type: 'technical', mode: 'normal' },
       {
         task_id: 'c-feature',
@@ -156,8 +156,10 @@ describe('createChildTasks', () => {
     const result = await createChildTasks(root, parentId);
     expect(result.exitCode).toBe(0);
 
-    expect((await loadTaskState(root, 'c-comp'))?.depends_on).toEqual([]);
-    expect((await loadTaskState(root, 'c-feature'))?.depends_on).toEqual(['c-comp']);
+    expect((await loadTaskState(root, 'c-comp'))?.task_splitting?.depends_on).toEqual([]);
+    expect((await loadTaskState(root, 'c-feature'))?.task_splitting?.depends_on).toEqual([
+      'c-comp',
+    ]);
   });
 
   const badDeps: Array<[string, string, string]> = [
@@ -172,7 +174,7 @@ describe('createChildTasks', () => {
       const root = await tmpRepo();
       const parent = createDefaultTaskState({ change_id: label, phase: 'specify' });
       const base = { requirement_type: 'business', mode: 'normal' as const };
-      parent.pending_children =
+      parent.task_splitting!.pending_children =
         label === 'dep-dup'
           ? [
               { task_id: 'c-same', ...base, depends_on: [] },
@@ -191,7 +193,7 @@ describe('createChildTasks', () => {
       const result = await createChildTasks(root, label);
       expect(result.exitCode).toBe(2);
       expect(result.message).toContain(expectedMessage);
-      expect((await loadTaskState(root, label))?.split_status).toBeUndefined();
+      expect((await loadTaskState(root, label))?.task_splitting?.split_status).toBe('');
     });
   }
 });

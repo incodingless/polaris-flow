@@ -26,7 +26,7 @@ description: "缺陷修复-实现与自验阶段。用户要求：按修复方�
 2. 找任务：`get-active-changes --kind debug`；多条则**暂停等用户选**。
 3. 读上游：`.polaris/tasks/<issue_id>/tasks.md` + `rca-report.md`。缺失则提示先走 `debug:diagnose`。
 4. `task-state-entry enter-phase --kind debug --task-id <id> --phase patch`。
-5. 定位代码工作区：读 `state.yaml` 的 `worktree_path`（bugfix 建了 worktree 时）——**代码改动在该 worktree 里执行**；否则在主仓库当前工作区（bugfix 未建 worktree，或 hotfix 已在 hotfix 分支）。**产物（`verification.md`、`state.yaml`）始终写主仓库 `$REPO_ROOT`**。
+5. 定位代码工作区：读 `state.yaml` 的 `git.worktree.path`（bugfix 建了 worktree 时）——**代码改动在该 worktree 里执行**；否则在主仓库当前工作区（bugfix 未建 worktree，或 hotfix 已在 hotfix 分支）。**产物（`verification.md`、`state.yaml`）始终写主仓库 `$REPO_ROOT`**。
 
 ## 流程
 
@@ -46,7 +46,7 @@ RTID_EXIT=$?
 - **多个匹配**：**暂停等用户选**——列出候选让用户选择
 - **零匹配**：阻断，提示「未找到 实现与自验 阶段的 active change，请先执行 /polaris{{SKN_SPR}}debug{{SKN_SPR}}diagnose」
 
-> 中断续跑（任务已是 `phase=patch` 或 `patch.status=in_progress`）：从中断点续跑，不得因「已是 patch」而报零匹配。
+> 中断续跑（任务已是 `workflow.phase=patch` 或 `patch.status=in_progress`）：从中断点续跑，不得因「已是 patch」而报零匹配。
 
 **入口校验**（已完成 → 阻断重跑）：
 
@@ -57,7 +57,7 @@ RTID_EXIT=$?
 输出：`[polaris-flow 调试]缺陷修复 - 进入实现与自验：问题单号=<task_id>`
 
 执行：
-1. 更新 `state.yaml`：`phase: patch`，`runtime.patch.status: in_progress`。
+1. 更新 `state.yaml`：`workflow.phase: patch`，`runtime.patch.status: in_progress`。
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase --repo-root "$REPO_ROOT" --task-id "$task_id" --kind debug --phase patch
@@ -135,7 +135,7 @@ mkdir -p "$REPO_ROOT/.polaris/tasks/<task_id>/reviews"
    > A. 确认已修复，提交本次改动
    > B. 未完全修复，暂不提交（继续处理，处理后重新确认）
 
-   - 用户选 **A** → 生成提交信息并提交（`<模块>` 取自 `rca-report.md` / `tasks.md` 的所属模块，`<现象>` 一句话，正文含**最终验证成立的根因假设**与改动点）。**提交位置**：bugfix 建了 worktree → 在 `state.yaml` 的 `worktree.path` 里提交；bugfix 未建 worktree / hotfix → 在 `$REPO_ROOT` 提交：
+   - 用户选 **A** → 生成提交信息并提交（`<模块>` 取自 `rca-report.md` / `tasks.md` 的所属模块，`<现象>` 一句话，正文含**最终验证成立的根因假设**与改动点）。**提交位置**：bugfix 建了 worktree → 在 `state.yaml` 的 `git.worktree.path` 里提交；bugfix 未建 worktree / hotfix → 在 `$REPO_ROOT` 提交：
 
      ```bash
      node "$PLUGIN_ROOT/scripts/git-commit.mjs" "fix(<模块>): <一句话现象> (<task_id>)" "<提交位置>" --body "根因：<最终验证成立的根因假设>；改动点：<逐条列出>"
@@ -184,4 +184,4 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 - 停在 **1.1–1.3（修复 / 边界 / 回归）** → 读 `tasks.md` 勾选与当前 diff，从未完成的改动续做；不重写已通过的用例
 - 停在 **1.4（自验节）** → 只补 `verification.md` 的自验节
 - 停在 **1.5（独立验证，仅生产通道）** → 回填未齐则重新发起询问，**不得**自行判定通过
-- 停在 **1.6（修复收尾）** → 先看 git 是否已提交（`git status` 自证；bugfix 建了 worktree 的看 `worktree.path`）——未提交则**重新发起确认询问**（不得自行提交），已提交则只补阶段推进，**不重做**修复
+- 停在 **1.6（修复收尾）** → 先看 git 是否已提交（`git status` 自证；bugfix 建了 worktree 的看 `git.worktree.path`）——未提交则**重新发起确认询问**（不得自行提交），已提交则只补阶段推进，**不重做**修复

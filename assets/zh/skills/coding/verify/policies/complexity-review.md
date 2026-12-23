@@ -7,8 +7,8 @@
 
 `specify` Step 5.5 出口判了「幅度 × 深度 + 风险」（见 specify 的 `implementation-complexity.md`）。本步用**真实 diff** 复核其中的「深度轴 + 风险」——specify 只从 `intention.md` 判，实现侧高危（需求说「加个字段」、实际代码碰了 `crypto`）要 diff 才暴露。
 
-- `complexity_level` 本步**不重判**（实现侧不改需求幅度）。
-- 只复核 `risk_level`，**只升不降**；下调须按 `./policies/decision-point.md` 显式确认。
+- `requirement.complexity_level` 本步**不重判**（实现侧不改需求幅度）。
+- 只复核 `requirement.risk_level`，**只升不降**；下调须按 `./policies/decision-point.md` 显式确认。
 
 ## 二、深度轴（用 diff 判，与 specify 的 `implementation-complexity.md` §三 同源）
 

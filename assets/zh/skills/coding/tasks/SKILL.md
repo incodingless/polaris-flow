@@ -113,7 +113,7 @@ version: 0.12
 | 设计评审 | 任意档（**存在才查**） | 若存在 `reviews/design-review-report.md` 且 Verdict=`BLOCK` / 未消化 Critical → 阻断，回 design |
 | 已有细计划 | 任意档 | 若 `runtime.tasks.status=completed` 且 `tasks.md` 已细计划 → 询问 A 修订覆写 / B 退出（禁止静默覆盖） |
 
-通过后更新 `state.yaml`：`phase: tasks`，`runtime.tasks.status: in_progress`。
+通过后更新 `state.yaml`：`workflow.phase: tasks`，`runtime.tasks.status: in_progress`。
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
@@ -523,7 +523,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 - **`normal` / `strict` 档**：`tasks-review-agent` 已跑完且 STATUS 为 `DONE` 或用户已消化完的 `DONE_WITH_CONCERNS`
 - **`strict` 档**：Outside Voice 已询问并完成（ran / 用户跳过；`normal` 档不执行）
 - **`tweak` 档**：Step 7 / 8 **豁免**（不得据此判为"退出条件未满足"）
-- `phase=build`
+- `workflow.phase=build`
 
 ## 上下文压缩恢复
 

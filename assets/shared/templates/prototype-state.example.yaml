@@ -18,7 +18,7 @@ create_time: "2026-06-25T02:05:29.066Z"
 task_id: ""
 
 # 任务类型（draft 扫描过滤用）
-kind: prototype
+task_kind: prototype
 
 # 原型名称
 name: ""
@@ -29,9 +29,13 @@ page_prefix: ""
 # 工作目录
 work_dir: ""
 
-# 阶段
-# 可选值: idle-空闲 | blueprint-蓝图 | build-构建 | review-评审 | ship-交付
-phase: idle
+####################
+# 工作流配置
+####################
+workflow:
+  # 阶段
+  # 可选值: idle-空闲 | blueprint-蓝图 | build-构建 | review-评审 | ship-交付
+  phase: idle
 
 ####################
 # 产物信息 （运行态产物）

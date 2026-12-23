@@ -81,7 +81,7 @@ done
 
 ### Step 1.5: 读取任务进展，继续执行任务
 
-读取 `$REPO_ROOT/.polaris/tasks/$task_id/state.yaml` 与任务目录下已落盘的产物，按**落盘产物**判定当前进展并进入对应步骤（**产物即状态**，不靠 `state.yaml.phase` 回推）：
+读取 `$REPO_ROOT/.polaris/tasks/$task_id/state.yaml` 与任务目录下已落盘的产物，按**落盘产物**判定当前进展并进入对应步骤（**产物即状态**，不靠 `state.yaml` 的 `workflow.phase` 回推）：
 
 | 判断依据（任务目录下已落盘产物） | 进入步骤 |
 |---|---|
@@ -234,11 +234,11 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set --repo-root "$REPO_ROOT" --
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --kind debug --task-id "$issue_id" \
-  --set worktree.created_by_polaris_flow=true \
-  --set worktree.path="$target_path" \
-  --set worktree.branch="$target_branch" \
-  --set worktree.origin_repo="$REPO_ROOT" \
-  --set worktree.status=active \
+  --set git.worktree.created_by_polaris_flow=true \
+  --set git.worktree.path="$target_path" \
+  --set git.worktree.branch="$target_branch" \
+  --set git.worktree.origin_repo="$REPO_ROOT" \
+  --set git.worktree.status=active \
   --set runtime.plan.worktree_decision=created
 
 node "$PLUGIN_ROOT/scripts/workflow-entry.mjs" update-active --kind debug --skill diagnose --where-task-id "$issue_id" --set worktree-path="$target_path"
@@ -249,7 +249,7 @@ node "$PLUGIN_ROOT/scripts/workflow-entry.mjs" update-active --kind debug --skil
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --kind debug --task-id "$issue_id" \
-  --set worktree.created_by_polaris_flow=false \
+  --set git.worktree.created_by_polaris_flow=false \
   --set runtime.plan.worktree_decision=declined
 ```
 

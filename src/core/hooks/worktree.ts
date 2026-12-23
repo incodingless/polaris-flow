@@ -152,7 +152,7 @@ export async function create(
   const stateFile = getTaskStatePath(targetPath, taskId);
   if (await fileExists(stateFile)) {
     // 走 `task-state-entry` 的 RMW 入口：持 `task-state-<id>.lock`、写后校验、重复键不会产生。
-    // 此前这里是 `appendFile` 追加顶层 `worktree:` 块 —— 全仓唯一绕过该入口的 state 写入，
+    // 此前这里是 `appendFile` 追加 `worktree:` 块 —— 全仓唯一绕过该入口的 state 写入，
     // 重复调用会留下重复键让 `yaml` 解析直接抛错。
     const written = await runTaskStateEntry({
       op: 'set',
@@ -161,12 +161,12 @@ export async function create(
       statePath: stateFile,
       skill: 'worktree-create',
       sets: [
-        'worktree.created_by_polaris_flow=true',
-        `worktree.path=${JSON.stringify(targetPath)}`,
-        `worktree.branch=${JSON.stringify(targetBranch)}`,
-        `worktree.origin_repo=${JSON.stringify(root)}`,
-        'worktree.created_at=@now',
-        'worktree.status=active',
+        'git.worktree.created_by_polaris_flow=true',
+        `git.worktree.path=${JSON.stringify(targetPath)}`,
+        `git.worktree.branch=${JSON.stringify(targetBranch)}`,
+        `git.worktree.origin_repo=${JSON.stringify(root)}`,
+        'git.worktree.created_at=@now',
+        'git.worktree.status=active',
         // 工作目录（供技能使用）：worktree 模式下即 worktree 根
         `work_dir=${JSON.stringify(targetPath)}`,
       ],

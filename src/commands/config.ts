@@ -44,7 +44,7 @@ export function normalizeConfigLanguageId(raw: string | undefined): Languages {
 
 /** 将语言 ID 翻译为 manifest 中的显示名称 */
 export function resolveLanguageName(languageId: Languages): string {
-  const match = LANGUAGES.find((entry) => entry.code === languageId);
+  const match = LANGUAGES.find((entry) => entry.id === languageId);
   return match?.name ?? languageId;
 }
 

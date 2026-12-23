@@ -12,10 +12,10 @@ version: 0.11
   - 文件不存在 → 必须先走 Step 3.2 fallback 声明，方可继续（不得静默跳过检查）
 - **禁止**主代理在调用 `/opsx:propose` / 生成 `design.md` / 生成 `tasks.md` 之前未读取对应产物模板（`./templates/design-template.md`、`./templates/tasks-template.md`）
 - **禁止**跳过 `./policies/artifact-batch-generation.md`：须按 4.3 已选模式执行（`per_batch` → §3.1 逐批派发 `openspec-artifact-generate-agent` + §4 批内审查；`after_all` → §3.2 inline 生成、跳过 §4）；禁止硬编码四件套结构；禁止主代理自审冒充制品审查
-- **禁止**在 `artifact_review_mode=per_batch` 下由主代理撰写或改写四件套正文（含 §4.4 的修复动作）：一律派发 `openspec-artifact-generate-agent`
+- **禁止**在 `workflow.artifact_review_mode=per_batch` 下由主代理撰写或改写四件套正文（含 §4.4 的修复动作）：一律派发 `openspec-artifact-generate-agent`
 - **禁止**把 5.3「是否跳过同行评审」交给 AI 自行判断：按 `workflow.mode` 查档位表，`strict` 档**不得**呈现跳过选项，`tweak` 档**不得**发起询问
 - **禁止**在本阶段创建 worktree 或功能分支——两者由 `specify` 出口（Step 5.5 ②）确定并落盘，本技能只读取；也**禁止**通过 `superpowers:using-git-worktrees` 创建 worktree
-- **禁止**跳过 Step 4.3 用户询问：未经用户显式选择，禁止写入 `artifact_review_mode`、禁止进入 Step 4.4
+- **禁止**跳过 Step 4.3 用户询问：未经用户显式选择，禁止写入 `workflow.artifact_review_mode`、禁止进入 Step 4.4
 </HARD-GATE>
 
 **启动时必须先输出**：`[polaris-flow 开发]提案 - 进入提案阶段: 使用 polaris{{SKN_SPR}}coding{{SKN_SPR}}plan 技能。`
@@ -57,17 +57,17 @@ version: 0.11
 
 功能分支与隔离模式已由 `specify` 出口（Step 5.5 ②）定好，本步只把它们读出来，供后续步骤决定命令在哪个目录执行：
 
-**`$WORK_ROOT` 唯一来源 = state.yaml 顶层 `work_dir`**（worktree-create / specify 5.5.2 写入；worktree 模式 = worktree 根，工作目录模式 = 主仓根）。为空（历史任务 / specify 未到 5.5.2）时按下表回退推导，并与 `isolation` 交叉校验：
+**`$WORK_ROOT` 唯一来源 = state.yaml 顶层 `work_dir`**（worktree-create / specify 5.5.2 写入；worktree 模式 = worktree 根，工作目录模式 = 主仓根）。为空（历史任务 / specify 未到 5.5.2）时按下表回退推导，并与 `git.isolation` 交叉校验：
 
-| 隔离模式（`state.yaml: isolation`） | 回退推导的工作根 `$WORK_ROOT` | `intention.md` 暂存位置 |
+| 隔离模式（`state.yaml: git.isolation`） | 回退推导的工作根 `$WORK_ROOT` | `intention.md` 暂存位置 |
 | ---- | ---- | ---- |
-| `worktree` | Step 1 交接里的 `worktree_path`（= `state.yaml: worktree.path`） | `$WORK_ROOT/.polaris/tasks/<task_id>/intention.md` |
+| `worktree` | Step 1 交接里的 `worktree_path`（= `state.yaml: git.worktree.path`） | `$WORK_ROOT/.polaris/tasks/<task_id>/intention.md` |
 | `branch` | 主仓 `$REPO_ROOT`（主目录就检出在功能分支上） | `$REPO_ROOT/.polaris/tasks/<task_id>/intention.md` |
 
-- 两者必须一致：`isolation=worktree` 但交接里的 `worktree_path` 为空（或反过来）⇒ 按 H12 阻断，回 `intake` 重新进入（游标条目是任务位置的唯一来源，**不要**靠猜）
+- 两者必须一致：`git.isolation=worktree` 但交接里的 `worktree_path` 为空（或反过来）⇒ 按 H12 阻断，回 `intake` 重新进入（游标条目是任务位置的唯一来源，**不要**靠猜）
 - **禁止**在本步创建 worktree / 建分支 / 切分支
 
-输出 `[polaris-flow 开发]提案 - 工作位置：<worktree：<path> | 工作目录：$REPO_ROOT>，分支 <worktree.branch>。`
+输出 `[polaris-flow 开发]提案 - 工作位置：<worktree：<path> | 工作目录：$REPO_ROOT>，分支 <git.worktree.branch>。`
 
 ### Step 3：定位并校验 `intention.md`
 
@@ -109,7 +109,7 @@ change 骨架创建后立即初始化可恢复状态，不能等 artifacts 全�
 |---|---|---|
 | `Intention` 路径 | Step 3 定位结果（暂存或已迁入） | 交给 writer 自己读；fallback 时改用 `SourcePrompt` |
 | `SourcePrompt` | 用户进入本阶段时的原始消息 | **仅 fallback**（无 `intention.md`）时填，替代 intention 作为撰写输入 |
-| `RequirementType` | `state.yaml` 顶层，缺省 `business` | 传给 writer，决定 specs 用「用户行为」还是 MUST / SHALL 契约措辞 |
+| `RequirementType` | `state.yaml` 的 `requirement.requirement_type`，缺省 `business` | 传给 writer，决定 specs 用「用户行为」还是 MUST / SHALL 契约措辞 |
 | `Frozen` | 已冻结批次列表 | 每批派发时按实际取值，无则 `none` |
 
 **`skip_specs` 判定（仅 `RequirementType=technical`）**：纯内部重构、无对外契约变化 → 允许跳过 specs，且**不为满足校验硬编 requirement**；其余技术建设（有对外契约）仍须落 specs。判据只取 intention 的两节，不读全文：
@@ -123,11 +123,11 @@ sed -n '/^## 结论/,/^## /p' "$INTENTION" | head -40
 
 #### 4.3 审查模式选择（阻塞，禁止自动决策）
 
-本步是用户决策点：必须先回显判定依据与推荐，再暂停等用户选择。禁止用推荐直接写入 `artifact_review_mode` 或跳过询问。
+本步是用户决策点：必须先回显判定依据与推荐，再暂停等用户选择。禁止用推荐直接写入 `workflow.artifact_review_mode` 或跳过询问。
 
 发问前按顺序一次性回显三件事：
 
-1. **判定依据**：基于 `intention.md`（或 fallback 原始 prompt）与 `state.yaml` 的分级三字段（`complexity_level` / `risk_level` / `current_tier`），核对下方信号表，**只列出实际命中的信号**（未命中不列）。
+1. **判定依据**：基于 `intention.md`（或 fallback 原始 prompt）与 `state.yaml` `requirement` 节点的分级三字段（`complexity_level` / `risk_level` / `current_tier`），核对下方信号表，**只列出实际命中的信号**（未命中不列）。
 
    > 三字段由 `specify` Step 5.4.1 落盘（必有）；缺失（老任务 / 非 specify 入口）→ 按 `standard` 兜底并标注。信号表唯一源：`./policies/risk-signals.md`。
 
@@ -164,24 +164,24 @@ sed -n '/^## 结论/,/^## /p' "$INTENTION" | head -40
    B. 否 — 四件套全部生成完毕后，再在 Step 5.2 统一整体主审（after_all）
    ```
 
-   停止等待用户选择。用户未回复前，禁止写入 `artifact_review_mode`、禁止进入 Step 4.4。
+   停止等待用户选择。用户未回复前，禁止写入 `workflow.artifact_review_mode`、禁止进入 Step 4.4。
 
 | 选项 | 写入 `state.yaml` | 后续 |
 |------|-------------------|------|
-| A | `artifact_review_mode: per_batch` | Step 4.4 走 policy §3.1（逐批派发 `openspec-artifact-generate-agent`）+ §4 批内审查 → 4.5 → 5.1 机械终检 → **仍进** Step 5.2 齐套主审 |
-| B | `artifact_review_mode: after_all` | Step 4.4 走 policy §3.2（主代理 inline 生成，**跳过 §4**）→ 4.5 → 5.1 机械终检 → Step 5.2 为**唯一**制品主审 |
+| A | `workflow.artifact_review_mode: per_batch` | Step 4.4 走 policy §3.1（逐批派发 `openspec-artifact-generate-agent`）+ §4 批内审查 → 4.5 → 5.1 机械终检 → **仍进** Step 5.2 齐套主审 |
+| B | `workflow.artifact_review_mode: after_all` | Step 4.4 走 policy §3.2（主代理 inline 生成，**跳过 §4**）→ 4.5 → 5.1 机械终检 → Step 5.2 为**唯一**制品主审 |
 
-用脚本写入 `artifact_review_mode`（顶层）与 plan 主审游标（**禁止**直接编辑 `state.yaml`）：
+用脚本写入 `workflow.artifact_review_mode` 与 plan 主审游标（**禁止**直接编辑 `state.yaml`）：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
-  --set artifact_review_mode=<per_batch|after_all> \
+  --set workflow.artifact_review_mode=<per_batch|after_all> \
   --set runtime.plan.review_round=0 \
   --set "runtime.plan.review_log_file=<openspec/changes/<task_id>/logs/review-log.md|skipped:after_all>"
 ```
 
-- `artifact_review_mode`：选 A → `per_batch`；选 B → `after_all`
+- `workflow.artifact_review_mode`：选 A → `per_batch`；选 B → `after_all`
 - `runtime.plan.review_round`：plan 主审轮次，从 0 起；每次 5.2 落盘后 +1
 - `runtime.plan.review_log_file`：选 A → `openspec/changes/<task_id>/logs/review-log.md`（Mode A 批内日志路径）；选 B → `skipped:after_all`（无批内日志）
 
@@ -263,7 +263,7 @@ mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/change
 
      ```text
      Change: <task_id>
-     workDir: <$WORK_DIRS 按 task_id 查得的实值（= Step 2 的 $WORK_ROOT；查不到按 state.yaml isolation / 交接 worktree_path 推导）>
+     workDir: <$WORK_DIRS 按 task_id 查得的实值（= Step 2 的 $WORK_ROOT；查不到按 state.yaml git.isolation / 交接 worktree_path 推导）>
      TemplateDir: <主仓根技能安装根下本技能 templates/ 目录绝对路径（类 A，不随 worktree；nested = $PLUGIN_ROOT/coding/plan/templates，flat = ${SKILLS_ROOT}/polaris-coding-plan/templates）>
      TasksLint: <$PLUGIN_ROOT/scripts/tasks-lint.mjs>
      Intention: <present | none>
@@ -393,7 +393,7 @@ mv "$REPO_ROOT/.polaris/tasks/$task_id/intention.md" "$REPO_ROOT/openspec/change
    - **一次性**：`read_file` 最终报告，只核对 `change_id`、全量审查范围、可判定的总体 Verdict 与 findings。报告只能由 `openspec-artifact-review-agent` 写入，主代理禁止代写、补写、格式化或覆盖。
    - **分段**：逐段 `read_file`，只核对该段 `change_id` / `Segment` 与本段 findings，不要求跨段 Verdict；三段有效后按第 5 步执行主代理最终汇总，这是唯一保留的写报告例外。
 
-> 整体主审消化上限为 **最多 3 轮**（见 5.4）；与 Mode A 批内 `artifact_max_round` 无关。
+> 整体主审消化上限为 **最多 3 轮**（见 5.4）；与 Mode A 批内 `workflow.artifact_max_round` 无关。
 
 主审回读校验通过（分段还须最终汇总完成）后，用脚本把轮次 +1（取当前值加一；5.4 中重跑 5.2 时继续 +1）：
 
@@ -415,7 +415,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 | `normal` | **不执行** | 不问、不派发；`runtime.plan.outside_voice=skipped:tier=normal`，直接进 5.4 |
 | `strict` | **必须执行** | **不呈现跳过选项**，直接进第 2 步；宿主无独立 subagent（`inline`/`unsupported`）→ 阻断，提示换平台或由用户显式降档（不接受静默跳过） |
 
-> `tweak` 档通常**不进本技能**（`modePhases.tweak` 无 `plan`）；该行只对存量 / 回落任务（`workflow.mode=tweak` 且 `phase=plan`）生效，仍按「不执行」处理，不留询问。
+> `tweak` 档通常**不进本技能**（`modePhases.tweak` 无 `plan`）；该行只对存量 / 回落任务（`workflow.mode=tweak` 且 `workflow.phase=plan`）生效，仍按「不执行」处理，不留询问。
 
 步骤：
 
@@ -485,7 +485,7 @@ plan 完成后，深度设计（design）是**可选**衔接阶段。**本决策
 | `normal` | ⛔ **不提供** —— `design` **不在** `normal` 的序列里 ⇒ **直接落 `tasks`**（走 6.2 的 B 支，标 `design.status=skipped`） |
 | `tweak` | — **不经过本技能**（`plan` 不在它的序列里），天然无此决策 |
 
-> ⚠️ `normal` 档下**不要**把 A 支呈现给用户 —— 那会让 `phase` 落到一个不属于本档的阶段。
+> ⚠️ `normal` 档下**不要**把 A 支呈现给用户 —— 那会让 `workflow.phase` 落到一个不属于本档的阶段。
 > 档位在 `specify` 出口就已冻结（`./policies/risk-signals.md` §5），本技能**不判档、不改 `mode`**。
 
 按 `./policies/decision-point.md` 暂停，询问是否进入深度设计深化：
@@ -501,16 +501,16 @@ B. 否 — 不需要深化设计，下一步进入详细任务规划阶段
 
 **B 的代价（显式接受）**：跳过深化 ⇒ 本变更不做方案质量主审（架构边界/耦合/单点、生产失败场景、DRY/过度工程、热点、分发架构等维度不执行评审）；高层方案已由 plan 主审 D4（设计合理性）/ U1（风险与失败模式）覆盖。
 
-**风险轴闸门（`risk_level=critical` 时）**：本决策点**只保留 A**，不呈现 B —— 高危变更必须深化设计，不得跳过。发问时须写明依据（如 `risk_level=critical（命中风险一票：安全 / 鉴权 / 权限）`）。降档须先由用户按 `./policies/decision-point.md` 显式下调 `risk_level`（两轴复核只升不降，`./policies/risk-signals.md` §4）。
+**风险轴闸门（`risk_level=critical` 时）**：本决策点**只保留 A**，不呈现 B —— 高危变更必须深化设计，不得跳过。发问时须写明依据（如 `risk_level=critical（命中风险一票：安全 / 鉴权 / 权限）`）。降档须先由用户按 `./policies/decision-point.md` 显式下调 `requirement.risk_level`（两轴复核只升不降，`./policies/risk-signals.md` §4）。
 
 #### 6.2 按决策推进阶段
 
-**A（深化）** → 标记 `enable_deep_design=true`，推进 design 阶段（`complete-phase` 已由 Step 6 执行，此处复跑并带 `--next-phase` 前移舞台；表内外阶段均受同一白名单校验）：
+**A（深化）** → 标记 `workflow.enable_deep_design=true`，推进 design 阶段（`complete-phase` 已由 Step 6 执行，此处复跑并带 `--next-phase` 前移舞台；表内外阶段均受同一白名单校验）：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
-  --set enable_deep_design=true
+  --set workflow.enable_deep_design=true
 
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --phase plan --next-phase design
@@ -518,12 +518,12 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 
 输出：`[polaris-flow 开发]提案 - 提案阶段完成：四件套已落盘；plan-review 已处理；intention.md 已迁入（tasks.md 为粗骨架，细计划由 `tasks` 阶段覆写）。`
 
-**B（跳过深化）** → 标记 `enable_deep_design=false` 与 design 跳过，直接推进 tasks：
+**B（跳过深化）** → 标记 `workflow.enable_deep_design=false` 与 design 跳过，直接推进 tasks：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
-  --set enable_deep_design=false \
+  --set workflow.enable_deep_design=false \
   --set runtime.design.status=skipped \
   --set "runtime.design.review_report=skipped:用户选择跳过深度设计（本变更不做方案质量主审；高层方案已由 plan 主审 D4/U1 评审）"
 
@@ -548,11 +548,11 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 - Step 5.2 主审已派发（或用户接受 SKIPPED）且无未消化 Critical
 - Outside Voice 已按 5.3 档位表处理（`strict` 已运行 / `normal` 已标 `skipped:tier=normal` / `tweak` 已标 `skipped:tier=tweak`）
 - Step 6.1 深化设计决策点已问询并记录
-- `phase=design`（深化）或 `phase=tasks` 且 `runtime.design.status=skipped`（跳过深化）
+- `workflow.phase=design`（深化）或 `workflow.phase=tasks` 且 `runtime.design.status=skipped`（跳过深化）
 
 ## 上下文压缩恢复
 
-重载：`task_id`、`artifact_review_mode`、`runtime.plan.generate_mode`、`runtime.plan.next_batch`、`workflow.mode`、四件套路径、`review-log.md`（若有）、`reviews/openspec-artifact-review-report.md`、`reviews/plan-openspec-review-report.md`（若有）、停在哪一步。
+重载：`task_id`、`workflow.artifact_review_mode`、`runtime.plan.generate_mode`、`runtime.plan.next_batch`、`workflow.mode`、四件套路径、`review-log.md`（若有）、`reviews/openspec-artifact-review-report.md`、`reviews/plan-openspec-review-report.md`（若有）、停在哪一步。
 若停在 4.4 批间 → 按 `next_batch` 定位下一批，续派 `openspec-artifact-generate-agent`，**不要**从头重生成已冻结批次。
 若停在 5.2/5.4 未消化 → 先完成评审消化，勿无故重跑 `/opsx:propose` 或整段 5.4。
 若停在 5.1 未通过 → 先补齐四件套 / 修 lint，再进 5.2。

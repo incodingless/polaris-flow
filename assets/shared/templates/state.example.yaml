@@ -16,27 +16,19 @@
 language: "zh"
 
 # 安装时间
-install-time: "2026-06-25T02:05:29.066Z"
+create_time: "2026-06-25T02:05:29.066Z"
 
 # 仓库根目录
-main-repo-root: "<project_root>"
+main_repo_root: "<project_root>"
 
 # 工作树容器（项目内目录）
-worktree-dir: "<project_root>/.worktree"
+worktree_dir: "<project_root>/.worktree"
 
-# 工作目录（如果启用了worktree，则为 <worktree-dir>/<change_id>；否则为 <main-repo-root>）
-work-dir: "<project_root>/.worktree/<change_id>"
+# 工作目录（如果启用了worktree，则为 <worktree_dir>/<change_id>；否则为 <main_repo_root>）
+# 未写入前保持空串：技能按「work_dir 为空」回退推导，不得预填占位符
+work_dir: ""
 
-####################
-# 运行配置 
-####################
-# 任务类型，可选值: coding
-kind: coding
-
-# 需求性质，可选值: business-业务型（交付用户可见行为/能力）| technical-技术型（业务语义不变，改质量承诺/技术实体/工程结构）。默认 business
-# technical 内部形态三分（NFR/建设/结构）不落本字段，由 specify 从澄清摘要判定、verify 从产物复核
-requirement_type: "business"
-
+######## 任务信息 ########
 # 变更ID
 # 与父目录名一致；draft-* 阶段为占位，specify finalize 回填
 change_id: ""
@@ -44,44 +36,65 @@ change_id: ""
 # 任务ID（与 change_id 对齐；draft 阶段为 draft 目录名）
 task_id: ""
 
-# 父任务ID（子任务反向指向父）：'none' = 无父（独立任务）；拆分子任务的值为父任务 id
-parent_task_id: "none"
+# 任务类型，可选值: coding
+task_kind: coding
 
-# 拆分完成标记（父任务用）：completed = 已拆分为 N 个子任务、不再流转 plan，随后归档后清理
-split_status: ""
+# 任务类型，可选值: single-单任务 | multiple-多任务 | none-未指定; 默认 none
+# 详细信息参见 task_splitting 配置
+task_mode: "none"
 
-# 待建子任务清单（父任务用）：specify 拆分裁决写入，建子任务的脚本消费后转为「未完成子任务追踪清单」
-# 每项必含 task_id / requirement_type（business|technical）；depends_on 只允许引用本批拆分项
-pending_children: []
+######## 需求性质 ########
+requirement:
 
-# 前置依赖（子任务用）：split-children 从父 pending_children[].depends_on 抄写。
-# 「依赖是否完成」= 是否已从父 pending_children 移除（finish-child 在依赖项 ship 时执行）
-depends_on: []
+  # 需求性质，可选值: business-业务型（交付用户可见行为/能力）| technical-技术型（业务语义不变，改质量承诺/技术实体/工程结构）。默认 business
+  # technical 内部形态三分（NFR/建设/结构）不落本字段，由 specify 从澄清摘要判定、verify 从产物复核
+  requirement_type: "business"
 
-# 阶段，可选值: idle-空闲 | specify-澄清 | plan-提案 | design-设计 | tasks-任务 | build-构建 | verify-验证 | ship-交付
-phase: idle
+  # 分级（两轴）—— 信号表唯一源: policies/risk-signals.md
+  # 写入时机: specify Step 5.4 初判（三字段齐写）→ verify Step 8 用 diff 复核（只升不降）
+  # 复杂度轴（做多深）
+  # 可选值: trivial-简单 | standard-标准 | critical-复杂
+  complexity_level: ""
 
-# 分级（两轴）—— 信号表唯一源: policies/risk-signals.md
-# 写入时机: specify Step 5.4 初判（三字段齐写）→ verify Step 8 用 diff 复核（只升不降）
-#
-# 复杂度轴（做多深）
-# 可选值: trivial-简单 | standard-标准 | critical-复杂
-complexity_level: ""
+  # 风险轴（做不做）
+  # 可选值: trivial-简单 | standard-标准 | critical-关键
+  risk_level: ""
 
-# 风险轴（做不做）
-# 可选值: trivial-简单 | standard-标准 | critical-关键
-risk_level: ""
+  # 当前层级 = 最终值 = max(复杂度轴, 风险轴)（升档门优先）
+  # 可选值: trivial-简单 | standard-标准 | critical-关键
+  current_tier: ""
 
-# 当前层级 = 最终值 = max(复杂度轴, 风险轴)（升档门优先）
-# 可选值: trivial-简单 | standard-标准 | critical-关键
-current_tier: ""
+######## 任务拆分 ########
+task_splitting:
 
+  # 任务类型，可选值: child-子任务 | parent-父任务 | none-未指定; 默认 none
+  task_type: "none"
+
+  # 父任务ID（子任务反向指向父）：'none' = 无父（独立任务）；拆分子任务的值为父任务 id
+  parent_task_id: "none"
+
+  # 拆分完成标记（父任务用）：completed = 已拆分为 N 个子任务、不再流转 plan，随后归档后清理
+  split_status: ""
+
+  # 待建子任务清单（父任务用）：specify 拆分裁决写入，建子任务的脚本消费后转为「未完成子任务追踪清单」
+  # 每项必含 task_id / requirement_type（business|technical）；depends_on 只允许引用本批拆分项。
+  # 子项还可含 mode（建议档位 tweak|normal|strict）/ goal / non_goal / acceptance（供子任务 specify 澄清）
+  pending_children: []
+
+  # 前置依赖（子任务用）：split-children 从父 pending_children[].depends_on 抄写。
+  # 「依赖是否完成」= 是否已从父 pending_children 移除（finish-child 在依赖项 ship 时执行）
+  depends_on: []
+
+####################
 # 工作流配置
 ####################
-
 workflow:
+
   # 工作流，可选值: tweak-简单改动 | normal-常规开发 | strict-深度开发。默认 normal
   mode: normal
+
+  # 阶段，可选值: idle-空闲 | specify-澄清 | plan-提案 | design-设计 | tasks-任务 | build-构建 | verify-验证 | ship-交付
+  phase: idle
   
   # 工作流状态，可选值: in_progress-进行中 | completed-完成 | downgraded-已降档 | upgraded-已升档。默认 in_progress
   status: "in_progress"
@@ -91,6 +104,10 @@ workflow:
   
   # 构建模式，可选值: inline-内联执行 | subagent_dispatch-子代理派发。默认 inline
   build_mode: "inline"
+
+  # 验证模式（全局快照；verify Step 9 定档 / Step 17 落盘时与 runtime.verify.verify_mode 成对写入）
+  # 取值: light-轻量验证 | full-完整验证；读取以 runtime.verify.verify_mode 为唯一来源
+  verify_mode: "light"
   
   # 命中的守门/升档信号编号列表
   signals: []
@@ -104,30 +121,23 @@ workflow:
     # 变更原因
     reason: ""
 
+  # 是否选择深化设计，可选值：true-选择 | false-不选择。默认 false
+  enable_deep_design: false
+
+  # 自动过渡
+  auto_transition: false
+
+  # 制品审查模式，可选值: after_all -全部生成后审查 | per_batch -每批次生成后审查。默认 per_batch
+  artifact_review_mode: "per_batch"
+
+  # 制品审查最大轮次，默认5轮。
+  artifact_max_round: 5
+
   # 开始时间，格式: YYYY-MM-DDTHH:MM:SS.SSSZ
   started_at: ""
 
   # 完成时间，格式: YYYY-MM-DDTHH:MM:SS.SSSZ
   finished_at: ""
-
-# 是否选择深化设计，可选值：true-选择 | false-不选择。默认 false
-enable_deep_design: false
-
-# 制品审查模式，可选值: after_all -全部生成后审查 | per_batch -每批次生成后审查。默认 per_batch
-artifact_review_mode: "per_batch"
-
-# 制品审查最大轮次，默认5轮。
-artifact_max_round: 5
-
-# 验证模式（全局快照；verify Step 9 定档 / Step 17 落盘时与 runtime.verify.verify_mode 成对写入）
-# 取值: light-轻量验证 | full-完整验证；读取以 runtime.verify.verify_mode 为唯一来源
-verify_mode: "light"
-
-# 自动过渡
-auto_transition: false
-
-# 隔离模式，可选值: worktree-工作树 | branch-分支。默认 worktree
-isolation: "worktree"
 
 # 问题分类
 triage:
@@ -142,30 +152,30 @@ triage:
   timestamp: ""
 
 ####################
-# 工作树信息
-####################
-worktree:
-  # 是否由 polaris-flow 创建
-  created_by_polaris_flow: none
-  # 工作树路径
-  path: ""
-  # 工作树分支
-  branch: ""
-  # 工作树源仓库
-  origin_repo: ""
-  # 工作树状态
-  status: ""     
-  # 工作树创建时间
-  created_at: ""
-
-####################
 # git 分支模型快照（任务创建时探测写入，任务生命周期内冻结）
 ####################
 git:
+  # 隔离模式，可选值: worktree-工作树 | branch-分支。默认 worktree
+  isolation: "worktree"
   # 分支模型，可选值: flow-已启用 git-flow（功能分支起点 develop）| bare-简单分支模式（起点为主干）
   branch_mode: ""
   # 主干分支名（flow = gitflow.branch.master 配置值；bare = 探测到的 main / master；未探测到留空）
   main_branch: ""
+
+  # 工作树信息
+  worktree:
+    # 是否由 polaris-flow 创建，可选值: true-是 | false-否；draft 阶段未创建为 false
+    created_by_polaris_flow: false
+    # 工作树路径
+    path: ""
+    # 工作树分支
+    branch: ""
+    # 工作树源仓库
+    origin_repo: ""
+    # 工作树状态
+    status: ""     
+    # 工作树创建时间
+    created_at: ""
 
 ####################
 # 产物信息 （运行态产物）
@@ -252,10 +262,13 @@ runtime:
     
     # 审查报告，可选值: openspec/changes/<change_id>/design-review-report.md 或 skipped:<reason>
     review_report: ""
-    
+
     # 外部声音，可选值: ran-运行 | skipped:<reason>-跳过 | not_run:<reason>-未运行
     outside_voice: ""
-    
+
+    # 外部声音报告，可选值: openspec/changes/<change_id>/reviews/openspec-review-report.md（design 阶段）
+    outside_voice_report: ""
+
     # 开始时间，格式: YYYY-MM-DDTHH:MM:SS.SSSZ
     started_at: ""
     
@@ -360,6 +373,9 @@ runtime:
     # 构建/测试命令（探测或确认后回写）
     build_command: ""
     test_command: ""
+
+    # 命令来源，可选值: config-读自配置（执行期只读）| confirmed-确认 | corrected-修正（未固化到 config）
+    test_source: ""
 
     # 代码评审回报状态，可选值: done-完成 | degraded_inline-降级内联 | skipped:off-关闭而跳过 | skipped:no_independent_reviewer-无独立评审者
     codereview_status: ""

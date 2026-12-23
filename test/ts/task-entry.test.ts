@@ -102,7 +102,7 @@ async function seedTask(
     repo,
     'coding',
     taskId,
-    { 'state.yaml': `phase: ${phase}\nworkflow:\n  mode: ${mode}\n` },
+    { 'state.yaml': `workflow:\n  phase: ${phase}\n  mode: ${mode}\n` },
     mtimeMs,
   );
 }
@@ -134,12 +134,25 @@ describe('task-entry · create', () => {
     // workflow.mode 已落到该任务自己的 state.yaml
     const taskState = await loadTaskStateFromFile(getTaskKindStatePath(repo, 'coding', taskId));
     expect(taskState?.workflow?.mode).toBe('tweak');
-    // 模板默认阶段仍是 specify
-    expect(taskState?.phase).toBe('specify');
-    // initPatches 落缺省需求性质 business
-    expect(taskState?.requirement_type).toBe('business');
+    // 模板默认阶段仍是 specify（phase 游标已收编进 workflow 节点）
+    expect(taskState?.workflow?.phase).toBe('specify');
+    // initPatches 落缺省需求性质 business（requirement 节点）
+    expect(taskState?.requirement?.requirement_type).toBe('business');
     // git 分支模型快照：tmpRepo 配了 gitflow.* 键 ⇒ flow，主干取生产分支配置值
-    expect(taskState?.git).toEqual({ branch_mode: 'flow', main_branch: 'main' });
+    // 模板 git: 节点自带 isolation 默认值与空 worktree 块（draft 阶段未创建，created_by_polaris_flow=false）
+    expect(taskState?.git).toEqual({
+      isolation: 'worktree',
+      branch_mode: 'flow',
+      main_branch: 'main',
+      worktree: {
+        created_by_polaris_flow: false,
+        path: '',
+        branch: '',
+        origin_repo: '',
+        status: '',
+        created_at: '',
+      },
+    });
   });
 
   it('create 之后立刻再调 → resume（新任务停在 specify，该由 specify 技能接手）', async () => {
@@ -215,7 +228,19 @@ describe('task-entry · create', () => {
     const taskState = await loadTaskStateFromFile(
       getTaskKindStatePath(repo, 'coding', result.payload?.task_id ?? ''),
     );
-    expect(taskState?.git).toEqual({ branch_mode: 'bare', main_branch: '' });
+    expect(taskState?.git).toEqual({
+      isolation: 'worktree',
+      branch_mode: 'bare',
+      main_branch: '',
+      worktree: {
+        created_by_polaris_flow: false,
+        path: '',
+        branch: '',
+        origin_repo: '',
+        status: '',
+        created_at: '',
+      },
+    });
   });
 
   it('磁盘有未注册的 draft 残留 → resolve-drafts（不替用户裁决）', async () => {

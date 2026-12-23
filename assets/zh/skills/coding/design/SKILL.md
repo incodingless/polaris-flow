@@ -71,7 +71,7 @@ version: 0.7
 | 提案评审 | 若存在 `reviews/plan-review-report.md` 且 Verdict=`BLOCK` / 未消化 Critical → 阻断，回 plan |
 | 尚未锁定 | 若 `runtime.design.status=completed` 且 `detailed-design.md` 已存在 → 询问 A 续写修订 / B 退出（禁止静默覆盖） |
 
-通过后更新 `state.yaml`：`phase: design`，`runtime.design.status: in_progress`。
+通过后更新 `state.yaml`：`workflow.phase: design`，`runtime.design.status: in_progress`。
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
@@ -266,7 +266,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 - Step 4.2 预检结论 `specialty-precheck.md` 已落盘
 - Step 5 主审已派发（或用户接受主审 SKIPPED）且无未消化 Critical
 - Outside Voice 已询问并完成（ran / 用户跳过 / 宿主无法运行已标注）
-- `phase=tasks`
+- `workflow.phase=tasks`
 
 ## 上下文压缩恢复
 

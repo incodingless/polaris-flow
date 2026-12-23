@@ -83,7 +83,7 @@ export type SessionStartPaths = {
    * 会话工作目录映射（worktree 感知）：key = 在途任务 `task_id`，value = 该任务的工作根——
    * 首选 state.yaml `work_dir`；为空回退游标 `worktree_path` 非空（已启用 worktree）→ worktree 根；
    * 仍空 → 主仓根。
-   * 仅是启动时刻快照：任务交接的 `work_dir` / `worktree_path` / `state.yaml: isolation` 是唯一真相，冲突以任务为准。
+   * 仅是启动时刻快照：任务交接的 `work_dir` / `worktree_path` / `state.yaml: git.isolation` 是唯一真相，冲突以任务为准。
    */
   workDirs: Record<string, string>;
   /**

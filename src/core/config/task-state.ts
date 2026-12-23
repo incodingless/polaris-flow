@@ -3,23 +3,20 @@
  * 对齐 assets/shared/templates/state.example.yaml。
  *
  * 顶层：
- *   language / install-time / main-repo-root / worktree-dir / work-dir
- *   kind / change_id / phase
- *   complexity_level / risk_level / current_tier（分级两轴 + 最终值）
- *   workflow: { mode, status, tdd_mode, build_mode, signals, mode_change, started_at, finished_at }
- *     （扁平；mode 是唯一通道开关。旧字符串、workflow.tweak/normal、runtime.tweak/normal
- *      在读取时折进本对象，不再落盘）
- *   artifact_review_mode / artifact_max_round
- *   verify_mode / auto_transition / isolation / context_compression
- *   enable_deep_design
- *   triage / worktree
+ *   language / create_time / main_repo_root / worktree_dir / work_dir
+ *   change_id / task_id / task_kind / task_mode
+ *   requirement: { requirement_type, complexity_level, risk_level, current_tier }
+ *   task_splitting: { task_type, parent_task_id, split_status, pending_children, depends_on }
+ *   workflow: { mode, phase, status, tdd_mode, build_mode, signals, mode_change,
+ *     enable_deep_design, auto_transition, artifact_review_mode, artifact_max_round,
+ *     verify_mode, started_at, finished_at }（扁平；mode 是唯一通道开关）
+ *   triage / git（分支模型快照 + 隔离模式 + worktree 信息）
  *
  * 阶段状态统一收纳在 `runtime` 容器下：
  *   runtime.specify / plan / design / tasks / build / verify / ship / deepread
  *
- * 兼容：
- *   load 时若检测到旧扁平结构（intention/clarify/review/delivery 顶层），
- *   会自动归一到 runtime.*。落盘一律新结构。
+ * 模板顶层键已统一 snake_case，读取不做键名归一、不做旧结构迁移——
+ * 存量旧结构 / 旧键名按未知键忽略，由技能层按现行路径重写。
  */
 import { readFile, writeFile } from 'fs/promises';
 import path from 'path';
@@ -110,7 +107,6 @@ export type TaskRuntimeDesignState = {
   review_report?: string;
   outside_voice?: string;
   outside_voice_report?: string;
-  draft_dir?: string;
   started_at?: string;
   finished_at?: string;
 };
@@ -220,8 +216,8 @@ export type TaskRuntimeState = {
   deepread?: TaskRuntimeDeepreadState;
 };
 
-/** workflow.mode 取值：tweak-小修改 | normal-常规 | strict-全栈（端到端全走）。历史值 full/sdd/bugfix 仍可读 */
-export type WorkflowMode = 'tweak' | 'normal' | 'strict' | string;
+/** workflow.mode 取值：tweak-简单 | normal-常规 | strict-严格（端到端全走、门禁不跳步） */
+export type WorkflowMode = 'tweak' | 'normal' | 'strict';
 
 /** workflow.mode_change：档位变更留痕（升档/降档统一记最后一跳；未变更整块留空） */
 export type WorkflowModeChange = {
@@ -233,49 +229,8 @@ export type WorkflowModeChange = {
   reason?: string;
 };
 
-/** workflow 容器：通道与档位变更留痕（扁平，mode 是唯一通道开关） */
-export type TaskWorkflowState = {
-  mode?: WorkflowMode;
-  /** in_progress | completed | downgraded | upgraded */
-  status?: string;
-  tdd_mode?: string;
-  build_mode?: string;
-  signals?: string[];
-  /** 档位变更留痕：before/after/reason 成组写入 */
-  mode_change?: WorkflowModeChange;
-  /** 开始时间（init 写入） */
-  started_at?: string;
-  finished_at?: string;
-};
-
-/**
- * git 分支模型快照（任务创建时由 task-entry 探测落盘，**任务生命周期内冻结**）：
- * 任务中途启用 / 失效 git-flow 均不改变在途任务的分支模型（裁定 2026-12-22）。
- */
-export type TaskGitState = {
-  /** 分支模型：`flow` = 已启用 git-flow（功能分支起点 develop）；`bare` = 简单分支模式（起点为主干） */
-  branch_mode?: 'flow' | 'bare';
-  /** 主干分支名（flow = `gitflow.branch.master` 配置值；bare = 探测到的 main / master）；未探测到为空串 */
-  main_branch?: string;
-};
-
-/** 任务 state.yaml 根结构 */
-export interface TaskState {
-  language?: string;
-  install_time?: string;
-  main_repo_root?: string;
-  worktree_dir?: string;
-  /**
-   * 工作目录（供技能使用）：worktree 模式 = `<worktree-dir>/<task_id>`（worktree-create 写入）；
-   * 工作目录模式 = `<main-repo-root>`（specify 5.5.2 写入）。
-   */
-  work_dir?: string;
-
-  /** git 分支模型快照（任务创建时探测写入，任务内冻结；存量任务可能缺省——消费方回落实时探测） */
-  git?: TaskGitState;
-
-  /** 任务类型：coding（开发变更） */
-  kind?: string;
+/** requirement 子块：需求性质与分级两轴（requirement: 节点） */
+export type TaskRequirementState = {
   /**
    * 需求性质：`business`（交付用户可见行为 / 能力）| `technical`（业务语义不变，改的是质量承诺
    * / 可复用技术实体 / 工程结构）。默认 `business`。
@@ -284,9 +239,18 @@ export interface TaskState {
    * 摘要判定、`verify` 从产物复核，落 state 会造成两处真相。
    */
   requirement_type?: string;
-  change_id?: string;
-  /** 旧字段兼容 */
-  task_id?: string;
+  /** 复杂度轴：specify Step 5.4 初判（trivial | standard | critical）；做多深 */
+  complexity_level?: string;
+  /** 风险轴：specify 初判、verify Step 8 用 diff 复核（只升不降）；做不做 */
+  risk_level?: string;
+  /** 最终层级 = max(复杂度轴, 风险轴)（升档门优先）；deepread 徽章消费 */
+  current_tier?: string;
+};
+
+/** task_splitting 子块：任务拆分信息（父任务拆子任务的字段全部收编于此） */
+export type TaskSplittingState = {
+  /** 角色：child-子任务 | parent-父任务 | none-未指定；默认 none */
+  task_type?: string;
   /**
    * 父任务 id（子任务反向指向父）。**`'none'` = 无父（独立任务）**，不是缺省空值 ——
    * 用哨兵值区分「确实无父」与「程序漏写」。拆分子任务的值为父任务 id。
@@ -307,36 +271,86 @@ export interface TaskState {
    * （`finish-child` 是唯一收缩点：子任务 ship 时才移除自己）。
    */
   depends_on?: string[];
+};
+
+/** workflow 容器：通道与档位变更留痕（扁平，mode 是唯一通道开关；phase 也收编于此） */
+export type TaskWorkflowState = {
+  mode?: WorkflowMode;
+  /** 阶段游标：idle | specify | plan | design | tasks | build | verify | ship（原顶层 phase 迁入） */
   phase?: TaskPhase;
-
-  /** 复杂度轴：specify Step 5.4 初判（trivial | standard | critical）；做多深 */
-  complexity_level?: string;
-  /** 风险轴：specify 初判、verify Step 8 用 diff 复核（只升不降）；做不做 */
-  risk_level?: string;
-  /** 最终层级 = max(复杂度轴, 风险轴)（升档门优先）；deepread 徽章消费 */
-  current_tier?: string;
-
-  /** 通道与升档/降档决策（扁平对象；旧字符串写法仅在读取时展开） */
-  workflow?: TaskWorkflowState;
-  /** 旧字段兼容：旧写法下顶层出现的 review_mode / build_mode 不会被默认生成 */
-  review_mode?: string;
+  /** in_progress | completed | downgraded | upgraded */
+  status?: string;
+  tdd_mode?: string;
   build_mode?: string;
-
+  signals?: string[];
+  /** 档位变更留痕：before/after/reason 成组写入 */
+  mode_change?: WorkflowModeChange;
+  /** 是否选择深化设计（plan Step 6.1 决策点：A→true / B→false；默认 false） */
+  enable_deep_design?: boolean;
+  /** 自动过渡（跨阶段衔接判定；与项目 config.yaml 的 auto_transition 联合判定） */
+  auto_transition?: boolean;
   /** 制品审查模式：after_all / per_batch */
   artifact_review_mode?: string;
   /** 制品审查最大轮次 */
   artifact_max_round?: number;
-  /** 顶层保留（与 runtime.verify.verify_mode 并存） */
+  /**
+   * 验证模式全局快照（与 runtime.verify.verify_mode 成对写入）；**唯一读取来源是
+   * runtime.verify.verify_mode**，本字段仅供存档对照，不是死值回退源。
+   */
   verify_mode?: string;
-  auto_transition?: boolean;
-  /** worktree / branch */
-  isolation?: string;
-  context_compression?: string;
-  /** 是否选择深化设计（plan Step 6.1 决策点：A→true / B→false；默认 false） */
-  enable_deep_design?: boolean;
+  /** 开始时间（init 写入） */
+  started_at?: string;
+  finished_at?: string;
+};
+
+/**
+ * git 分支模型快照（任务创建时由 task-entry 探测落盘，**任务生命周期内冻结**）：
+ * 任务中途启用 / 失效 git-flow 均不改变在途任务的分支模型（裁定 2026-12-22）。
+ */
+export type TaskGitState = {
+  /** 隔离模式：worktree（工作树）| branch（分支）；默认 worktree */
+  isolation?: 'worktree' | 'branch';
+  /** 分支模型：`flow` = 已启用 git-flow（功能分支起点 develop）；`bare` = 简单分支模式（起点为主干）；'' = 未探测 */
+  branch_mode?: 'flow' | 'bare' | '';
+  /** 主干分支名（flow = `gitflow.branch.master` 配置值；bare = 探测到的 main / master）；未探测到为空串 */
+  main_branch?: string;
+  /** 工作树信息（worktree-create / specify 5.5 写入） */
+  worktree?: TaskWorktreeState;
+};
+
+/** 任务 state.yaml 根结构 */
+export interface TaskState {
+  language?: string;
+  /** 创建时间（模板 create-time） */
+  create_time?: string;
+  main_repo_root?: string;
+  worktree_dir?: string;
+  /**
+   * 工作目录（供技能使用）：worktree 模式 = `<worktree-dir>/<task_id>`（worktree-create 写入）；
+   * 工作目录模式 = `<main-repo-root>`（specify 5.5.2 写入）。
+   */
+  work_dir?: string;
+
+  change_id?: string;
+  /** 任务ID（与 change_id 对齐；draft 阶段为 draft 目录名） */
+  task_id?: string;
+  /** 任务类型：coding（开发变更） */
+  task_kind?: string;
+  /** 任务模式：single-单任务 | multiple-多任务 | none-未指定；默认 none */
+  task_mode?: string;
+
+  /** 需求性质与分级（requirement: 节点） */
+  requirement?: TaskRequirementState;
+  /** 拆分信息（task_splitting: 节点） */
+  task_splitting?: TaskSplittingState;
+
+  /** 通道与升档/降档决策 + 阶段游标（扁平对象） */
+  workflow?: TaskWorkflowState;
 
   triage?: TaskTriageState;
-  worktree?: TaskWorktreeState;
+
+  /** git 快照：分支模型 + 隔离模式 + worktree 信息（任务创建时探测写入，任务内冻结；存量任务可能缺省——消费方回落实时探测） */
+  git?: TaskGitState;
 
   /** 阶段状态统一容器 */
   runtime?: TaskRuntimeState;
@@ -352,26 +366,6 @@ export type CreateDefaultTaskStateOptions = {
   kind?: string;
   workflow?: WorkflowMode;
 };
-
-/**
- * 递归 kebab → snake。
- * 模板里顶层仍用 kebab（install-time / context-compression）便于阅读，
- * 但运行时一律归一为 snake 字段，TaskState 类型只暴露 snake 键。
- */
-function normalizeKeys(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(normalizeKeys);
-  }
-  if (!value || typeof value !== 'object') {
-    return value;
-  }
-  const out: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    const normalized = key.replace(/-/g, '_');
-    out[normalized] = normalizeKeys(child);
-  }
-  return out;
-}
 
 /**
  * 深度合并；数组整段覆盖。
@@ -400,266 +394,71 @@ function deepMerge<T extends Record<string, unknown>>(base: T, patch: Partial<T>
   return result as T;
 }
 
-/** 通道决策字段；嵌套段上的 mode 不抄进父对象（它与 workflow.mode 重复且值域不同） */
-const WORKFLOW_CHANNEL_FIELDS = [
-  'status',
-  'tdd_mode',
-  'build_mode',
-  'signals',
-  'mode_change',
-  'started_at',
-  'finished_at',
-] as const;
-
-/** 判断值是普通对象 */
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
-  }
-  return undefined;
-}
-
-/** 通道字段是否写过实质内容（空串和空数组不算） */
-function channelFieldFilled(value: unknown): boolean {
-  if (value === undefined || value === '') return false;
-  if (Array.isArray(value) && value.length === 0) return false;
-  return true;
-}
-
-/** 把来源段里已填写的通道字段补进目标；不覆盖目标里已有的值，不复制 mode */
-function foldChannelFields(
-  target: Record<string, unknown>,
-  source: Record<string, unknown> | undefined,
-): void {
-  if (!source) return;
-  for (const field of WORKFLOW_CHANNEL_FIELDS) {
-    const incoming = source[field];
-    if (!channelFieldFilled(incoming)) continue;
-    if (channelFieldFilled(target[field])) continue;
-    target[field] = incoming;
-  }
-}
-
-/** 段里是否有任一通道决策字段 */
-function channelHasData(source: Record<string, unknown> | undefined): boolean {
-  if (!source) return false;
-  return WORKFLOW_CHANNEL_FIELDS.some((field) => channelFieldFilled(source[field]));
-}
-
-/**
- * 把旧 workflow 形态收成扁平对象。
- * 字符串展开为 { mode }；workflow.tweak / workflow.normal 与 runtime.tweak / runtime.normal
- * 按 mode 折进父对象后删除。技能曾把决策写在 runtime 下：所选段为空而另一段有数据时改折有数据的那段；
- * 父级 mode 为空或仍是模板默认 sdd、且实际折的是 tweak 段时，把 mode 纠正为 tweak。
- */
-function flattenWorkflow(parsed: Record<string, unknown>, runtime: Record<string, unknown>): void {
-  let workflow: Record<string, unknown>;
-  if (typeof parsed.workflow === 'string') {
-    workflow = { mode: parsed.workflow };
-  } else if (asRecord(parsed.workflow)) {
-    workflow = { ...asRecord(parsed.workflow)! };
-  } else if (asRecord(parsed.workflow_state)) {
-    workflow = { ...asRecord(parsed.workflow_state)! };
-  } else {
-    workflow = {};
-  }
-
-  const tweakPayload: Record<string, unknown> = {};
-  foldChannelFields(tweakPayload, asRecord(workflow.tweak));
-  foldChannelFields(tweakPayload, asRecord(runtime.tweak));
-  const normalPayload: Record<string, unknown> = {};
-  foldChannelFields(normalPayload, asRecord(workflow.normal));
-  foldChannelFields(normalPayload, asRecord(runtime.normal));
-
-  const tweakHas = channelHasData(tweakPayload);
-  const normalHas = channelHasData(normalPayload);
-  const mode = typeof workflow.mode === 'string' ? workflow.mode : '';
-
-  let picked: 'tweak' | 'normal' | undefined;
-  if (mode === 'tweak') {
-    picked = tweakHas ? 'tweak' : normalHas ? 'normal' : undefined;
-  } else if (normalHas) {
-    picked = 'normal';
-  } else if (tweakHas) {
-    picked = 'tweak';
-  }
-
-  if (picked === 'tweak') {
-    foldChannelFields(workflow, tweakPayload);
-    // 「模板默认值」语义：历史默认 sdd 与现行默认 normal 都算「未决策」
-    if (!mode || mode === 'sdd' || mode === 'normal') {
-      workflow.mode = 'tweak';
-    }
-  } else if (picked === 'normal') {
-    foldChannelFields(workflow, normalPayload);
-    if (!mode) {
-      workflow.mode = 'normal';
-    }
-  }
-
-  delete workflow.tweak;
-  delete workflow.normal;
-  delete runtime.tweak;
-  delete runtime.normal;
-  delete parsed.workflow_state;
-  parsed.workflow = workflow;
-}
-
-/**
- * 把旧扁平结构归一到 runtime.*，并把旧 workflow 形态折成扁平 workflow。
- * （仅作读取层归一，落盘由 createDefaultTaskState + patchTaskState 控新结构）
- */
-function migrateLegacyShape(parsed: Record<string, unknown>): Record<string, unknown> {
-  const runtime: Record<string, unknown> =
-    (parsed.runtime as Record<string, unknown> | undefined) ?? {};
-
-  // intention 顶层 → runtime.specify.intention_path
-  const legacyIntention = parsed.intention as { path?: string } | undefined;
-  if (legacyIntention?.path) {
-    const specify = (runtime.specify as Record<string, unknown> | undefined) ?? {};
-    if (!specify.intention_path) {
-      specify.intention_path = legacyIntention.path;
-    }
-    runtime.specify = specify;
-  }
-
-  // clarify 顶层（旧结构） → runtime.specify（注意旧字段 path 与 intention.path 同义）
-  const legacyClarify = parsed.clarify as Record<string, unknown> | undefined;
-  if (legacyClarify) {
-    const specify = (runtime.specify as Record<string, unknown> | undefined) ?? {};
-    if (!specify.intention_path && legacyClarify.path) {
-      specify.intention_path = legacyClarify.path as string;
-    }
-    if (legacyClarify.status !== undefined && specify.status === undefined) {
-      specify.status = legacyClarify.status as string;
-    }
-    runtime.specify = specify;
-  }
-
-  // review 顶层 → tasks.plan_review_status + verify.constitution_compliance
-  const legacyReview = parsed.review as Record<string, unknown> | undefined;
-  if (legacyReview) {
-    if (legacyReview.plan_review_status !== undefined) {
-      const tasks = (runtime.tasks as Record<string, unknown> | undefined) ?? {};
-      if (tasks.plan_review_status === undefined) {
-        tasks.plan_review_status = legacyReview.plan_review_status as string;
-      }
-      runtime.tasks = tasks;
-    }
-    if (legacyReview.constitution_compliance !== undefined) {
-      const verify = (runtime.verify as Record<string, unknown> | undefined) ?? {};
-      if (verify.constitution_compliance === undefined) {
-        verify.constitution_compliance = legacyReview.constitution_compliance as string;
-      }
-      runtime.verify = verify;
-    }
-  }
-
-  // delivery 顶层 → runtime.ship
-  const legacyDelivery = parsed.delivery as Record<string, unknown> | undefined;
-  if (legacyDelivery) {
-    runtime.ship = { ...(runtime.ship as object | undefined), ...legacyDelivery };
-  }
-
-  // propose 顶层（旧结构，propose 阶段已改名 plan） → runtime.plan
-  const legacyPropose = parsed.propose as Record<string, unknown> | undefined;
-  if (legacyPropose) {
-    runtime.plan = { ...(runtime.plan as object | undefined), ...legacyPropose };
-  }
-
-  // plan 顶层分流：含 tdd_policy 的是旧「细计划阶段」（已改名 tasks），否则为新 plan 阶段
-  const topPlan = parsed.plan as Record<string, unknown> | undefined;
-  if (topPlan) {
-    if ('tdd_policy' in topPlan) {
-      runtime.tasks = { ...(runtime.tasks as object | undefined), ...topPlan };
-    } else {
-      runtime.plan = { ...(runtime.plan as object | undefined), ...topPlan };
-    }
-  }
-
-  // design / tasks / build / verify / deepread 顶层 → runtime.*
-  for (const stage of ['design', 'tasks', 'build', 'verify', 'deepread'] as const) {
-    const legacyStage = parsed[stage] as Record<string, unknown> | undefined;
-    if (legacyStage) {
-      runtime[stage] = { ...(runtime[stage] as object | undefined), ...legacyStage };
-    }
-  }
-
-  flattenWorkflow(parsed, runtime);
-
-  // 顶层 review_mode / build_mode 迁入 runtime.build
-  if (parsed.review_mode !== undefined || parsed.build_mode !== undefined) {
-    const build = (runtime.build as Record<string, unknown> | undefined) ?? {};
-    if (parsed.review_mode !== undefined && build.review_mode === undefined) {
-      build.review_mode = parsed.review_mode as string;
-    }
-    if (parsed.build_mode !== undefined && build.build_mode === undefined) {
-      build.build_mode = parsed.build_mode as string;
-    }
-    runtime.build = build;
-  }
-
-  if (Object.keys(runtime).length > 0) {
-    parsed.runtime = runtime;
-  } else {
-    delete parsed.runtime;
-  }
-  return parsed;
-}
-
 /** 生成对齐 state.example 的默认任务状态 */
 export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = {}): TaskState {
-  const workflowMode = (options.workflow as WorkflowMode | undefined) ?? 'sdd';
+  const workflowMode = (options.workflow as WorkflowMode | undefined) ?? 'normal';
   const task_id = options.task_id ?? '';
   return {
-    language: options.language ?? 'zh-CN',
-    install_time: '',
+    language: options.language ?? 'zh',
+    create_time: '',
     main_repo_root: '',
     worktree_dir: '',
     work_dir: '',
-    kind: options.kind ?? 'coding',
-    requirement_type: 'business',
     change_id: options.change_id ?? '',
     task_id: task_id,
-    parent_task_id: 'none',
-    phase: options.phase ?? 'idle',
-    complexity_level: '',
-    risk_level: '',
-    current_tier: '',
+    task_kind: options.kind ?? 'coding',
+    task_mode: 'none',
+    requirement: {
+      requirement_type: 'business',
+      complexity_level: '',
+      risk_level: '',
+      current_tier: '',
+    },
+    task_splitting: {
+      task_type: 'none',
+      parent_task_id: 'none',
+      split_status: '',
+      pending_children: [],
+      depends_on: [],
+    },
     workflow: {
       mode: workflowMode,
-      status: '',
-      tdd_mode: '',
-      build_mode: '',
+      phase: options.phase ?? 'idle',
+      status: 'in_progress',
+      tdd_mode: 'auto_by_task_type',
+      build_mode: 'inline',
       signals: [],
       mode_change: {
         before: '',
         after: '',
         reason: '',
       },
+      enable_deep_design: false,
+      auto_transition: false,
+      artifact_review_mode: 'per_batch',
+      artifact_max_round: 5,
+      verify_mode: 'light',
       started_at: '',
       finished_at: '',
     },
-    enable_deep_design: false,
-    artifact_review_mode: 'per_batch',
-    artifact_max_round: 5,
-    verify_mode: 'light',
-    auto_transition: false,
-    isolation: 'worktree',
-    context_compression: 'beta',
     triage: {
       tier: '',
       t1_result: '',
       t2_result: '',
       timestamp: '',
     },
-    worktree: {
-      created_by_polaris_flow: false,
-      path: '',
-      branch: '',
-      origin_repo: '',
-      created_at: '',
-      status: '',
+    git: {
+      isolation: 'worktree',
+      branch_mode: '',
+      main_branch: '',
+      worktree: {
+        created_by_polaris_flow: false,
+        path: '',
+        branch: '',
+        origin_repo: '',
+        created_at: '',
+        status: '',
+      },
     },
     runtime: {
       specify: {
@@ -693,7 +492,6 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
         review_report: '',
         outside_voice: '',
         outside_voice_report: '',
-        draft_dir: '',
         started_at: '',
         finished_at: '',
       },
@@ -725,8 +523,18 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
       verify: {
         status: '',
         verify_mode: '',
+        risk_escalation_reason: '',
         constitution_compliance: '',
-        constitution_valid: false,
+        constitution_valid: '',
+        build_command: '',
+        test_command: '',
+        test_source: '',
+        codereview_status: '',
+        codereview_report: '',
+        test_result: '',
+        test_slots: '',
+        semantics_review: '',
+        semantics_skip_reason: '',
         overall_score: 0,
         score_level: '',
         blocked: false,
@@ -755,7 +563,7 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
   };
 }
 
-/** 从文件路径加载；不存在或解析失败返回 null；自动归一旧扁平结构 */
+/** 从文件路径加载；不存在或解析失败返回 null */
 export async function loadTaskStateFromFile(statePath: string): Promise<TaskState | null> {
   if (!(await fileExists(statePath))) {
     return null;
@@ -766,9 +574,7 @@ export async function loadTaskStateFromFile(statePath: string): Promise<TaskStat
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return null;
     }
-    const normalized = normalizeKeys(parsed) as Record<string, unknown>;
-    const migrated = migrateLegacyShape(normalized);
-    return migrated as TaskState;
+    return parsed as TaskState;
   } catch {
     return null;
   }

@@ -38,10 +38,10 @@ async function put(root: string, rel: string, content: string): Promise<string> 
 
 const TASKS_MD = '# 任务\n\n- [ ] 甲\n- [ ] 乙\n';
 
-/** 读任务 state.yaml 的顶层 phase（阶段唯一存放处） */
+/** 读任务 state.yaml 的 workflow.phase（阶段唯一存放处） */
 async function statePhaseOf(root: string, taskId = 'c-1'): Promise<string> {
   const raw = await readFile(path.join(root, '.polaris', 'tasks', taskId, 'state.yaml'), 'utf-8');
-  const hit = raw.match(/^phase:\s*(.+)$/m);
+  const hit = raw.match(/^ {2}phase:\s*(.+)$/m);
   return hit ? hit[1]!.trim() : '';
 }
 
@@ -56,9 +56,10 @@ async function makeCodingTask(root: string, phase = 'specify'): Promise<void> {
     root,
     '.polaris/tasks/c-1/state.yaml',
     [
-      'kind: coding',
+      'task_kind: coding',
       'task_id: c-1',
-      `phase: ${phase}`,
+      `workflow:`,
+      `  phase: ${phase}`,
       'runtime:',
       '  build:',
       '    total_tasks: 2',
@@ -320,11 +321,9 @@ describe('cleanupTask', () => {
   it('kind 从游标读出后显式传给原语：debug 任务不传 kind 也能清理', async () => {
     const r = await tmpProject();
     const state = emptyWorkflowState() as WorkflowState;
-    state.debug_tasks = [
-      { task_id: 'd-1', worktree_path: '', started_at: '', channel: 'bugfix' },
-    ];
+    state.debug_tasks = [{ task_id: 'd-1', worktree_path: '', started_at: '', channel: 'bugfix' }];
     await saveWorkflowState(r, state);
-    await put(r, '.polaris/tasks/d-1/state.yaml', 'kind: debug\ntask_id: d-1\n');
+    await put(r, '.polaris/tasks/d-1/state.yaml', 'task_kind: debug\ntask_id: d-1\n');
 
     const res = await cleanupTask(r, 'd-1', JSON.stringify({ confirm: true }), undefined);
     if ('error' in res) throw new Error(res.error);
@@ -354,9 +353,7 @@ describe('cleanupTask', () => {
     // 异常数据。delete-active 只清指定 kind，另一个 kind 仍残留 ——
     // 后回读必须拦住「条目还在、档案已删」这种状态。这是那类事故的回归测试。
     const state = await loadWorkflowState(root);
-    state.debug_tasks = [
-      { task_id: 'c-1', worktree_path: '', started_at: '', channel: '' },
-    ];
+    state.debug_tasks = [{ task_id: 'c-1', worktree_path: '', started_at: '', channel: '' }];
     await saveWorkflowState(root, state);
 
     const res = await cleanupTask(root, 'c-1', JSON.stringify({ confirm: true }), 'coding');

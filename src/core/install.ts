@@ -6,7 +6,13 @@
  * 3. 公共内容 adapters/policies/templates 随 skills 步骤落入 polaris
  */
 import path from 'path';
-import { getCommandLayout, getPlatformSkillsDir, type Platform } from './platform/platforms.js';
+import {
+  getCommandLayout,
+  getPlatformSkillsDir,
+  getPluginRootRelPath,
+  type Platform,
+} from './platform/platforms.js';
+import { POLARIS_PLUGIN_NAME } from './config/polaris-constants.js';
 import { type InstallScope, type Languages } from './config/polaris-project-config.js';
 
 import {
@@ -239,9 +245,11 @@ export async function installPolarisForPlatform(
 
 /**
  * 基于 config.example.yaml 生成 `.polaris/config.yaml`。
- * 保留模板注释；覆盖 language / platforms / scope / install-time /
- * main-repo-root，以及 layout 下各绝对路径。
- * 工作树容器 layout.worktree-dir 指向项目内的 `.worktree`，与安装范围无关。
+ * 保留模板注释；覆盖 language / platforms / scope / create_time /
+ * main_repo_root / plugin_root，以及 layout 下各绝对路径。
+ * plugin_root：project → 仓库相对路径 `.<platform>/skills/polaris`；global → 主目录绝对路径。
+ * 多平台取首平台（与 install/layout 的技能根约定一致）。
+ * 工作树容器 layout.worktree_dir 指向项目内的 `.worktree`，与安装范围无关。
  * @param overwrite 为 true 时即使文件已存在也整文件按模板重写
  */
 export async function generatePolarisConfig(
@@ -272,10 +280,16 @@ export async function generatePolarisConfig(
         doc.delete('platform');
       }
       doc.set('scope', scope);
-      doc.set('install-time', localIso());
-      doc.set('main-repo-root', repoRoot);
+      doc.set('create_time', localIso());
+      doc.set('main_repo_root', repoRoot);
+      doc.set(
+        'plugin_root',
+        scope === 'project'
+          ? getPluginRootRelPath(platforms[0].id)
+          : path.join(getPlatformSkillsDir(platforms[0], scope, repoRoot), POLARIS_PLUGIN_NAME),
+      );
 
-      doc.setIn(['layout', 'worktree-dir'], worktreeRoot);
+      doc.setIn(['layout', 'worktree_dir'], worktreeRoot);
       doc.setIn(['layout', 'openspec'], path.join(repoRoot, 'openspec'));
       doc.setIn(['layout', 'tasks', 'root'], path.join(repoRoot, '.polaris', 'tasks'));
       doc.setIn(['layout', 'docs', 'root'], path.join(repoRoot, 'docs'));

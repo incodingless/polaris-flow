@@ -78,22 +78,22 @@ describe('worktree create', () => {
     expect(git(main, ['branch', '--show-current']).trim()).toBe('develop');
 
     // 调用方按 task_id 经 worktree_path 定位 state.yaml
-    // 断言走 YAML 解析而非字符串包含：`worktree` 块现在由 `task-state-entry` 整文件 RMW 写回，
+    // 断言走 YAML 解析而非字符串包含：`git.worktree` 块现在由 `task-state-entry` 整文件 RMW 写回，
     // 序列化格式（是否给值加引号）不该被测试钉死。
     const state = parseYaml(
       await readFile(
         path.join(payload.target_path, '.polaris', 'tasks', 'fix-login-bug', 'state.yaml'),
         'utf-8',
       ),
-    ) as { worktree: Record<string, unknown> };
-    expect(state.worktree).toMatchObject({
+    ) as { git?: { worktree?: Record<string, unknown> } };
+    expect(state.git?.worktree).toMatchObject({
       created_by_polaris_flow: true,
       path: payload.target_path,
       branch: 'feature/fix-login-bug',
       origin_repo: main,
       status: 'active',
     });
-    expect(typeof state.worktree.created_at).toBe('string');
+    expect(typeof state.git?.worktree?.created_at).toBe('string');
     await expect(
       access(path.join(main, '.polaris', 'tasks', 'fix-login-bug.snapshot')),
     ).resolves.toBeUndefined();

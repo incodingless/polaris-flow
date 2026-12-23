@@ -81,13 +81,7 @@ describe('scanTaskList', () => {
       'prototype',
       'debug',
     ]);
-    expect(list.map((t) => t.source)).toEqual([
-      'cursor',
-      'cursor',
-      'cursor',
-      'cursor',
-      'cursor',
-    ]);
+    expect(list.map((t) => t.source)).toEqual(['cursor', 'cursor', 'cursor', 'cursor', 'cursor']);
     // 阶段不在游标里：扫描结果不得携带该字段
     expect(list.every((t) => !('phase' in t))).toBe(true);
 
@@ -122,7 +116,14 @@ describe('readTaskRuntime', () => {
     await put(
       root,
       '.polaris/tasks/c-1/state.yaml',
-      ['kind: coding', 'task_id: c-1', 'phase: specify', 'workflow:', '  mode: sdd', ''].join('\n'),
+      [
+        'task_kind: coding',
+        'task_id: c-1',
+        'workflow:',
+        '  phase: specify',
+        '  mode: sdd',
+        '',
+      ].join('\n'),
     );
 
     const runtime = readTaskRuntime(root, 'coding', 'c-1');
@@ -135,8 +136,16 @@ describe('readTaskRuntime', () => {
   it('worktree_path 非空时读 worktree 内的副本（主仓副本已被改名）', async () => {
     const root = await tmpProject();
     const wt = await tmpProject();
-    await put(root, '.polaris/tasks/c-1/state.yaml', 'kind: coding\nphase: specify\n');
-    await put(wt, '.polaris/tasks/c-1/state.yaml', 'kind: coding\nphase: tasks\n');
+    await put(
+      root,
+      '.polaris/tasks/c-1/state.yaml',
+      'task_kind: coding\nworkflow:\n  phase: specify\n',
+    );
+    await put(
+      wt,
+      '.polaris/tasks/c-1/state.yaml',
+      'task_kind: coding\nworkflow:\n  phase: tasks\n',
+    );
 
     const runtime = readTaskRuntime(root, 'coding', 'c-1', wt);
     expect(runtime.phase).toBe('tasks');
@@ -158,9 +167,14 @@ describe('readTaskRuntime', () => {
     await put(
       root,
       '.polaris/tasks/r-1/state.yaml',
-      ['kind: requirement', 'task_id: r-1', 'req_name: order-export', 'phase: draft', ''].join(
-        '\n',
-      ),
+      [
+        'task_kind: requirement',
+        'task_id: r-1',
+        'req_name: order-export',
+        'workflow:',
+        '  phase: draft',
+        '',
+      ].join('\n'),
     );
     await put(root, '.polaris/tasks/r-1/req_baseline.md', '# 订单导出需求基线\n');
 
@@ -174,16 +188,24 @@ describe('readTaskRuntime', () => {
     await put(
       root,
       '.polaris/tasks/d-1/state.yaml',
-      ['kind: debug', 'task_id: d-1', 'channel: bugfix', 'phase: diagnose', 'worktree:', '  path: /tmp/wt/d-1', ''].join(
-        '\n',
-      ),
+      [
+        'task_kind: debug',
+        'task_id: d-1',
+        'channel: bugfix',
+        'workflow:',
+        '  phase: diagnose',
+        'git:',
+        '  worktree:',
+        '    path: /tmp/wt/d-1',
+        '',
+      ].join('\n'),
     );
     const debug = readTaskRuntime(root, 'debug', 'd-1');
     expect(debug.channel).toBe('bugfix');
     expect(debug.worktreePath).toBe('/tmp/wt/d-1');
     expect(debug.phase).toBe('diagnose');
 
-    await put(root, '.polaris/testcases/t-1/state.yaml', 'kind: testcase\ntask_id: t-1\n');
+    await put(root, '.polaris/testcases/t-1/state.yaml', 'task_kind: testcase\ntask_id: t-1\n');
     const testcase = readTaskRuntime(root, 'testcase', 't-1');
     expect(testcase.stateMissing).toBe(false);
   });
@@ -206,7 +228,7 @@ describe('readTaskRuntime', () => {
 describe('listTaskFiles', () => {
   it('合并任务目录与 openspec 变更目录，只收 .md/.yaml，路径为项目根相对', async () => {
     const root = await tmpProject();
-    await put(root, '.polaris/tasks/c-1/state.yaml', 'kind: coding\n');
+    await put(root, '.polaris/tasks/c-1/state.yaml', 'task_kind: coding\n');
     await put(root, '.polaris/tasks/c-1/notes.txt', '不该出现');
     await put(root, 'openspec/changes/c-1/tasks.md', '- [x] a\n');
     await put(root, 'openspec/changes/c-1/specs/api/spec.md', '# spec\n');
@@ -255,8 +277,8 @@ describe('复选框进度', () => {
 describe('scanArchivedTasks', () => {
   it('.polaris/archive：kind 从归档内的 state.yaml 读（归档项不带阶段）', async () => {
     const root = await tmpProject();
-    await put(root, '.polaris/archive/c-9/state.yaml', 'kind: coding\ntask_id: c-9\n');
-    await put(root, '.polaris/archive/r-9/state.yaml', 'kind: requirement\ntask_id: r-9\n');
+    await put(root, '.polaris/archive/c-9/state.yaml', 'task_kind: coding\ntask_id: c-9\n');
+    await put(root, '.polaris/archive/r-9/state.yaml', 'task_kind: requirement\ntask_id: r-9\n');
 
     const archived = scanArchivedTasks(root);
     const byId = new Map(archived.map((t) => [t.task_id, t]));
@@ -276,7 +298,11 @@ describe('scanArchivedTasks', () => {
 
   it('prototype 的嵌套归档布局 .polaris/archive/prototype/<id> 也能扫到', async () => {
     const root = await tmpProject();
-    await put(root, '.polaris/archive/prototype/p-9/state.yaml', 'kind: prototype\ntask_id: p-9\n');
+    await put(
+      root,
+      '.polaris/archive/prototype/p-9/state.yaml',
+      'task_kind: prototype\ntask_id: p-9\n',
+    );
     const archived = scanArchivedTasks(root);
     expect(archived.map((t) => t.task_id)).toEqual(['p-9']);
     expect(archived[0]!.kind).toBe('prototype');
@@ -285,15 +311,16 @@ describe('scanArchivedTasks', () => {
   it('debug 族走 docs/troubleshooting（不用 .polaris/archive），日期取自 INDEX.md', async () => {
     const root = await tmpProject();
     await mkdir(path.join(root, 'docs/troubleshooting/bug-123'), { recursive: true });
-    await put(
-      root,
-      'docs/troubleshooting/bug-123/bugfix-report.md',
-      '# 交付报告\n',
-    );
+    await put(root, 'docs/troubleshooting/bug-123/bugfix-report.md', '# 交付报告\n');
     await put(
       root,
       'docs/troubleshooting/INDEX.md',
-      ['issue_id | 日期 | 模块 | 异常类型 | 根因一句话 | 修复一句话', '--- | --- | --- | --- | --- | ---', 'bug-123 | 2026-09-10 | 订单 | 空指针 | 未判空 | 补判空', ''].join('\n'),
+      [
+        'issue_id | 日期 | 模块 | 异常类型 | 根因一句话 | 修复一句话',
+        '--- | --- | --- | --- | --- | ---',
+        'bug-123 | 2026-09-10 | 订单 | 空指针 | 未判空 | 补判空',
+        '',
+      ].join('\n'),
     );
 
     const archived = scanArchivedTasks(root);
@@ -305,7 +332,7 @@ describe('scanArchivedTasks', () => {
 
   it('两个来源都有时并列返回', async () => {
     const root = await tmpProject();
-    await put(root, '.polaris/archive/c-9/state.yaml', 'kind: coding\n');
+    await put(root, '.polaris/archive/c-9/state.yaml', 'task_kind: coding\n');
     await mkdir(path.join(root, 'docs/troubleshooting/bug-1'), { recursive: true });
 
     const ids = scanArchivedTasks(root)

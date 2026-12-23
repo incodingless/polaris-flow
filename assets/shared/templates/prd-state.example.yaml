@@ -18,7 +18,7 @@ create_time: "2026-06-25T02:05:29.066Z"
 task_id: ""
 
 # 任务类型（draft 扫描过滤用）
-kind: requirement
+task_kind: requirement
 
 # 需求名称
 req_name: ""
@@ -29,9 +29,13 @@ req_name_cn: ""
 # 需求编号前缀
 req_prefix: ""
 
-# 阶段
-# 可选值: idle-空闲 | discovery-澄清 | draft-草稿 | refine-完善 | ship-交付
-phase: idle
+####################
+# 工作流配置
+####################
+workflow:
+  # 阶段
+  # 可选值: idle-空闲 | discovery-澄清 | draft-草稿 | refine-完善 | ship-交付
+  phase: idle
 
 ####################
 # 产物信息 （运行态产物）

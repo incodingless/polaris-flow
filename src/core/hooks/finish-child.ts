@@ -44,7 +44,7 @@ export async function finishChildTask(
   if (!child) {
     return { exitCode: 2, message: `子任务 state 读不到：${childTaskId}` };
   }
-  const parentId = child.parent_task_id ?? 'none';
+  const parentId = child.task_splitting?.parent_task_id ?? 'none';
   if (parentId === 'none' || parentId === '') {
     return { exitCode: 0, archived_parent: false, message: '无父任务（独立任务），跳过' };
   }
@@ -60,9 +60,13 @@ export async function finishChildTask(
   }
 
   // 从父 pending_children 移除自己
-  const remaining = (parent.pending_children ?? []).filter((c) => c.task_id !== childTaskId);
+  const remaining = (parent.task_splitting?.pending_children ?? []).filter(
+    (c) => c.task_id !== childTaskId,
+  );
   if (remaining.length > 0) {
-    await patchTaskState(repoRoot, parentId, { pending_children: remaining });
+    await patchTaskState(repoRoot, parentId, {
+      task_splitting: { ...(parent.task_splitting ?? {}), pending_children: remaining },
+    });
     return {
       exitCode: 0,
       archived_parent: false,
@@ -71,7 +75,9 @@ export async function finishChildTask(
   }
 
   // 最后一个子任务：归档父任务
-  await patchTaskState(repoRoot, parentId, { pending_children: [] });
+  await patchTaskState(repoRoot, parentId, {
+    task_splitting: { ...(parent.task_splitting ?? {}), pending_children: [] },
+  });
   await archiveParentIntention(repoRoot, parentId);
   const cleanup = await runDeliveryCleanup(parentId, repoRoot, 'coding');
   if (cleanup.exitCode !== 0) {

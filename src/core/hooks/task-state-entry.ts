@@ -211,12 +211,13 @@ export async function resolveStateFilePath(
       ? getTaskKindStatePath(repoRoot, kind, taskId)
       : getTaskStatePath(repoRoot, taskId);
 
-  // 先读主仓（或 kind 路径）看 worktree 指针
+  // 先读主仓（或 kind 路径）看 worktree 指针（git.worktree.path，worktree 内任务的 state 落点）
   if (await fileExists(primary)) {
     try {
       const raw = parseYaml(await readFile(primary, 'utf-8'));
       if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-        const wt = (raw as Record<string, unknown>).worktree as Record<string, unknown> | undefined;
+        const git = (raw as Record<string, unknown>).git as Record<string, unknown> | undefined;
+        const wt = git?.worktree as Record<string, unknown> | undefined;
         const wtPath = typeof wt?.path === 'string' ? wt.path.trim() : '';
         if (wtPath) {
           const wtState = path.join(wtPath, '.polaris', 'tasks', taskId, 'state.yaml');
@@ -313,7 +314,7 @@ export function applyEnterPhase(
   style: 'runtime' | 'top-level',
 ): Record<string, unknown> {
   const next = structuredClone(state);
-  next.phase = phase;
+  setByPath(next, 'workflow.phase', phase);
   const prefix = phaseBlockPrefix(style, phase);
   setByPath(next, `${prefix}.status`, 'in_progress');
   setByPath(next, `${prefix}.started_at`, nowIso());
@@ -332,7 +333,7 @@ export function applyCompletePhase(
   setByPath(next, `${prefix}.status`, 'completed');
   setByPath(next, `${prefix}.finished_at`, nowIso());
   if (nextPhase) {
-    next.phase = nextPhase;
+    setByPath(next, 'workflow.phase', nextPhase);
   }
   return next;
 }
@@ -378,7 +379,7 @@ export function applyIdentity(
 
 const IDENTITY_KEYS = [
   'task_id',
-  'kind',
+  'task_kind',
   'phase',
   'req_name',
   'req_name_cn',
@@ -387,13 +388,17 @@ const IDENTITY_KEYS = [
   'page_prefix',
   'work_dir',
   'delivered_name',
-  'worktree',
 ] as const;
 
-/** 导出身份字段（缺键为 null） */
+/** 导出身份字段（缺键为 null；phase 游标在 workflow 节点下） */
 export function extractIdentity(state: Record<string, unknown>): Record<string, unknown> {
+  const workflow = state.workflow as Record<string, unknown> | undefined;
   const out: Record<string, unknown> = {};
   for (const key of IDENTITY_KEYS) {
+    if (key === 'phase') {
+      out.phase = workflow && typeof workflow === 'object' ? (workflow.phase ?? null) : null;
+      continue;
+    }
     out[key] = key in state ? state[key] : null;
   }
   return out;
@@ -494,7 +499,7 @@ export async function runTaskStateEntry(args: TaskStateEntryArgs): Promise<TaskS
       } catch {
         continue; // 非法 path=value 交给 runWriteOp 统一报错
       }
-      if (path0.trim() !== 'phase') continue;
+      if (path0.trim() !== 'workflow.phase') continue;
       const check = await checkPhaseWrite({
         repoRoot: lockRepo,
         kind,

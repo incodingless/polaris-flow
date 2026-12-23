@@ -28,6 +28,10 @@ let configPath: string;
 beforeEach(async () => {
   tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-channels-'));
   configPath = path.join(tmpDir, 'polaris.yaml');
+  // 系统级兜底指向临时空目录：装有 /usr/local/share/polaris/polaris.yaml 的机器
+  // （sudo 离线安装预种过）会污染优先级用例的「无任何来源」断言；seedSystemConfig
+  // 需要真配置时会在用例内覆盖此值（同一路径）
+  process.env.POLARIS_SYSTEM_DIR = path.join(tmpDir, 'system');
 });
 
 afterEach(async () => {

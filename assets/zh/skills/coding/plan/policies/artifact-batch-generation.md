@@ -6,7 +6,7 @@
 
 - 四件套**必须按批次顺序生成**，默认顺序：`proposal` → `specs` → `design` → `tasks`（以 `openspec status --change "<change_id>"` 给出的可创建顺序为准；冲突时以 status 为准）
 - **禁止**未读 `openspec instructions` 返回的 `template` / `instruction` 就硬编码文档结构
-- `artifact_review_mode` 决定**本批由谁写**，也决定批内审查是否发生，但不改变批次顺序，不绕过 OpenSpec instructions
+- `workflow.artifact_review_mode` 决定**本批由谁写**，也决定批内审查是否发生，但不改变批次顺序，不绕过 OpenSpec instructions
 - **Mode A（`per_batch`）**：每批由**独立 subagent**（`openspec-artifact-generate-agent`）在全新上下文生成 → §4 反思循环（intention / explore 基线 + `review-log.md`）→ 冻结 → 下一批；全部批次完成后返回 skill
 - **Mode B（`after_all`）**：主代理 inline 连续生成四批（§3.2）后返回 skill；**禁止**在本 policy 内跑 §4 / `Batch: all`。制品主审出口是 skill **Step 5.2**
 - **`per_batch` 下禁止主代理撰写或改写四件套正文**（含 §4.4 的修复动作）：一律派发 `openspec-artifact-generate-agent`，主代理只派发、机械校验、落游标
@@ -19,10 +19,11 @@
 
 进入本 policy 前，调用方必须已写入：
 
-`.polaris/tasks/<change_id>/state.yaml` 顶层字段：
+`.polaris/tasks/<change_id>/state.yaml` 的 `workflow:` 段：
 
 ```yaml
-artifact_review_mode: per_batch   # 或 after_all
+workflow:
+  artifact_review_mode: per_batch   # 或 after_all
 ```
 
 > 本字段只决定「本批由谁写 + 批内 §4 是否发生」：批次顺序与行为见上方**核心原则**（`per_batch` → §3.1 派发 + §4；`after_all` → 仅 §3.2 inline，跳过 §4）；机械终检统一在 skill Step 5.1。
@@ -55,7 +56,7 @@ openspec/changes/<change_id>/
 
 ## 3. 生成执行（按审查模式分流）
 
-`artifact_review_mode` 决定本批产物**由谁写**：
+`workflow.artifact_review_mode` 决定本批产物**由谁写**：
 
 | 模式 | 本批由谁写 | 主代理职责 |
 |------|-----------|------------|
@@ -150,7 +151,7 @@ openspec/changes/<change_id>/
 
 ## 4. OpenSpec 反思循环（仅 `per_batch`）
 
-**仅当** `artifact_review_mode == per_batch` 时执行。Mode B **禁止**进入本节。
+**仅当** `workflow.artifact_review_mode == per_batch` 时执行。Mode B **禁止**进入本节。
 
 对本批制品跑完整反思循环。审查智能体为 `openspec-artifact-review-agent`（下文称 **批内审查者**）。
 
@@ -319,21 +320,21 @@ ReviewMode: per_batch
 进入本批反思循环前（或首次触及上界判定时）：
 
 1. `read_file` `.polaris/tasks/<change_id>/state.yaml`
-2. 读取顶层字段 `artifact_max_round`（正整数）作为本批 **MAX_ROUNDS**
+2. 读取 `workflow.artifact_max_round`（正整数）作为本批 **MAX_ROUNDS**
 3. 若字段缺失、非正整数或无法解析 → **回退默认 `MAX_ROUNDS = 5`**，并在摘要中标注 `(artifact_max_round defaulted)`
 
-> `artifact_max_round` **仅约束 Mode A 批内 §4**；不约束 skill Step 5.2 整体主审消化轮次。
+> `workflow.artifact_max_round` **仅约束 Mode A 批内 §4**；不约束 skill Step 5.2 整体主审消化轮次。
 
 同一批次累计审查轮次达到 **MAX_ROUNDS** 仍未按 4a 通过 → **停止循环**，按 `./policies/decision-point.md` 交人工：
 
 ```text
-批次 <batch> 经过 <MAX_ROUNDS> 轮审查仍未通过（上限来自 state.yaml: artifact_max_round=<值或 default:5>）。遗留严重问题：
+批次 <batch> 经过 <MAX_ROUNDS> 轮审查仍未通过（上限来自 state.yaml: workflow.artifact_max_round=<值或 default:5>）。遗留严重问题：
   - <issue 1>
   - <issue 2>
 请选择：
   A. 强制冻结，忽略遗留问题继续下一批次
   B. 回退设计，重新思考该批次方案
-  C. 追加一轮审查（选 C 后允许再跑一轮 4.2–4.3；须在摘要标注 override；默认仍受 artifact_max_round 约束，达上限可再次触发 4c）
+  C. 追加一轮审查（选 C 后允许再跑一轮 4.2–4.3；须在摘要标注 override；默认仍受 workflow.artifact_max_round 约束，达上限可再次触发 4c）
 ```
 
 | 用户选择 | 后续 |

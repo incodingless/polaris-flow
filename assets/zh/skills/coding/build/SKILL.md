@@ -13,7 +13,7 @@ version: 0.9
 - **禁止**跳过 Constitution 注入点 C（subagent 启动 prompt 必须含 C；inline 时由主代理按 task 输出 C）
 - **禁止**主代理在 `/opsx:apply` 之外直接编写业务实现代码（补丁、新模块、改 API 等）
 - **禁止**调用 superpowers 的两个派发驱动器（H13，规则见 `./policies/hard-stops.md`）
-- **禁止**未完成出口校验（Step 6）就写 `runtime.build.status: completed` 或把 `phase` 推到 verify
+- **禁止**未完成出口校验（Step 6）就写 `runtime.build.status: completed` 或把 `workflow.phase` 推到 verify
 - **禁止**本阶段强制 `git commit`（提交策略交 ship；apply 过程产生的未提交改动保留在工作区 / worktree）
 - **禁止**重写 `proposal.md` / 高层 `design.md` / `detailed-design.md` / 覆写整份 `tasks.md` 范围；发现计划缺陷 → pause 回 plan，不在 build 静默改 Scope
 - **禁止**用全局开关覆盖 tasks.md 内已有的 `<!-- TDD 任务 -->` / `<!-- 非 TDD 任务 -->` 标注（要改标注回 plan）
@@ -71,7 +71,7 @@ version: 0.9
 | tasks 可执行 | `openspec/changes/<task_id>/tasks.md` 非空，且含至少一个 `- [ ]` 或（续跑时）未完成项可定位 |
 | 工作目录 | 若 `worktree_path` 非空 → 后续 apply / 读 tasks **以该 worktree 为仓库根**；否则用主仓 |
 
-通过后更新 `state.yaml`：`phase: build`，`runtime.build.status: in_progress`。
+通过后更新 `state.yaml`：`workflow.phase: build`，`runtime.build.status: in_progress`。
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
@@ -135,15 +135,15 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 | `standard` | apply 全部完成后做**一次**轻量最终审查（正确性 / 安全 / 边界） | 大多数普通改动 |
 | `thorough` | apply 全部完成后做**一次**完整最终审查（含与 tasks/spec 一致性关注点） | 高风险、多模块、架构或安全相关 |
 
-再按 `current_tier`（读 `state.yaml` 顶层分级三字段）**派生**本档：
+再按 `requirement.current_tier`（读 `state.yaml` `requirement` 节点分级三字段）**派生**本档：
 
-| `current_tier` | 派生 `review_mode` |
+| `requirement.current_tier` | 派生 `review_mode` |
 |---|---|
 | `critical` | `thorough` |
 | `standard` | `standard` |
 | `trivial` | `standard` |
 
-- `current_tier` 缺失（老任务 / 非 specify 入口）→ 按 `standard` 兜底并标注。
+- `requirement.current_tier` 缺失（老任务 / 非 specify 入口）→ 按 `standard` 兜底并标注。
 
 **输出与确认**：按 `./policies/ask-question-react.md` **弹单选**，推荐项置首——
 
@@ -399,7 +399,7 @@ implementer **没有**返回最终汇报（未返回 / 超时 / 宿主报错）�
 |---|---|---|
 | `runtime.build.status` | `completed` | 下方 `complete-phase` |
 | `runtime.build.finished_at` | ISO 时间戳 | 下方 `complete-phase` |
-| 顶层 `phase` | `verify` | 下方 `complete-phase --next-phase` |
+| `workflow.phase` | `verify` | 下方 `complete-phase --next-phase` |
 | `runtime.build.build_mode` | `<subagent_dispatch\|inline>` | 下方 `set` |
 | `runtime.build.batch_dispatch` | `<true\|false>`（保留选择值） | 下方 `set` |
 | `runtime.build.review_mode` | `<off\|standard\|thorough>` | 下方 `set` |
@@ -456,7 +456,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 - `tasks.md` 全部 checkbox 为 `- [x]`
 - apply 已 completed（`subagent_dispatch` 时 = 全部批次 completed；非 pause/error 未解决）
-- `runtime.build.status=completed`，且 `phase=verify`
+- `runtime.build.status=completed`，且 `workflow.phase=verify`
 - Step 5 审查已按 `review_mode` 处理完毕
 
 ## 上下文压缩恢复

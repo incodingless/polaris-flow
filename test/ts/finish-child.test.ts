@@ -58,13 +58,17 @@ describe('finishChildTask', () => {
   it('父还有兄弟 → 只移除自己、不归档父', async () => {
     const root = await tmpRepo();
     const parent = createDefaultTaskState({ change_id: 'p', phase: 'specify' });
-    parent.split_status = 'completed';
-    parent.pending_children = [{ task_id: 'c1' }, { task_id: 'c2' }, { task_id: 'c3' }];
+    parent.task_splitting!.split_status = 'completed';
+    parent.task_splitting!.pending_children = [
+      { task_id: 'c1' },
+      { task_id: 'c2' },
+      { task_id: 'c3' },
+    ];
     await saveTaskState(root, 'p', parent);
     await register(root, 'p');
 
     const c1 = createDefaultTaskState({ change_id: 'c1', phase: 'ship' });
-    c1.parent_task_id = 'p';
+    c1.task_splitting!.parent_task_id = 'p';
     await saveTaskState(root, 'c1', c1);
     await register(root, 'c1');
 
@@ -73,8 +77,8 @@ describe('finishChildTask', () => {
     expect(result.archived_parent).toBe(false);
 
     const reloaded = await loadTaskState(root, 'p');
-    expect(reloaded?.pending_children).toHaveLength(2);
-    expect(reloaded?.pending_children?.map((c) => c.task_id)).not.toContain('c1');
+    expect(reloaded?.task_splitting?.pending_children).toHaveLength(2);
+    expect(reloaded?.task_splitting?.pending_children?.map((c) => c.task_id)).not.toContain('c1');
 
     const wf = await loadWorkflowState(root);
     expect(wf.coding_tasks.map((e) => e.task_id)).toContain('p');
@@ -83,14 +87,14 @@ describe('finishChildTask', () => {
   it('最后一个子任务 → 归档父任务', async () => {
     const root = await tmpRepo();
     const parent = createDefaultTaskState({ change_id: 'p', phase: 'specify' });
-    parent.split_status = 'completed';
-    parent.pending_children = [{ task_id: 'c1' }];
+    parent.task_splitting!.split_status = 'completed';
+    parent.task_splitting!.pending_children = [{ task_id: 'c1' }];
     await saveTaskState(root, 'p', parent);
     await register(root, 'p');
     await writeFile(path.join(root, '.polaris', 'tasks', 'p', 'intention.md'), '拆分决策', 'utf-8');
 
     const c1 = createDefaultTaskState({ change_id: 'c1', phase: 'ship' });
-    c1.parent_task_id = 'p';
+    c1.task_splitting!.parent_task_id = 'p';
     await saveTaskState(root, 'c1', c1);
     await register(root, 'c1');
 

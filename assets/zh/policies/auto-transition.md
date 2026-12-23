@@ -16,7 +16,7 @@
 本协议的「自动衔接」决定**衔接方式**：manual 停下并请用户新开会话，auto 则先压缩上下文
 再执行下一个 skill（见下方两节）。
 
-**进度判据：任务的 `state.yaml` 顶层 `phase` 是唯一存放处**（语义 =「接下来要执行的阶段」）。
+**进度判据：任务的 `state.yaml` 的 `workflow.phase` 是唯一存放处**（语义 =「接下来要执行的阶段」）。
 `.polaris/workflow.yaml` 的条目**只有** `task_id` / `worktree_path` / `started_at` / `channel`
 —— 它回答「有哪些在途任务」与「任务在哪」，**不记阶段**。位置由 `worktree_path` 决定：
 空 = 主仓 `.polaris/tasks/<id>/state.yaml`；非空 = worktree 内同名路径。
@@ -33,9 +33,9 @@ polaris-flow state next <change-name>
 
 | 判定值 | 来源 |
 |---|---|
-| `phase` | 该任务 `state.yaml` 的顶层 `phase` |
+| `phase` | 该任务 `state.yaml` 的 `workflow.phase` |
 | `kind` | 该 `task_id` 落在哪个列表（`coding_tasks` / `requirement_tasks` / …），据此映射到族技能（coding / prd / testing / prototype / debug） |
-| `auto_transition` | `.polaris/config.yaml` **与** `.polaris/tasks/<task_id>/state.yaml`；任一为 `off` / `false`、或都未声明 → manual |
+| `auto_transition` | `.polaris/config.yaml` **与** `.polaris/tasks/<task_id>/state.yaml` 的 `workflow.auto_transition`；任一为 `off` / `false`、或都未声明 → manual |
 
 输出确定性的下一步（`manual` / `auto` 两套的执行细则见下两节，**仅 coding 族**）：
 
@@ -46,12 +46,12 @@ polaris-flow state next <change-name>
   前两种正常收工；出口遇到 `done` 先确认 `state.yaml` 可读，**读不到 = 故障**，回报用户，
   **不得当作完成**
 
-约定只有一条：**`state.yaml` 的 `phase` = 接下来要执行的阶段 ⇒ 同名映射**（`phase` 是 `build` 就跑 `build` 技能）。例外（入口阶段、旁路阶段、技能名与阶段码未对齐的族）登记在阶段表的`skill` 字段上，不在本文件里另立清单。
+约定只有一条：**`state.yaml` 的 `workflow.phase` = 接下来要执行的阶段 ⇒ 同名映射**（`workflow.phase` 是 `build` 就跑 `build` 技能）。例外（入口阶段、旁路阶段、技能名与阶段码未对齐的族）登记在阶段表的`skill` 字段上，不在本文件里另立清单。
 
 ### 拆分出口（`specify` 专属例外）
 
-拆分父任务在 `specify` 出口**不走 `state next` 的常规衔接**：它的 `phase` 停在 `specify`
-（不 complete-phase、不推进 plan），`state.yaml` 有 `pending_children` 且 `split_status=completed`。
+拆分父任务在 `specify` 出口**不走 `state next` 的常规衔接**：它的 `workflow.phase` 停在 `specify`
+（不 complete-phase、不推进 plan），`state.yaml` 有 `task_splitting.pending_children` 且 `task_splitting.split_status=completed`。
 出口动作固定为：
 
 1. `specify` 调独立脚本建子任务 + 父任务归档后清理（清游标 + state 进 archive + 删目录）；
@@ -68,7 +68,7 @@ polaris-flow state next <change-name>
 
 ### auto 模式
 
-`auto_transition` 为 `auto`（config 或任务 state）。它配 `context_compression: off` 是非法组合
+`auto_transition` 为 `auto`（config 或任务 state 的 `workflow.auto_transition`）。它配 `context_compression: off` 是非法组合
 （不能压缩却要自动跑），`state next` 已降级为 manual，**不得**退化成「背着历史在同一会话继续跑」。
 
 **agent 没有压缩原语**（依据见下「压缩动作表」），auto 因此是**半自动**，执行序五步：
@@ -180,7 +180,7 @@ polaris-flow state next <change-name>
 任何写「恢复清单」的地方**只写这四件**：
 
 1. **任务身份**：`task_id` 与产出目录
-2. **进度依据**：读哪个落盘产物判断做到哪 —— `state.yaml.phase` 只回答「下一个阶段是谁」，
+2. **进度依据**：读哪个落盘产物判断做到哪 —— `state.yaml` 的 `workflow.phase` 只回答「下一个阶段是谁」，
    不回答「本技能做到第几步」，后者一律看产物
 3. **上一段产出**：本技能最近一次落盘的文件与字段
 4. **起始步骤**：从本技能的哪个 Step 继续

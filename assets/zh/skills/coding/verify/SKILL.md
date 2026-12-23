@@ -11,10 +11,10 @@ version: 0.14
 
 - **禁止**跳过 5 个 scorer 脚本（脚本缺失见 Step 6 / Step 8 降级；不得假装已跑）
 - **禁止**在 team 模式下，scorer / Constitution 形成 blocking 时把 `runtime.verify.blocked=false` 或标记通过
-- **禁止**未写入 `.polaris/metrics/<timestamp>-metrics.json` 且未完成出口校验就把 `phase` 推到 ship
+- **禁止**未写入 `.polaris/metrics/<timestamp>-metrics.json` 且未完成出口校验就把 `workflow.phase` 推到 ship
 - **禁止**未过 Step 4 编译闸门而继续（探不到构建入口时按 `No-Verification` 记，不阻断）
-- **禁止**从 `state.yaml` 顶层的 `verify_mode` 读取强度 —— 唯一来源是 `runtime.verify.verify_mode`（顶层那份是默认生成的历史遗留死值）
-- **禁止**下调 `risk_level` —— 两轴复核**只升不降**（判据唯一源：`./policies/complexity-review.md`）；确需下调**必须**由用户按 `./policies/decision-point.md` 显式确认后再改
+- **禁止**从 `state.yaml` 的 `workflow.verify_mode` 读取强度 —— 唯一来源是 `runtime.verify.verify_mode`（workflow 节点下那份是默认生成的快照，仅供存档对照）
+- **禁止**下调 `requirement.risk_level` —— 两轴复核**只升不降**（判据唯一源：`./policies/complexity-review.md`）；确需下调**必须**由用户按 `./policies/decision-point.md` 显式确认后再改
 - **禁止**本阶段做 `git commit` / 分支合并 / PR / worktree 合回 / `/opsx:archive`（提交在 ship，其余也是 ship）；工作区有未提交改动是常态（build 按约定不提交），**不是失败项**，不得因此回 build 或要求补提交
 - **禁止**本阶段编写业务实现代码；用户确认修复后回 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}build`，不得在 verify 内静默改实现
 - **禁止**未按 `./policies/decision-point.md` 获得用户对「验证失败 / override / 规格漂移」的明确选择就继续或接受偏差
@@ -47,7 +47,7 @@ version: 0.14
 
 > **链路**：`specify → plan → (design 可选) → tasks → build → **verify** → ship`。
 > Step 1–17 **按顺序执行，任一步未完成不得进入下一步**；一道硬闸门（Step 4 的编译闸门）不过即停。
-> Step 15（独立代码评审）与 Step 16（人工验证）是内嵌的**子步，不是阶段** —— 不占游标、不写 `phase`。
+> Step 15（独立代码评审）与 Step 16（人工验证）是内嵌的**子步，不是阶段** —— 不占游标、不写 `workflow.phase`。
 
 ## Metrics 存储约定
 
@@ -110,7 +110,7 @@ version: 0.14
 | 四件套 + 深度设计 | `proposal.md` / `design.md` / `tasks.md` 非空，`specs/` 至少一非空文件；`detailed-design.md` 存在（**或 `runtime.design.status=skipped`，此时缺失合法**） |
 | 工作目录 | 若 `worktree_path` 非空 → 后续读产物 / 跑命令 **以该 worktree 为仓库根**；否则用主仓 |
 
-通过后更新 `state.yaml`：`phase: verify`，`runtime.verify.status: in_progress`，`runtime.verify.blocked: false`（本轮重新判定）。
+通过后更新 `state.yaml`：`workflow.phase: verify`，`runtime.verify.status: in_progress`，`runtime.verify.blocked: false`（本轮重新判定）。
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --phase verify
@@ -118,7 +118,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set --repo-root "$REPO_ROOT" --
 ```
 输出：`[polaris-flow 开发]验证: 任务ID=<task_id> ; worktree=<path|main>`
 
-**分级读入**：读 `state.yaml` 顶层的 `complexity_level` / `risk_level` / `current_tier`（`specify` Step 5.4.1 初判值），供 Step 9 复核与 Step 13/14 的触发判定使用。
+**分级读入**：读 `state.yaml` `requirement` 节点的 `complexity_level` / `risk_level` / `current_tier`（`specify` Step 5.4.1 初判值），供 Step 9 复核与 Step 13/14 的触发判定使用。
 
 - 字段缺失（老任务 / 非 specify 入口）→ 按 `standard` 兜底并在报告中标注「无初判，按默认档」
 - 本步**只读不判**；复核统一在 Step 9
@@ -203,7 +203,7 @@ stdout 为 `key: value` 行：`framework` / `command` / `evidence`（含 `文件
 
 | 去向 | 动作 | 语义 |
 |------|------|------|
-| **固化到 config** | 写 `.polaris/config.yaml` 的 `test:` 段：`test.commands.<slot>` + `test.source=confirmed\|corrected` + `test.confirmed_at`；**worktree 模式写主仓**的 config.yaml（路径取 state `worktree.origin_repo`），本 worktree 不落副本——coding 链路唯一的跨仓写 | 用户批准把本次命令固化为项目配置，后续任务直接复用 |
+| **固化到 config** | 写 `.polaris/config.yaml` 的 `test:` 段：`test.commands.<slot>` + `test.source=confirmed\|corrected` + `test.confirmed_at`；**worktree 模式写主仓**的 config.yaml（路径取 state `git.worktree.origin_repo`），本 worktree 不落副本——coding 链路唯一的跨仓写 | 用户批准把本次命令固化为项目配置，后续任务直接复用 |
 | **仅本任务生效** | 只写 state：`runtime.verify.build_command` / `test_command` + `runtime.verify.test_source=confirmed\|corrected`，config 保持不变 | 本次验证用完即弃，项目配置不动 |
 
 **修正按反馈类型分流**（不得一律重探）：
@@ -366,7 +366,7 @@ CI=true <test.commands.unit>
 
 - 粒度取**用例级**，不取文件级
 - 采集时机：**verify 首次执行时采集一次、落盘缓存**，后续复用，不每次重跑 base
-- ⚠️ **polaris 未记录 base commit**（`state.yaml` 的 `worktree` 段无 `base_commit`）→ 第 3 序需用 git 推导（`merge-base(<worktree.branch>, 主仓库当前分支)` 或 `@{upstream}`），**推导可行但脆弱** —— 这正是把人工确认（第 2 序）排在它前面的理由
+- ⚠️ **polaris 未记录 base commit**（`state.yaml` 的 `git.worktree` 段无 `base_commit`）→ 第 3 序需用 git 推导（`merge-base(<git.worktree.branch>, 主仓库当前分支)` 或 `@{upstream}`），**推导可行但脆弱** —— 这正是把人工确认（第 2 序）排在它前面的理由
 
 ### Step 8：覆盖率打分 + 强度补强
 
@@ -487,7 +487,7 @@ git diff --stat <base-ref>...HEAD
 **两轴复核（两段式的第二段）—— 只升不降**
 
 用 build 以来的 diff 复核**深度轴 + 风险**：按 `./policies/complexity-review.md` §二~§四执行（深度轴用 diff 判、风险一票语义判断、glob 兜底沿用 `risk-signals.md` §3）。
-取 `risk_level' = max(Step 1 读入的 risk_level, 本次复核值)` —— **只升不降**（下调须用户按 `./policies/decision-point.md` 显式确认）。`complexity_level` 本步**不重判**（实现侧不改需求幅度）。
+取 `risk_level' = max(Step 1 读入的 risk_level, 本次复核值)` —— **只升不降**（下调须用户按 `./policies/decision-point.md` 显式确认）。`requirement.complexity_level` 本步**不重判**（实现侧不改需求幅度）。
 
 **强度补强（二）—— 消费复核后的 `risk_level'`**：
 
@@ -504,15 +504,15 @@ git diff --stat <base-ref>...HEAD
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
   --set runtime.verify.verify_mode=<light|full> \
-  --set verify_mode=<light|full> \
-  --set risk_level=<risk_level'> \
-  --set current_tier=<max(complexity_level, risk_level')> \
+  --set workflow.verify_mode=<light|full> \
+  --set requirement.risk_level=<risk_level'> \
+  --set requirement.current_tier=<max(complexity_level, risk_level')> \
   --set runtime.verify.risk_escalation_reason=<上调时记命中的深度档 / 风险项 / glob 片段；未上调留空> \
   --set 'workflow.signals=["<复核命中的深度档 / 风险项>",...]'
 ```
 
-- `runtime.verify.verify_mode` —— **强度的唯一读取来源**；顶层 `verify_mode` 为全局快照，两者**成对写入**（本步定档 / Step 17 落盘，均须同步）
-- `risk_level` / `current_tier` —— 复核后的最终档，Step 13 / 14 直接消费
+- `runtime.verify.verify_mode` —— **强度的唯一读取来源**；`workflow.verify_mode` 为全局快照，两者**成对写入**（本步定档 / Step 17 落盘，均须同步）
+- `requirement.risk_level` / `requirement.current_tier` —— 复核后的最终档，Step 13 / 14 直接消费
 - `workflow.signals` —— 复核命中的深度档 / 风险项 / glob 片段（JSON 数组字面量；无命中写 `[]`），**覆盖** specify 5.4.1 的初判值
 
 > **覆盖**：agent 或用户仍可随时按 decision-point 改为 `light|full`。
@@ -896,7 +896,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set runtime.verify.overall_score=<N> \
   --set runtime.verify.score_level=<high|low> \
   --set runtime.verify.verify_mode=<light|full> \
-  --set verify_mode=<light|full> \
+  --set workflow.verify_mode=<light|full> \
   --set runtime.verify.blocked=false \
   --set runtime.verify.verification_report=openspec/changes/<task_id>/verify-report.md \
   --set runtime.verify.codereview_status=<done|degraded_inline|skipped:off|skipped:no_independent_reviewer> \
@@ -988,19 +988,19 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 - **测试轨已结清**：所有红已归因（回 build 修掉，或记 `No-Verification`），测试证据链（命令 + 退出码 + 输出摘要 + commit SHA）已落盘
 - 代码评审已按 `review_mode` 处理完毕（`runtime.verify.codereview_status` 已写）；`done` 时 `code-review-report.md` 已落盘且**结构符合** `polaris{{SKN_SPR}}maintance{{SKN_SPR}}codereview` 的 `templates/review-report.md`（★ 行已填）；`15.3` 启用 SonarQube 时其扫描结论与门禁判定已记入该报告
 - **Step 16 已处理**：`runtime.verify.semantics_review` ∈ `{confirmed, skipped_by_user}`（跳过时原因已记入 `semantics_skip_reason`）
-- `runtime.verify.status=completed`，且 `phase=ship`
+- `runtime.verify.status=completed`，且 `workflow.phase=ship`
 
 ## 上下文压缩恢复
 
-重载：`task_id`、`worktree_path`、**分级三字段 `complexity_level` / `risk_level` / `current_tier`**、`verify.*`（status / verify_mode / score_level / blocked / build_command / test_command / **test_source** / test_result / test_slots / semantics_review / risk_escalation_reason）、最新 metrics 文件、本 skill 停在哪一步、失败项清单（若有）、`test.*` 配置（`.polaris/config.yaml`，执行期只读）、`policies/response-posture.md`（回复姿态随上下文丢失，必须重读）。
+重载：`task_id`、`worktree_path`、**`requirement` 节点分级三字段 `complexity_level` / `risk_level` / `current_tier`**、`verify.*`（status / verify_mode / score_level / blocked / build_command / test_command / **test_source** / test_result / test_slots / semantics_review / risk_escalation_reason）、最新 metrics 文件、本 skill 停在哪一步、失败项清单（若有）、`test.*` 配置（`.polaris/config.yaml`，执行期只读）、`policies/response-posture.md`（回复姿态随上下文丢失，必须重读）。
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 Step 3 命令确认 → 从该回路续；`test.commands.build` / `commands.unit` **有值则直接读、勿重新探测**（否则会把用户否定的答案再探一遍）；「固化到 config / 仅本任务」的去向已选过则不重复问，未选则从去向选择续
-- 停在 Step 4 编译闸门 → 重跑闸门命令；**勿从 `state.yaml` 顶层读 `verify_mode`**（唯一来源是 `runtime.verify.verify_mode`）
+- 停在 Step 4 编译闸门 → 重跑闸门命令；**勿从 `workflow.verify_mode` 读强度**（唯一来源是 `runtime.verify.verify_mode`）
 - 停在 Step 5 / 6 → 从该步续，勿重复已写入的 metrics（可追加新 timestamp 文件）
 - 停在 Step 7 → 勿重复已产生证据的轨；三级分叉的判定看**有无测试结果摘要**，不看退出码记忆
 - 停在 `7.2` 红名单确认 → 从决策点续，**勿重跑全量**；`baseline-tests.*` 已在则复用
 - 停在 Step 8 → 覆盖率产物已在则直接打分；`overall_score` 已写入 metrics 则勿重算
-- 停在 Step 9 → `runtime.verify.verify_mode` 已写则直接用（含升格结果），勿重新启发式；`risk_level` / `current_tier` 与 `risk_escalation_reason` 已写则视为**复核已完成**（只升不降，勿重判下调）
+- 停在 Step 9 → `runtime.verify.verify_mode` 已写则直接用（含升格结果），勿重新启发式；`requirement.risk_level` / `requirement.current_tier` 与 `risk_escalation_reason` 已写则视为**复核已完成**（只升不降，勿重判下调）
 - 停在 Step 10 命令确认 → 同 Step 3 的规则（已有 confirmed 值直接读）
 - 停在 Step 11–13 → 勿重复已产生证据的轨；「两轨同源」已标记则复用
 - 停在 Step 15 → 代码评审报告在则从回报消费续，不在则重派；**勿把 `degraded_inline` 当独立评审**
