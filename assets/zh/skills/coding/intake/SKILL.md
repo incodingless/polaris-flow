@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}intake
 description: "coding 工作流的任务管理与调度中心：恢复在途任务 → 入口判档 → 任务初始化 → 转交阶段技能。由入口技能（tweak / normal / strict）加载，或在用户新建 / 续写 / 恢复 coding 任务时直接使用。不要用于：判断需求是否合格（specify 的职责）、判断档位升降（specify 出口的职责）、产出任何需求 / 设计 / 代码产物。"
-version: 0.13
+version: 0.14
 ---
 
 # Polaris 工作流 - 任务管理与调度（intake）
@@ -122,13 +122,13 @@ RTID_EXIT=$?
 
 1. **非空校验**（H14）：`需求内容` 为空 → 阻断，要求用户先说明要做什么。
 2. **性质判定**：`read_file ./policies/requirement-admission.md`，按其 **§五 判定步骤 + 成分扫描**对 `需求内容` 原文 + `附加上下文` 判——
-   - **功能开发** → 放行，继续建任务（`requirement_type` 保持缺省 `business`）
-   - **技术需求**（NFR / 建设任一）→ 放行，继续建任务；**全部成分为 technical 时**在 3.2 建任务后落 `requirement.requirement_type=technical`（见 3.2.1）
+   - **功能开发** → 放行，继续建任务（`--requirement-type business`）
+   - **技术需求**（NFR / 建设任一）→ 放行，继续建任务；**全部成分为 technical 时** `--requirement-type technical`（随 3.2 建任务落盘，见 3.2）
    - **重构**（跨模块结构重整、需独立等价回归）→ 拒绝，**提示用户走 M12 重构通道**（`polaris{{SKN_SPR}}coding{{SKN_SPR}}refactor`）—— 该技能**当前尚未提供**，未就绪期间按 `block` 阻断
    - **缺陷修复** / **非开发输入** → 按 policy **§七 拒绝**（不建任务，给出路由 / 补全提示），停下等用户改选或补全
    - **ambiguous** → 按 `./policies/decision-point.md` 问用户，不自行猜
 
-   🔴 **成分扫描结果不是第五态，而是跨上述五态的必做动作**：原文含两类及以上诉求（如「做新功能 + 抽公共组件」）时，**必须**先输出 **§五 成分清单**再处置；放行时 `requirement_type` 按「含任意 `business` 项 → `business`；全部 technical（含重构） → `technical`」定。
+   🔴 **成分扫描结果不是第五态，而是跨上述五态的必做动作**：原文含两类及以上诉求（如「做新功能 + 抽公共组件」）时，**必须**先输出 **§五 成分清单**再处置；放行时 `requirement_type` 按「含任意 `business` 项 → `business`；全部 technical（含重构） → `technical`」定，并作为 3.2 的 `--requirement-type` 实参 —— 建任务命令不带该参数会被脚本直接拒绝，**不得**靠缺省 `business` 兜底。
 
 > 🔴 **混合成分的拆分决策不在本技能**：由 `specify` 的 `coding/specify/policies/task-split-precheck.md` **S6** 承接（按验收证据类型切）。本技能只负责把成分说全，**不得**自行拆任务或改档。
 > 非空校验（H14）与性质判定都只管"有没有**合格的输入**"；需求够不够详细由被转交的 `specify` 在澄清时解决。
@@ -151,10 +151,11 @@ if [ -z "$PLUGIN_ROOT" ] || [ ! -f "$PLUGIN_ROOT/scripts/task-entry.mjs" ]; then
 fi
 ```
 
-#### 3.2 建任务（**一次调用**完成三件事）
+#### 3.2 建任务（**一次调用**完成四件事：建目录 + 档位 + 需求性质 + 游标注册）
 
 ```bash
-CREATE=$(node "$PLUGIN_ROOT/scripts/task-entry.mjs" --kind coding --as intake --mode <档> --create --repo-root "$REPO_ROOT")
+CREATE=$(node "$PLUGIN_ROOT/scripts/task-entry.mjs" --kind coding --as intake --mode <档> \
+  --requirement-type <business|technical> --create --repo-root "$REPO_ROOT")
 CREATE_EXIT=$?
 ```
 
@@ -163,7 +164,10 @@ CREATE_EXIT=$?
   - **有正式任务在途时**（用户选了「新建并行任务」）—— 不带就只会拿到 `handover` / `select`，**永远建不出任务**。
   - ⚠️ 它**不放宽 draft 态**：`createTask` 内部先拦 `draft-*` 在途，见下表 `draft-in-flight`。
   - ⚠️ 与 `--task-id` **互斥**（本步不带 `--task-id`，无需担心）。
-- `CREATE_EXIT != 0` → **阻断**（按 H12）；stderr 写明原因（缺 `--mode` / 非法档 / 环境问题）。
+- 🔴 **`--requirement-type` 必带**（coding 建任务）：取值 = 性质判定（上方第 2 条）的成分扫描结论；
+  缺失时脚本 exit 3 拒绝建任务 —— **不得**省略后按缺省 `business` 兜底（判出 technical 却漏写，
+  specify 会按 business 澄清，性质判定全部白做）。返回 payload 的 `requirement_type` 即落盘值，3.3 状态行取它。
+- `CREATE_EXIT != 0` → **阻断**（按 H12）；stderr 写明原因（缺 `--mode` / 缺 `--requirement-type` / 非法档 / 环境问题）。
   - stderr 提示「项目未纳入 git 版本管理」时 → **提示用户先执行 `git init`** 完成初始化，再重试本步；**不得**继续建任务。
 - 🔴 **git-flow 可选（简单分支模式）**：项目未做 git-flow 初始化时**照常建任务**——建任务时已把分支模型快照落盘 state（`git.branch_mode`：`flow` = git-flow；`bare` = 简单分支模式，功能分支 `feature/<task_id>`、基于主干），**任务生命周期内冻结**：中途启用 / 失效 git-flow 都不改变在途任务的分支模型，新建任务才采用新模型。可用 `node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$REPO_ROOT"` 的 `gitflow_initialized` 字段识别当前模式；为 `false` 时告知用户一次「未启用 git-flow，本任务将走简单分支模式（建议执行 `git flow init`，可选；启用后获得多分支并行开发能力。交互式配置分支模型，Polaris 不代跑）」，**不阻断**。
 - 按返回的 `action` 分派：
@@ -191,21 +195,6 @@ CREATE_EXIT=$?
 - **D. 取消** → 结束本技能
 
 > `task_id` 取的是 `draft_name`：被转交的 `specify` 在 finalize 时会把目录改名成正式 `task_id`，并同步游标条目。
-
-#### 3.2.1 性质落盘（仅「全部成分为 technical」）
-
-Step 3 准入判定的成分清单**不含任何 `business` 项**时，建任务后补写需求性质：
-
-```bash
-node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
-  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
-  --set requirement.requirement_type=technical
-```
-
-- `task_id` 取 3.2 返回的 `draft_name`。
-- 缺省值 `business` 已由 `task-entry.mjs` 在初始化时写入，本步只覆盖为 `technical`；含 `business` 项时不执行本步。
-- 🔴 **形态（NFR / 建设 / 结构）不落 `state.yaml`**：它由 `specify` 从澄清摘要判定、`verify` 从产物复核，落 state 会造成两处真相。
-- 非 0 退出 → 按 H12 阻断。
 
 #### 3.3 状态行（H8）
 

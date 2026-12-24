@@ -38,7 +38,7 @@ import {
   type WorkflowTaskEntry,
   type WorkflowTaskKind,
 } from '../config/workflow-state.js';
-import { acquireWorkflowLock, WorkflowLockError } from './workflow-lock.js';
+import { acquireWorkflowLock, WorkflowLockError } from '../runtime/workflow-lock.js';
 
 export type WorkflowEntryOp =
   'get-active-changes' | 'append-active' | 'update-active' | 'rename-active' | 'delete-active';
@@ -106,7 +106,7 @@ export type WorkflowDispatchRow = {
   phase: string;
   /** `phase` 的中文显示名（阶段表 `KindPhaseDef.name`）；未登记时为空串 */
   phase_label: string;
-  /** `state.yaml` 的 `workflow.mode`（`tweak` / `normal` / `strict`；历史 `full` 已归一；旧数据可能为空串） */
+  /** `state.yaml` 的 `workflow.mode`（`tweak` / `normal` / `strict`；历史 `full` 已归一；旧数据可能为空串或模板缺省 `none`） */
   mode: string;
   /** `mode` 的中文显示名（`WORKFLOW_MODE_LABELS`）；未登记时为空串 */
   mode_label: string;

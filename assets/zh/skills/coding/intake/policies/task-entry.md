@@ -18,13 +18,18 @@
 
 ```bash
 CREATE=$(node "$PLUGIN_ROOT/scripts/task-entry.mjs" \
-  --kind coding --as intake --mode <本档> --create --repo-root "$REPO_ROOT")
+  --kind coding --as intake --mode <本档> \
+  --requirement-type <business|technical> --create --repo-root "$REPO_ROOT")
 CREATE_EXIT=$?
 ```
 
 - `--as` 固定填 `intake`。
 - `--mode` 填**入口层给出的档位**（`tweak` / `normal` / `strict`）；入口层未给档时用它 Step 2 的粗判结果。
   ⚠️ 它**只在 `create` 时被写入**。
+- 🔴 **`--requirement-type` 在 `create` 时必带**（coding）：填性质判定（`requirement-admission.md` §五成分扫描）的结论
+  （含任意 `business` 项 → `business`；全部 technical（含重构） → `technical`）。缺失时脚本 exit 3 拒绝建任务，
+  **不得**靠缺省 `business` 兜底（判出 technical 却漏写，specify 会按 business 澄清）。返回 payload 的
+  `requirement_type` 即落盘值。
 - 🔴 **`--create` 在 `intake` Step 3 必带**（声明「本次就是要新建」，跳过按在途数量的恢复分发）：
   - 零个在途时带不带**等价**；
   - 有**正式任务**在途时（用户选了「新建并行任务」）—— 不带只会拿到 `handover` / `select`，**永远建不出任务**；
@@ -33,7 +38,7 @@ CREATE_EXIT=$?
   - 🔴 **判据只有一条**：游标 `task_id` 以 `draft-` 开头 = draft 态（与 `draft-create` 的单 draft 锁同源）。
     **不看** `workflow.phase` / `runtime.specify.status` —— finalize 之后 `workflow.phase` 仍是 `specify`、
     `runtime.specify.status` 在 finalize 之后推进之前是 `completed`，两者都会把已 finalize 的正式任务误判成 draft。
-- `CREATE_EXIT != 0` → **阻断**，按 stderr 处理（缺 `--mode` / 非法档 / 环境问题）。
+- `CREATE_EXIT != 0` → **阻断**，按 stderr 处理（缺 `--mode` / 缺 `--requirement-type` / 非法档 / 环境问题）。
   - stderr 提示「项目未纳入 git 版本管理」时 → 提示用户先执行 `git init` 再重试；**不得**继续建任务。
 - ⚠️ **本命令会写盘**（`create` 时**一步**完成：建目录 + 写 `workflow.mode` + 注册游标，幂等）。
   只想**读**列表（Step 1 恢复分发）请用只读的 `workflow-entry get-active-changes`。

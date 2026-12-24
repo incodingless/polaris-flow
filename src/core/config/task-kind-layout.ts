@@ -115,10 +115,11 @@ export const TASK_KIND_LAYOUTS: Record<WorkflowTaskKind, TaskKindLayout> = {
     stateTemplate: 'state.example.yaml',
     initPatches: {
       task_kind: 'coding',
-      'requirement.requirement_type': 'business',
+      // requirement.requirement_type 不在此预填：由 task-entry --requirement-type（成分扫描结论，必带）
+      // 单点落盘 —— 模板缺省 none 即「未落盘」，预填 business 会把漏写伪装成业务型
       change_id: '$taskId',
       task_id: '$taskId',
-      'task_splitting.parent_task_id': 'none',
+      'task_splitting.parent_task_id': '',
       task_mode: 'none',
       'workflow.phase': 'specify',
       main_repo_root: '$mainRepoRoot',

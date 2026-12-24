@@ -20,7 +20,7 @@ import {
   applySetCheckbox,
   countCheckboxes,
   CheckboxError,
-} from '../../src/core/hooks/tasks-checkbox.js';
+} from '../../src/core/runtime/tasks/tasks-checkbox.js';
 import { runTaskStateEntry } from '../../src/core/hooks/task-state-entry.js';
 
 const TASKS_MD = [

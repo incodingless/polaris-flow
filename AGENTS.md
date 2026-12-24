@@ -53,6 +53,8 @@ polaris-flow/
 ## 编码
 - 必须为代码文件添加文件注释用于说明代码用途及定位
 - 必须为函数或方法添加注释用于说明函数用途
+- 遵守SOLD、DRY、kISS、YAGNI、LOD原则
+- 必须使用 TypeScript 编写代码，遵守 TypeScript 最佳编程实践
 
 ## 测试
 

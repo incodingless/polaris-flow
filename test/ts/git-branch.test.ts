@@ -7,7 +7,7 @@ import os from 'os';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 
-import { GitFlow, sanitizeIssueId } from '../../src/core/hooks/git-flow.js';
+import { GitFlow, sanitizeIssueId } from '../../src/core/integrations/git/git-flow.js';
 
 const gitEnv = {
   ...process.env,

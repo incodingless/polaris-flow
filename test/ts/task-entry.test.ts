@@ -114,6 +114,7 @@ describe('task-entry · create', () => {
       kind: 'coding',
       as: 'tweak',
       mode: 'tweak',
+      requirementType: 'business',
       repoRoot: repo,
       startedAt: '2026-07-21T00:00:00Z',
     });
@@ -123,6 +124,7 @@ describe('task-entry · create', () => {
     expect(payload?.action).toBe('create');
     expect(payload?.mode).toBe('tweak');
     expect(payload?.mode_label).toBe('简单');
+    expect(payload?.requirement_type).toBe('business');
 
     const taskId = payload?.task_id ?? '';
     expect(taskId).toMatch(/^draft-/);
@@ -136,7 +138,7 @@ describe('task-entry · create', () => {
     expect(taskState?.workflow?.mode).toBe('tweak');
     // 模板默认阶段仍是 specify（phase 游标已收编进 workflow 节点）
     expect(taskState?.workflow?.phase).toBe('specify');
-    // initPatches 落缺省需求性质 business（requirement 节点）
+    // 需求性质随建任务落盘（--requirement-type，business 为成分扫描结论）
     expect(taskState?.requirement?.requirement_type).toBe('business');
     // git 分支模型快照：tmpRepo 配了 gitflow.* 键 ⇒ flow，主干取生产分支配置值
     // 模板 git: 节点自带 isolation 默认值与空 worktree 块（draft 阶段未创建，created_by_polaris_flow=false）
@@ -161,6 +163,7 @@ describe('task-entry · create', () => {
       kind: 'coding',
       as: 'tweak',
       mode: 'tweak',
+      requirementType: 'business',
       repoRoot: repo,
       startedAt: '2026-07-21T00:00:00Z',
     });
@@ -199,6 +202,7 @@ describe('task-entry · create', () => {
       kind: 'coding',
       as: 'tweak',
       mode: 'tweak',
+      requirementType: 'business',
       repoRoot: repo,
     });
 
@@ -215,6 +219,7 @@ describe('task-entry · create', () => {
       kind: 'coding',
       as: 'tweak',
       mode: 'tweak',
+      requirementType: 'technical',
       repoRoot: repo,
     });
 
@@ -224,10 +229,11 @@ describe('task-entry · create', () => {
     // 任务目录已建、游标已注册
     expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(1);
 
-    // git 分支模型快照：未初始化 ⇒ bare；空仓无主干 ⇒ main_branch 留空
+    // 成分扫描判 technical ⇒ requirement_type=technical（不再是模板缺省 business）
     const taskState = await loadTaskStateFromFile(
       getTaskKindStatePath(repo, 'coding', result.payload?.task_id ?? ''),
     );
+    expect(taskState?.requirement?.requirement_type).toBe('technical');
     expect(taskState?.git).toEqual({
       isolation: 'worktree',
       branch_mode: 'bare',
@@ -255,6 +261,7 @@ describe('task-entry · create', () => {
       kind: 'coding',
       as: 'tweak',
       mode: 'tweak',
+      requirementType: 'business',
       repoRoot: repo,
     });
     expect(result.exitCode).toBe(0);
@@ -370,6 +377,7 @@ describe('task-entry · --create 并行新建', () => {
       kind: 'coding',
       as: 'intake',
       mode: 'tweak',
+      requirementType: 'business',
       create: true,
       repoRoot: repo,
       startedAt: '2026-07-21T00:00:00Z',
@@ -398,6 +406,7 @@ describe('task-entry · --create 并行新建', () => {
       kind: 'coding',
       as: 'intake',
       mode: 'normal',
+      requirementType: 'business',
       create: true,
       repoRoot: repo,
     });
@@ -415,6 +424,7 @@ describe('task-entry · --create 并行新建', () => {
       kind: 'coding',
       as: 'intake',
       mode: 'tweak',
+      requirementType: 'business',
       create: true,
       repoRoot: repo,
     });
@@ -436,6 +446,7 @@ describe('task-entry · --create 并行新建', () => {
       kind: 'coding',
       as: 'intake',
       mode: 'tweak',
+      requirementType: 'business',
       create: true,
       repoRoot: repo,
     });
@@ -451,13 +462,43 @@ describe('task-entry · --create 并行新建', () => {
       kind: 'coding',
       as: 'intake',
       mode: 'strict',
+      requirementType: 'technical',
       create: true,
       repoRoot: repo,
     });
 
     expect(result.payload?.action).toBe('create');
     expect(result.payload?.mode_label).toBe('严格');
+    expect(result.payload?.requirement_type).toBe('technical');
     expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(1);
+  });
+
+  it('coding 建任务缺 --requirement-type → exit 3；非法值 → exit 3；均不写盘', async () => {
+    const repo = await tmpRepo();
+
+    const noType = await runTaskEntry({
+      kind: 'coding',
+      as: 'intake',
+      mode: 'tweak',
+      create: true,
+      repoRoot: repo,
+    });
+    expect(noType.exitCode).toBe(3);
+    expect(noType.message).toContain('--requirement-type');
+
+    const badType = await runTaskEntry({
+      kind: 'coding',
+      as: 'intake',
+      mode: 'tweak',
+      requirementType: 'refactor',
+      create: true,
+      repoRoot: repo,
+    });
+    expect(badType.exitCode).toBe(3);
+    expect(badType.message).toContain('business | technical');
+
+    // 失败的调用不得留下目录与游标条目
+    expect((await loadWorkflowState(repo)).coding_tasks).toHaveLength(0);
   });
 
   it('--create 缺 --mode → exit 3；非法 --mode → exit 3；均不写盘', async () => {
@@ -513,6 +554,7 @@ describe('task-entry · --create 并行新建', () => {
       kind: 'coding',
       as: 'intake',
       mode: 'tweak',
+      requirementType: 'business',
       create: true,
       repoRoot: repo,
     });

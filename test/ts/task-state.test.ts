@@ -33,37 +33,52 @@ describe('task-state', () => {
     expect(state.runtime?.ship?.backfill).toBe('');
     expect(state.runtime?.design).not.toHaveProperty('draft_dir');
     expect(state.runtime?.verify?.constitution_compliance).toBe('');
-    expect(state.runtime?.verify?.constitution_valid).toBe('');
+    expect(state.runtime?.verify?.constitution_valid).toBe('none');
     expect(state.runtime?.verify?.build_command).toBe('');
     expect(state.runtime?.verify?.test_command).toBe('');
     expect(state.runtime?.verify?.test_source).toBe('');
-    expect(state.runtime?.verify?.test_result).toBe('');
+    expect(state.runtime?.verify?.test_result).toBe('none');
     expect(state.runtime?.verify?.test_slots).toBe('');
-    expect(state.runtime?.verify?.semantics_review).toBe('');
+    expect(state.runtime?.verify?.semantics_review).toBe('none');
     expect(state.runtime?.verify?.codereview_status).toBe('');
     expect(state.runtime?.verify?.risk_escalation_reason).toBe('');
-    expect(state.runtime?.build?.build_mode).toBe('');
-    expect(state.runtime?.build?.review_mode).toBe('');
-    expect(state.runtime?.build?.final_review).toBe('');
-    expect(state.runtime?.tasks?.plan_review_status).toBe('');
+    expect(state.runtime?.verify?.score_level).toBe('none');
+    expect(state.runtime?.verify?.status).toBe('none');
+    expect(state.runtime?.verify?.verify_mode).toBe('none');
+    expect(state.runtime?.build?.build_mode).toBe('none');
+    expect(state.runtime?.build?.review_mode).toBe('none');
+    expect(state.runtime?.build?.final_review).toBe('none');
+    expect(state.runtime?.build?.status).toBe('none');
+    expect(state.runtime?.tasks?.plan_review_status).toBe('none');
+    expect(state.runtime?.tasks?.status).toBe('none');
+    expect(state.runtime?.tasks?.tdd_policy).toBe('none');
+    expect(state.runtime?.design?.status).toBe('none');
+    expect(state.runtime?.design?.outside_voice).toBe('none');
+    expect(state.runtime?.ship?.status).toBe('none');
+    expect(state.runtime?.ship?.harness_sync).toBe('none');
+    expect(state.runtime?.ship?.archive).toBe('none');
     expect(state.runtime?.plan?.worktree_decision).toBe('');
     expect(state.runtime?.plan?.opsx_propose_status).toBe('');
     expect(state.runtime?.plan?.review_round).toBe(0);
     expect(state.runtime?.plan?.review_log_file).toBe('');
-    expect(state.requirement?.requirement_type).toBe('business');
+    expect(state.requirement?.requirement_type).toBe('none');
+    expect(state.requirement?.complexity_level).toBe('none');
+    expect(state.requirement?.risk_level).toBe('none');
+    expect(state.requirement?.current_tier).toBe('none');
+    expect(state.task_kind).toBe('none');
     const wf = state.workflow;
-    expect(wf?.mode).toBe('normal');
-    expect(wf?.status).toBe('in_progress');
+    expect(wf?.mode).toBe('none');
+    expect(wf?.status).toBe('none');
     expect(wf?.tdd_mode).toBe('auto_by_task_type');
-    expect(wf?.build_mode).toBe('inline');
+    expect(wf?.build_mode).toBe('none');
     expect(wf?.signals).toEqual([]);
     expect(wf?.mode_change).toEqual({ before: '', after: '', reason: '' });
     expect(wf?.started_at).toBe('');
     expect(wf?.enable_deep_design).toBe(false);
     expect(wf?.auto_transition).toBe(false);
-    expect(wf?.artifact_review_mode).toBe('per_batch');
+    expect(wf?.artifact_review_mode).toBe('');
     expect(wf?.artifact_max_round).toBe(5);
-    expect(wf?.verify_mode).toBe('light');
+    expect(wf?.verify_mode).toBe('none');
     const gitState = state.git;
     expect(gitState?.isolation).toBe('worktree');
     expect(gitState?.branch_mode).toBe('');
@@ -144,11 +159,11 @@ describe('task-state', () => {
     expect(patched.runtime?.plan?.review_round).toBe(1);
   });
 
-  it('requirement_type 默认 business，可覆盖为 technical 并回读', async () => {
+  it('requirement_type 缺省 none（未落盘），可覆盖为 technical 并回读', async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'polaris-task-reqtype-'));
     const taskId = 'reqtype-1';
     const state = createDefaultTaskState({ change_id: taskId, phase: 'specify' });
-    expect(state.requirement?.requirement_type).toBe('business');
+    expect(state.requirement?.requirement_type).toBe('none');
     await saveTaskState(root, taskId, state);
 
     // 覆盖为 technical 后回读
@@ -170,10 +185,10 @@ describe('task-state', () => {
   it('parent_task_id / split_status / pending_children 读写，存量无字段不崩', async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'polaris-task-split-'));
 
-    // 骨架默认值：parent_task_id='none'，split_status 空，pending_children 空
+    // 骨架默认值：parent_task_id=''（无父），split_status 空，pending_children 空
     const taskId = 'split-child-1';
     const state = createDefaultTaskState({ change_id: taskId, phase: 'specify' });
-    expect(state.task_splitting?.parent_task_id).toBe('none');
+    expect(state.task_splitting?.parent_task_id).toBe('');
     expect(state.task_splitting?.split_status).toBe('');
     expect(state.task_splitting?.pending_children).toEqual([]);
     await saveTaskState(root, taskId, state);

@@ -16,7 +16,7 @@
 language: "zh"
 
 # 安装时间
-create_time: "2026-06-25T02:05:29.066Z"
+create_time: ""
 
 # 仓库根目录
 main_repo_root: "<project_root>"
@@ -25,6 +25,7 @@ main_repo_root: "<project_root>"
 worktree_dir: "<project_root>/.worktree"
 
 # 工作目录（如果启用了worktree，则为 <worktree_dir>/<change_id>；否则为 <main_repo_root>）
+# 写入方：worktree 模式 = worktree-create；工作目录模式 = specify 5.5.2 c
 # 未写入前保持空串：技能按「work_dir 为空」回退推导，不得预填占位符
 work_dir: ""
 
@@ -36,42 +37,42 @@ change_id: ""
 # 任务ID（与 change_id 对齐；draft 阶段为 draft 目录名）
 task_id: ""
 
-# 任务类型，可选值: coding
-task_kind: coding
+# 任务类型，可选值: coding-编码型 | requirement-需求型 | prototype-原型型 | debug-缺陷修复 | refactor-重构；默认 none
+task_kind: none
 
 # 任务类型，可选值: single-单任务 | multiple-多任务 | none-未指定; 默认 none
 # 详细信息参见 task_splitting 配置
-task_mode: "none"
+task_mode: none
 
 ######## 需求性质 ########
 requirement:
 
-  # 需求性质，可选值: business-业务型（交付用户可见行为/能力）| technical-技术型（业务语义不变，改质量承诺/技术实体/工程结构）。默认 business
+  # 需求性质，可选值: business-业务型（交付用户可见行为/能力）| technical-技术型（业务语义不变，改质量承诺/技术实体/工程结构）。默认 none
   # technical 内部形态三分（NFR/建设/结构）不落本字段，由 specify 从澄清摘要判定、verify 从产物复核
-  requirement_type: "business"
+  requirement_type: none
 
   # 分级（两轴）—— 信号表唯一源: policies/risk-signals.md
   # 写入时机: specify Step 5.4 初判（三字段齐写）→ verify Step 8 用 diff 复核（只升不降）
   # 复杂度轴（做多深）
-  # 可选值: trivial-简单 | standard-标准 | critical-复杂
-  complexity_level: ""
+  # 可选值: trivial-简单 | standard-标准 | critical-复杂；默认 none
+  complexity_level: none
 
   # 风险轴（做不做）
-  # 可选值: trivial-简单 | standard-标准 | critical-关键
-  risk_level: ""
+  # 可选值: trivial-简单 | standard-标准 | critical-关键；默认 none
+  risk_level: none
 
   # 当前层级 = 最终值 = max(复杂度轴, 风险轴)（升档门优先）
-  # 可选值: trivial-简单 | standard-标准 | critical-关键
-  current_tier: ""
+  # 可选值: trivial-简单 | standard-标准 | critical-关键；默认 none
+  current_tier: none
 
 ######## 任务拆分 ########
 task_splitting:
 
   # 任务类型，可选值: child-子任务 | parent-父任务 | none-未指定; 默认 none
-  task_type: "none"
+  task_type: none
 
-  # 父任务ID（子任务反向指向父）：'none' = 无父（独立任务）；拆分子任务的值为父任务 id
-  parent_task_id: "none"
+  # 父任务ID（子任务反向指向父）：“” = 无父（独立任务）；拆分子任务的值为父任务 id
+  parent_task_id: ""
 
   # 拆分完成标记（父任务用）：completed = 已拆分为 N 个子任务、不再流转 plan，随后归档后清理
   split_status: ""
@@ -90,24 +91,24 @@ task_splitting:
 ####################
 workflow:
 
-  # 工作流，可选值: tweak-简单改动 | normal-常规开发 | strict-深度开发。默认 normal
-  mode: normal
+  # 工作流，可选值: tweak-简单改动 | normal-常规开发 | strict-深度开发。默认 none
+  mode: none
 
-  # 阶段，可选值: idle-空闲 | specify-澄清 | plan-提案 | design-设计 | tasks-任务 | build-构建 | verify-验证 | ship-交付
+  # 阶段，可选值: idle-空闲 | specify-澄清 | plan-提案 | design-设计 | tasks-任务 | build-构建 | verify-验证 | ship-交付；默认 idle
   phase: idle
   
-  # 工作流状态，可选值: in_progress-进行中 | completed-完成 | downgraded-已降档 | upgraded-已升档。默认 in_progress
-  status: "in_progress"
+  # 工作流状态，可选值: in_progress-进行中 | completed-完成 | downgraded-已降档 | upgraded-已升档。默认 none
+  status: none
   
   # TDD 模式，可选值: auto_by_task_type-按任务类型自动 | prefer_tdd-优先TDD | require_tdd-强制TDD | prefer_direct-优先直接。默认 auto_by_task_type
-  tdd_mode: "auto_by_task_type"
+  tdd_mode: auto_by_task_type
   
-  # 构建模式，可选值: inline-内联执行 | subagent_dispatch-子代理派发。默认 inline
-  build_mode: "inline"
+  # 构建模式，可选值: inline-内联执行 | subagent_dispatch-子代理派发。默认 none
+  build_mode: none
 
   # 验证模式（全局快照；verify Step 9 定档 / Step 17 落盘时与 runtime.verify.verify_mode 成对写入）
-  # 取值: light-轻量验证 | full-完整验证；读取以 runtime.verify.verify_mode 为唯一来源
-  verify_mode: "light"
+  # 取值: light-轻量验证 | full-完整验证；默认 none
+  verify_mode: none
   
   # 命中的守门/升档信号编号列表
   signals: []
@@ -127,8 +128,9 @@ workflow:
   # 自动过渡
   auto_transition: false
 
-  # 制品审查模式，可选值: after_all -全部生成后审查 | per_batch -每批次生成后审查。默认 per_batch
-  artifact_review_mode: "per_batch"
+  # 制品审查模式，可选值: after_all -全部生成后审查 | per_batch -每批次生成后审查
+  # plan Step 4.3 用户选定后写入；未写入前保持空串 —— 预填缺省值会把「漏跑 4.3」伪装成已选模式
+  artifact_review_mode: ""
 
   # 制品审查最大轮次，默认5轮。
   artifact_max_round: 5
@@ -156,6 +158,7 @@ triage:
 ####################
 git:
   # 隔离模式，可选值: worktree-工作树 | branch-分支。默认 worktree
+  # worktree 模式由 worktree-create 落盘；工作目录模式由 specify 5.5.2 c 落盘（branch）
   isolation: "worktree"
   # 分支模型，可选值: flow-已启用 git-flow（功能分支起点 develop）| bare-简单分支模式（起点为主干）
   branch_mode: ""
@@ -254,8 +257,8 @@ runtime:
 
   ####### 设计信息 #############
   design:
-    # 状态，可选值: in_progress-进行中 | completed-完成 | skipped-跳过（plan 决策跳过深化 / trivial 直跳过）
-    status: ""
+    # 状态，可选值: in_progress-进行中 | completed-完成 | skipped-跳过（plan 决策跳过深化 / trivial 直跳过）; 默认 none
+    status: none
     
     # 路径，可选值: openspec/changes/<change_id>/detailed-design.md
     path: ""
@@ -263,8 +266,8 @@ runtime:
     # 审查报告，可选值: openspec/changes/<change_id>/design-review-report.md 或 skipped:<reason>
     review_report: ""
 
-    # 外部声音，可选值: ran-运行 | skipped:<reason>-跳过 | not_run:<reason>-未运行
-    outside_voice: ""
+    # 外部声音，可选值: ran-运行 | skipped:<reason>-跳过 | not_run:<reason>-未运行; 默认 none
+    outside_voice: none
 
     # 外部声音报告，可选值: openspec/changes/<change_id>/reviews/openspec-review-report.md（design 阶段）
     outside_voice_report: ""
@@ -277,12 +280,12 @@ runtime:
 
   ####### 计划信息 #############
   tasks:
-    # 状态，可选值: in_progress-进行中 | completed-完成 | skipped-跳过（trivial 直跳过）  
-    status: ""
-    # TDD 策略，可选值: prefer_tdd-优先TDD | require_tdd-强制TDD | prefer_direct-优先直接
-    tdd_policy: ""
-    # 计划审查状态（tasks 阶段内 subagent 评审产出），可选值: in_progress-进行中 | completed-完成 | skipped-跳过（trivial 直跳过）
-    plan_review_status: ""
+    # 状态，可选值: in_progress-进行中 | completed-完成 | skipped-跳过（trivial 直跳过）; 默认 none
+    status: none
+    # TDD 策略，可选值: prefer_tdd-优先TDD | require_tdd-强制TDD | prefer_direct-优先直接; 默认 none
+    tdd_policy: none
+    # 计划审查状态（tasks 阶段内 subagent 评审产出），可选值: in_progress-进行中 | completed-完成 | skipped-跳过（trivial 直跳过）; 默认 none
+    plan_review_status: none
     # 任务路径，可选值: openspec/changes/<change_id>/tasks.md
     tasks_path: ""
     # 审查报告，可选值: openspec/changes/<change_id>/tasks-review-report.md
@@ -301,10 +304,10 @@ runtime:
 
   ####### 构建信息 #############
   build:
-    # 状态，可选值: in_progress-进行中 | completed-完成 | skipped-跳过（trivial 直跳过）
-    status: ""
-    # 构建模式，可选值: inline-内联执行 | subagent_dispatch-子代理派发。
-    build_mode: ""
+    # 状态，可选值: in_progress-进行中 | completed-完成 | skipped-跳过（trivial 直跳过）; 默认 none
+    status: none
+    # 构建模式，可选值: inline-内联执行 | subagent_dispatch-子代理派发。默认 none
+    build_mode: none
 
     # 分批派发，可选值: true-分批派发（按 tasks.md 批次逐批派发 subagent） | false-单批派发（一个 subagent 派完所有任务）。默认 false；仅 build_mode=subagent_dispatch 时生效
     batch_dispatch: false
@@ -315,11 +318,11 @@ runtime:
     # 暂停原因（apply 中途 pause 时写入：原因与可选项摘要；恢复后置空）
     pause_reason: ""
     
-    # 代码审查模式，可选值: off-关闭 | standard-标准 | thorough-完整。默认 standard
-    review_mode: "standard"
+    # 代码审查模式，可选值: off-关闭 | standard-标准 | thorough-完整。默认 none
+    review_mode: none
     
-    # 最终审查结果，可选值: done-已完成 | skipped:off-关闭而跳过 | skipped:<reason>-因故跳过 | accepted_risk-接受风险
-    final_review: ""
+    # 最终审查结果，可选值: done-已完成 | skipped:off-关闭而跳过 | skipped:<reason>-因故跳过 | accepted_risk-接受风险; 默认 none
+    final_review: none
     
     # 当前任务，可选值: openspec/changes/<change_id>/tasks/<task_id>.md
     current_task: ""
@@ -344,25 +347,25 @@ runtime:
 
   ####### 验证信息 #############
   verify:
-    # 状态，可选值: in_progress-进行中 | completed-完成 | failed-失败 | skipped-跳过
-    status: ""
+    # 状态，可选值: in_progress-进行中 | completed-完成 | failed-失败 | skipped-跳过; 默认 none
+    status: none
 
-    # 验证模式，可选值: light-轻量验证 | full-完整验证（与顶层 verify_mode 成对写入）
-    verify_mode: ""
+    # 验证模式，可选值: light-轻量验证 | full-完整验证（与顶层 verify_mode 成对写入）; 默认 none
+    verify_mode: none
 
     risk_escalation_reason: ""
 
     # 宪法合规（逐条结果，与 constitution_valid 成对写入），可选值: pass-合规 | violations:<N>-违规N条 | skipped:<reason>-跳过
     constitution_compliance: ""
     
-    # 宪法整体合规（聚合判定），可选值: true-合规 | false-不合规
-    constitution_valid: ""
+    # 宪法整体合规（聚合判定），可选值: true-合规 | false-不合规; 默认 none
+    constitution_valid: none
     
     # 综合得分，可选值: 0
     overall_score: 0
     
-    # 得分等级，可选值: high-高 | low-低
-    score_level: ""
+    # 得分等级，可选值: high-高 | low-低; 默认 none
+    score_level: none
     
     # 是否阻断，可选值: true-阻断 | false-不阻断
     blocked: false
@@ -383,14 +386,14 @@ runtime:
     # 代码评审报告，可选值: openspec/changes/<change_id>/code-review-report.md
     codereview_report: ""
 
-    # 测试结果，可选值: passed-通过 | failed-失败 | no_verification-未验证
-    test_result: ""
+    # 测试结果，可选值: passed-通过 | failed-失败 | no_verification-未验证; 默认 none
+    test_result: none
 
     # 实际执行的测试槽位（逗号分隔，如 unit,contract,integration）
     test_slots: ""
 
-    # 业务语义确认，可选值: confirmed-已确认 | skipped_by_user-用户跳过
-    semantics_review: ""
+    # 业务语义确认，可选值: confirmed-已确认 | skipped_by_user-用户跳过; 默认 none
+    semantics_review: none
 
     # 语义确认跳过原因（semantics_review=skipped_by_user 时填写）
     semantics_skip_reason: ""
@@ -406,10 +409,10 @@ runtime:
 
   ####### 交付信息 #############
   ship:
-    # 状态，可选值: in_progress-进行中 | completed-完成 | failed-失败 | skipped-跳过
-    status: ""
+    # 状态，可选值: in_progress-进行中 | completed-完成 | failed-失败 | skipped-跳过; 默认 none
+    status: none
     # 同步状态，可选值: synced-同步 | partial_failure-部分失败 | skipped_no_source-跳过无源 | deferred_archive_conflict-延迟归档冲突 | n/a-未执行
-    harness_sync: ""
+    harness_sync: none
     
     # 归档目录，可选值: .polaris/archive/<change_id>（运行态快照；叙事随 openspec archive）
     archive_dir: ""
@@ -417,8 +420,8 @@ runtime:
     # 产物补齐（P01 快速工作流：change-brief → 四件套），可选值: done-已补齐 | skipped:no_need-无需补齐 | failed:<reason>-补齐失败
     backfill: ""
     
-    # 归档状态，可选值: archived-归档 | deferred-延迟 | skipped-跳过 | failed-失败
-    archive: ""
+    # 归档状态，可选值: archived-归档 | deferred-延迟 | skipped-跳过 | failed-失败; 默认 none
+    archive: none
     
     # 归档路径，可选值: openspec/changes/<change_id>/archive.md
     archive_path: ""

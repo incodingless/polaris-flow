@@ -19,7 +19,7 @@ import path from 'path';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { getOverridesLogPath } from '../../src/core/assets/polaris-paths.js';
-import { checkPhaseWrite } from '../../src/core/hooks/phase-validation.js';
+import { checkPhaseWrite } from '../../src/core/runtime/phase-validation.js';
 import { runTaskStateEntry } from '../../src/core/hooks/task-state-entry.js';
 import { runWorkflowEntry } from '../../src/core/hooks/workflow-entry.js';
 import { workflowEntryCommand } from '../../src/commands/hooks/workflow-entry.js';

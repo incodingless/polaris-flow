@@ -35,7 +35,7 @@ import { localIso } from '../../utils/time.js';
 import { writeYamlFromTemplate } from '../../utils/yaml-io.js';
 import { runDraftCreate } from './draft-create.js';
 import { runWorkflowEntry } from './workflow-entry.js';
-import { acquireExclusiveLock, WorkflowLockError } from './workflow-lock.js';
+import { acquireExclusiveLock, WorkflowLockError } from '../runtime/workflow-lock.js';
 
 export type InitResult = {
   exitCode: number;

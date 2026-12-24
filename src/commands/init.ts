@@ -17,7 +17,7 @@ import {
   selectPlatforms,
   selectScope,
 } from './prompts.js';
-import { isGitRepository, initRepo, type MainBranch } from '../core/hooks/git-init.js';
+import { isGitRepository, initRepo, type MainBranch } from '../core/integrations/git/git-init.js';
 import { ensureAgentsMdCodegraphRule } from '../core/platform/rule/rule.js';
 import { detectPlatforms, getBaseDir } from '../core/integrations/detect.js';
 import {

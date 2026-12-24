@@ -21,7 +21,7 @@ import {
   saveWorkflowState,
   type WorkflowState,
 } from '../../src/core/config/workflow-state.js';
-import { getWorkflowLockPath } from '../../src/core/hooks/workflow-lock.js';
+import { getWorkflowLockPath } from '../../src/core/runtime/workflow-lock.js';
 import { getTaskStateLockPath } from '../../src/core/assets/polaris-paths.js';
 import { advanceTaskPhase, cleanupTask, setTaskCheckbox } from '../../src/dashboard/api/tasks.js';
 

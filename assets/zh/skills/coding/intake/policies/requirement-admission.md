@@ -52,7 +52,7 @@
 | **缺陷修复** | 现状缺陷，或现状低于既有质量承诺 | 拒绝，路由 debug |
 | **非开发输入** | 只有步骤 / 思路 / 设计 / 排期 / 闲聊；或随手小步重构（§七.3） | 拒绝，按内容路由 |
 
-`requirement_type` 两值 `business | technical`，缺省 `business`。
+`requirement_type` 两值 `business | technical`；state 模板缺省 `none`（未落盘），由 `task-entry --requirement-type`（成分扫描结论，编码任务建任务必带）落盘。
 
 🔴 **值集不细分**（不引入 `NFR` / `component` / `restructure` 等新枚举）；但 `technical` 内部的**形态三分（NFR / 建设 / 结构）必须记录、且各配自己的验收证据**。形态由 `specify` / `verify` 从澄清摘要与产物判定，**不落 `state.yaml`**。
 

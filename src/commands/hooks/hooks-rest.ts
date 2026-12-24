@@ -10,12 +10,11 @@ import {
   type WorkflowTaskKind,
 } from '../../core/config/workflow-state.js';
 import { runTasksLint } from '../../core/hooks/tasks-lint.js';
-import { GitFlow } from '../../core/hooks/git-flow.js';
+import { GitFlow } from '../../core/integrations/git/git-flow.js';
 import { create, removeWorktree } from '../../core/hooks/worktree.js';
 import { draftCreateCommand } from './draft-create.js';
 import { intentionValidateCommand } from './intention-validate.js';
-import { taskFinalizeCommand } from './task-finalize.js';
-import { taskInitCommand } from './task-init.js';
+import { taskFinalizeCommand, taskInitCommand } from './task-lifecycle.js';
 
 export { draftCreateCommand, intentionValidateCommand, taskInitCommand, taskFinalizeCommand };
 

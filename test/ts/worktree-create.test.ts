@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
 import { create } from '../../src/core/hooks/worktree.js';
-import { GitFlow } from '../../src/core/hooks/git-flow.js';
+import { GitFlow } from '../../src/core/integrations/git/git-flow.js';
 
 const gitEnv = {
   ...process.env,
@@ -85,7 +85,11 @@ describe('worktree create', () => {
         path.join(payload.target_path, '.polaris', 'tasks', 'fix-login-bug', 'state.yaml'),
         'utf-8',
       ),
-    ) as { git?: { worktree?: Record<string, unknown> } };
+    ) as {
+      git?: { isolation?: string; worktree?: Record<string, unknown> };
+      work_dir?: string;
+      runtime?: { plan?: { worktree_decision?: string } };
+    };
     expect(state.git?.worktree).toMatchObject({
       created_by_polaris_flow: true,
       path: payload.target_path,
@@ -94,6 +98,10 @@ describe('worktree create', () => {
       status: 'active',
     });
     expect(typeof state.git?.worktree?.created_at).toBe('string');
+    // 隔离决策随建树一次落全：worktree 模式下 isolation / work_dir / 决策三项都由本命令单点写入
+    expect(state.git?.isolation).toBe('worktree');
+    expect(state.work_dir).toBe(payload.target_path);
+    expect(state.runtime?.plan?.worktree_decision).toBe('created');
     await expect(
       access(path.join(main, '.polaris', 'tasks', 'fix-login-bug.snapshot')),
     ).resolves.toBeUndefined();

@@ -11,6 +11,8 @@ export type TaskEntryCommandOptions = {
   as?: string;
   /** 仅 create 时写入的 workflow.mode */
   mode?: string;
+  /** 仅 coding create 时写入的需求性质（成分扫描结论，必带） */
+  requirementType?: string;
   /** 多个候选时，用户选定后重跑 */
   taskId?: string;
   /** 显式新建：跳过按在途数量的恢复分发（draft 态在途仍会被拦） */
@@ -25,6 +27,7 @@ export async function taskEntryCommand(options: TaskEntryCommandOptions): Promis
     kind: options.kind,
     as: options.as,
     mode: options.mode,
+    requirementType: options.requirementType,
     taskId: options.taskId,
     create: options.create,
     startedAt: options.startedAt,

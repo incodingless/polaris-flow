@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}specify
 description: "把用户需求经澄清与确认后落地为 intention.md。当用户要求澄清需求、理清「要做什么」、把一句话需求展开成结构化需求文档时使用。不要用于：生成提案四件套（走 plan）、写实施计划（走 tasks）、写代码（走 build）。"
-version: 0.17
+version: 0.18
 ---
 # Polaris 工作流 - 阶段1：澄清
 
@@ -65,7 +65,7 @@ version: 0.17
 
 ### Step 3：探索、收敛（核心）
 
-**先读需求性质**（`state.yaml` 的 `requirement.requirement_type`，缺省 `business`；由 `intake` 准入时落盘）：
+**先读需求性质**（`state.yaml` 的 `requirement.requirement_type`；模板缺省 `none` = 未落盘，按 `business` 处理；由 `intake` 建任务时以 `--requirement-type` 落盘）：
 
 - `business` → 澄清对象 = 用户可见功能（下述维度默认）
 - `technical` → 澄清对象 = 技术契约，`read_file ./policies/technical-clarify.md` 按其替换探索维度与 `intention.md`「验收场景」（**澄清强度仍由 `workflow.mode` 决定，两者正交**）
@@ -376,6 +376,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 - `workflow.signals` = 本次初判命中的幅度档 / 深度档 / 风险项（JSON 数组字面量；无命中写 `[]`）——全局决策记录，verify Step 9 复核后覆盖更新
 - **只初判不代决**：本步只把档位**落盘**；需要用户拍板的是下一步（**5.5 的出口判档**），本步不得代选
 - 输出判定依据（如 `幅度=线, 深度=结构, 风险=无`），随 5.6 状态行一并呈现
+- 🔴 **三字段是 specify 出口的硬校验项**：5.5.3 的 `complete-phase` 会核对 `requirement.complexity_level` / `risk_level` / `current_tier` 已落盘（模板缺省 `none`，本步被跳过时阶段推进直接被阻断）——初判完成后**必须**执行上面的 `set`，不得只口头报告分级结论
 
 #### 5.5 出口判档 + 工作位置 + 推进阶段（**全流程唯一一处档位变更**）
 
@@ -516,30 +517,13 @@ WT_EXIT=$?
 缺省名会与已建分支对不上（报「分支不存在」）；显式传入保证存量任务总能对上自己的分支。
 
 exit 0 → `WT_RESULT` 含 JSON（`target_path` / `target_branch` / `snapshot_path`）；非 0 → 按 H12 阻断。
-成功后 `git.worktree` 块（`created_by_polaris_flow` / `path` / `branch` / `origin_repo` / `created_at` / `status`）**已由 `worktree-create.mjs` 写进 worktree 内的 `state.yaml`** —— 本技能**不重复声明**。随后同步主仓游标（脚本内含锁 / 写后校验，见 H12）：
+成功后 `git.worktree` 块与**隔离决策**（`git.isolation=worktree` / `work_dir=<target_path>` / `runtime.plan.worktree_decision=created`）**已由 `worktree-create.mjs` 写进 worktree 内的 `state.yaml`** —— 本技能**不重复声明**。随后同步主仓游标（脚本内含锁 / 写后校验，见 H12）：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/workflow-entry.mjs" update-active --kind coding --skill specify --where-task-id "$task_id" --set worktree-path="$target_path"
 ```
 
-**c. 状态写入**（走脚本，**禁止**直接编辑 `state.yaml`）
-
-worktree 模式 —— 🔴 **必须用 `--repo-root "$target_path"`（worktree 内），不得用 `"$REPO_ROOT"`**：
-`worktree-create.mjs` 已把主仓的任务目录改名为快照，主仓里已经没有本任务的 `state.yaml`；
-对主仓写入会**静默新建一个空壳目录**（exit 0，看似成功），而 worktree 内真正的 `state.yaml`
-拿不到 `git.isolation` / `worktree_decision`，后续阶段据此判断工作位置就会出错。
-
-```bash
-node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
-  --repo-root "$target_path" --task-id "$task_id" --kind coding \
-  --set git.isolation=worktree \
-  --set runtime.plan.worktree_decision=created
-```
-
-写后校验：主仓 `.polaris/tasks/` 里**不得**重新出现 `<task_id>/`（只应有 `<task_id>.snapshot/`）；
-出现即为写错了位置，按 H12 阻断。
-
-工作目录模式（`git.worktree.branch` 已在 4.2 写入，这里不重复）：
+**c. 状态写入**（仅工作目录模式；worktree 模式的隔离决策已随 b-2 的 `worktree-create.mjs` 落盘，**无需也不得再补写** —— 对主仓写入会静默新建一个空壳目录（exit 0，看似成功），而 worktree 内真正的 `state.yaml` 拿不到这批字段，后续阶段据此判断工作位置就会出错。走脚本，**禁止**直接编辑 `state.yaml`；`git.worktree.branch` 已在 4.2 写入，这里不重复）：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
@@ -596,5 +580,5 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 - 停在 **4.2 之后、5.4 之前** → 从 **5.1** 续（产物已在 draft 目录，不必重写）
 - 停在 **5.4（finalize）** → 按 5.4 的恢复路径重跑；`mv` 失败按该步的退出码表处理
 - 停在 **5.4.1（分级初判）** → 三个字段已有值则直接用，**勿重判**；只缺部分字段则补齐缺失项（`requirement.current_tier` 须与两轴取高一致）
-- 停在 **5.5（阶段未推进）** → 补执行 5.5：先核对**出口判档**结论是否已落盘（`workflow.mode` 是否已是目标档；`set` 幂等，未落则补写）；再核对**工作位置**——`state.yaml` 的 `git.worktree.status` 有值（`active` / `main`）= 已完成，跳过；没有值时分支早已在 4.2 就绪，**不重建分支**：worktree 已建成（游标 `worktree_path` 指向的目录存在、其 `state.yaml` 里 `git.worktree.status=active`）= 停在「建 worktree 之后、写状态之前」，**不要重跑 `worktree-create`**（会撞「路径已存在」），只补 **c** 的 worktree 模式写入；否则从 5.5.2 的 **a** 重做。最后跑 `complete-phase`。**勿重跑 finalize**（目录已改名，重跑会撞 `FINAL_EXIT=1`）
+- 停在 **5.5（阶段未推进）** → 补执行 5.5：先核对**出口判档**结论是否已落盘（`workflow.mode` 是否已是目标档；`set` 幂等，未落则补写）；再核对**工作位置**——`state.yaml` 的 `git.worktree.status` 有值（`active` / `main`）= 已完成，跳过；没有值时分支早已在 4.2 就绪，**不重建分支**：worktree 已建成（游标 `worktree_path` 指向的目录存在、其 `state.yaml` 里 `git.worktree.status=active`）= **b-2 已完成**（隔离决策随 `worktree-create` 一次落盘，**不需要 c 补写**；若当时 `worktree-create` 报过「写入 state.yaml 失败」按其提示人工补齐）；否则从 5.5.2 的 **a** 重做（工作目录模式由 **a** 走到 **c** 落盘）。最后跑 `complete-phase`。**勿重跑 finalize**（目录已改名，重跑会撞 `FINAL_EXIT=1`）
 - 恢复依据是**落盘产物**（首行 `task_id` + draft 目录），不依赖会话记忆

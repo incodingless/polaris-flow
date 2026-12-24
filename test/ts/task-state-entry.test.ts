@@ -159,7 +159,17 @@ describe('runTaskStateEntry', () => {
 
     await writeFile(
       statePath,
-      'task_kind: coding\nworkflow:\n  phase: specify\n  mode: tweak\nruntime: {}\n',
+      [
+        'task_kind: coding',
+        'workflow:',
+        '  phase: specify',
+        '  mode: tweak',
+        'requirement:',
+        '  complexity_level: trivial',
+        '  risk_level: trivial',
+        '  current_tier: trivial',
+        'runtime: {}',
+      ].join('\n'),
       'utf-8',
     );
     const tweak = await runTaskStateEntry({
@@ -174,7 +184,17 @@ describe('runTaskStateEntry', () => {
 
     await writeFile(
       statePath,
-      'task_kind: coding\nworkflow:\n  phase: specify\n  mode: strict\nruntime: {}\n',
+      [
+        'task_kind: coding',
+        'workflow:',
+        '  phase: specify',
+        '  mode: strict',
+        'requirement:',
+        '  complexity_level: standard',
+        '  risk_level: trivial',
+        '  current_tier: standard',
+        'runtime: {}',
+      ].join('\n'),
       'utf-8',
     );
     const strict = await runTaskStateEntry({
@@ -193,7 +213,7 @@ describe('runTaskStateEntry', () => {
     const statePath = path.join(repo, '.polaris', 'tasks', 't1', 'state.yaml');
     await writeFile(
       statePath,
-      'task_kind: coding\nworkflow:\n  phase: plan\n  mode: strict\nruntime: {}\n',
+      'task_kind: coding\nworkflow:\n  phase: plan\n  mode: strict\n  artifact_review_mode: per_batch\nruntime: {}\n',
       'utf-8',
     );
     const r = await runTaskStateEntry({
@@ -208,6 +228,99 @@ describe('runTaskStateEntry', () => {
     const raw = await readFile(statePath, 'utf-8');
     expect(raw).toMatch(/phase:\s*tasks/);
     expect(raw).not.toMatch(/phase:\s*design/);
+  });
+
+  it('complete-phase specify：分级三字段缺失 → exit 3 阻断并列出缺失字段', async () => {
+    const repo = await tmpRepo();
+    const statePath = path.join(repo, '.polaris', 'tasks', 't1', 'state.yaml');
+    await writeFile(
+      statePath,
+      'task_kind: coding\nworkflow:\n  phase: specify\n  mode: normal\nrequirement:\n  complexity_level: standard\nruntime: {}\n',
+      'utf-8',
+    );
+    const r = await runTaskStateEntry({
+      op: 'complete-phase',
+      repoRoot: repo,
+      taskId: 't1',
+      kind: 'coding',
+      phase: 'specify',
+    });
+    expect(r.exitCode).toBe(3);
+    expect(r.message).toContain('requirement.risk_level');
+    expect(r.message).toContain('requirement.current_tier');
+    // 阻断时不得推进 phase
+    expect(await readFile(statePath, 'utf-8')).toMatch(/phase:\s*specify/);
+  });
+
+  it('complete-phase specify：三字段为模板缺省 none 同样视为未落盘 → exit 3', async () => {
+    const repo = await tmpRepo();
+    const statePath = path.join(repo, '.polaris', 'tasks', 't1', 'state.yaml');
+    await writeFile(
+      statePath,
+      'task_kind: coding\nworkflow:\n  phase: specify\n  mode: normal\nrequirement:\n  complexity_level: none\n  risk_level: none\n  current_tier: none\nruntime: {}\n',
+      'utf-8',
+    );
+    const r = await runTaskStateEntry({
+      op: 'complete-phase',
+      repoRoot: repo,
+      taskId: 't1',
+      kind: 'coding',
+      phase: 'specify',
+    });
+    expect(r.exitCode).toBe(3);
+    expect(r.message).toContain('complexity_level');
+  });
+
+  it('complete-phase plan：artifact_review_mode 为空 / 非法 → exit 3 阻断', async () => {
+    const repo = await tmpRepo();
+    const statePath = path.join(repo, '.polaris', 'tasks', 't1', 'state.yaml');
+    await writeFile(
+      statePath,
+      'task_kind: coding\nworkflow:\n  phase: plan\n  mode: normal\nruntime: {}\n',
+      'utf-8',
+    );
+    const empty = await runTaskStateEntry({
+      op: 'complete-phase',
+      repoRoot: repo,
+      taskId: 't1',
+      kind: 'coding',
+      phase: 'plan',
+      nextPhase: 'tasks',
+    });
+    expect(empty.exitCode).toBe(3);
+    expect(empty.message).toContain('artifact_review_mode');
+
+    await writeFile(
+      statePath,
+      'task_kind: coding\nworkflow:\n  phase: plan\n  mode: normal\n  artifact_review_mode: bogus\nruntime: {}\n',
+      'utf-8',
+    );
+    const bogus = await runTaskStateEntry({
+      op: 'complete-phase',
+      repoRoot: repo,
+      taskId: 't1',
+      kind: 'coding',
+      phase: 'plan',
+      nextPhase: 'tasks',
+    });
+    expect(bogus.exitCode).toBe(3);
+    expect(bogus.message).toContain('per_batch | after_all');
+    expect(await readFile(statePath, 'utf-8')).toMatch(/phase:\s*plan/);
+  });
+
+  it('出口校验只对登记了规则的 kind/phase 生效（requirement 的 complete-phase 不受影响）', async () => {
+    const repo = await tmpRepo();
+    const statePath = path.join(repo, '.polaris', 'tasks', 't1', 'state.yaml');
+    await writeFile(statePath, 'task_kind: requirement\nworkflow:\n  phase: draft\n', 'utf-8');
+    const r = await runTaskStateEntry({
+      op: 'complete-phase',
+      repoRoot: repo,
+      taskId: 't1',
+      kind: 'requirement',
+      phase: 'draft',
+      nextPhase: 'refine',
+    });
+    expect(r.exitCode).toBe(0);
   });
 
   it('change enter-phase 写入 runtime.<phase>', async () => {

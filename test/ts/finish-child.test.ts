@@ -18,7 +18,7 @@ import {
   saveTaskState,
 } from '../../src/core/config/task-state.js';
 import { loadWorkflowState } from '../../src/core/config/workflow-state.js';
-import { finishChildTask } from '../../src/core/hooks/finish-child.js';
+import { finishChildTask } from '../../src/core/runtime/tasks/task-lifecycle.js';
 import { runWorkflowEntry } from '../../src/core/hooks/workflow-entry.js';
 
 async function tmpRepo(): Promise<string> {
@@ -45,7 +45,7 @@ async function register(root: string, taskId: string): Promise<void> {
 }
 
 describe('finishChildTask', () => {
-  it('独立任务（parent_task_id=none）→ 跳过', async () => {
+  it('独立任务（parent_task_id 为空 = 无父）→ 跳过', async () => {
     const root = await tmpRepo();
     const solo = createDefaultTaskState({ change_id: 'solo', phase: 'ship' });
     await saveTaskState(root, 'solo', solo);

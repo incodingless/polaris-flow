@@ -16,7 +16,7 @@ import {
 } from '../assets/polaris-paths.js';
 import { ensureWorktreeContainer } from '../install/layout.js';
 import { fileExists } from '../../utils/file-system.js';
-import { GitFlow } from './git-flow.js';
+import { GitFlow } from '../integrations/git/git-flow.js';
 import { runTaskStateEntry } from './task-state-entry.js';
 
 export type CreateResult = {
@@ -61,7 +61,8 @@ function git(cwd: string, args: string[], opts: GitOpts = {}): string {
  * 只是 CLI 层的缺省值，见 `register-runtime-commands`）。分支存在与否、是否是
  * git-flow 分支均不限定；git-flow 配置只用于错误提示里「切回 develop」的措辞。
  * 主仓任务目录（若已存在）拷进 worktree，主仓副本改名为 `<task_id>.snapshot` 作只读快照；
- * state.yaml 的 `worktree:` 块在同一次调用内写入。
+ * state.yaml 的 `git.worktree:` 块与隔离决策（`git.isolation=worktree` / `work_dir` /
+ * `runtime.plan.worktree_decision=created`）在同一次调用内写入。
  */
 export async function create(
   taskId: string,
@@ -167,8 +168,13 @@ export async function create(
         `git.worktree.origin_repo=${JSON.stringify(root)}`,
         'git.worktree.created_at=@now',
         'git.worktree.status=active',
+        // 隔离决策随建树一次落全（此前 git.isolation / worktree_decision 靠 specify 5.5.2 c
+        // 手工补写，写错 --repo-root 或漏跑时 worktree 内 state.yaml 拿不到隔离结论）。
+        // debug 通道在建树时任务 state 尚不存在，本块整体跳过，行为不变。
+        'git.isolation=worktree',
         // 工作目录（供技能使用）：worktree 模式下即 worktree 根
         `work_dir=${JSON.stringify(targetPath)}`,
+        'runtime.plan.worktree_decision=created',
       ],
     });
     if (written.exitCode !== 0) {

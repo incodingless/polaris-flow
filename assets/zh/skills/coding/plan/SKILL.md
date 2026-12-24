@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}plan
 description: "基于已锁定的 intention.md 生成 OpenSpec 四件套（proposal / specs / design / tasks）并经独立评审。当用户要求生成提案、写规格契约、做方案设计、产出 OpenSpec 四件套时使用。不要用于：澄清需求（走 specify）、深化为详细技术设计（走 design）、拆实施任务（走 tasks）。"
-version: 0.11
+version: 0.12
 ---
 
 # Polaris 工作流 - 阶段：提案（plan）
@@ -109,7 +109,7 @@ change 骨架创建后立即初始化可恢复状态，不能等 artifacts 全�
 |---|---|---|
 | `Intention` 路径 | Step 3 定位结果（暂存或已迁入） | 交给 writer 自己读；fallback 时改用 `SourcePrompt` |
 | `SourcePrompt` | 用户进入本阶段时的原始消息 | **仅 fallback**（无 `intention.md`）时填，替代 intention 作为撰写输入 |
-| `RequirementType` | `state.yaml` 的 `requirement.requirement_type`，缺省 `business` | 传给 writer，决定 specs 用「用户行为」还是 MUST / SHALL 契约措辞 |
+| `RequirementType` | `state.yaml` 的 `requirement.requirement_type`；`none` / 空（未落盘）按 `business` | 传给 writer，决定 specs 用「用户行为」还是 MUST / SHALL 契约措辞 |
 | `Frozen` | 已冻结批次列表 | 每批派发时按实际取值，无则 `none` |
 
 **`skip_specs` 判定（仅 `RequirementType=technical`）**：纯内部重构、无对外契约变化 → 允许跳过 specs，且**不为满足校验硬编 requirement**；其余技术建设（有对外契约）仍须落 specs。判据只取 intention 的两节，不读全文：
@@ -129,7 +129,7 @@ sed -n '/^## 结论/,/^## /p' "$INTENTION" | head -40
 
 1. **判定依据**：基于 `intention.md`（或 fallback 原始 prompt）与 `state.yaml` `requirement` 节点的分级三字段（`complexity_level` / `risk_level` / `current_tier`），核对下方信号表，**只列出实际命中的信号**（未命中不列）。
 
-   > 三字段由 `specify` Step 5.4.1 落盘（必有）；缺失（老任务 / 非 specify 入口）→ 按 `standard` 兜底并标注。信号表唯一源：`./policies/risk-signals.md`。
+   > 三字段由 `specify` Step 5.4.1 落盘（必有）；`none` / 缺失（老任务 / 非 specify 入口）→ 按 `standard` 兜底并标注。信号表唯一源：`./policies/risk-signals.md`。
 
    **推荐 A（`per_batch`）— 每批生成后立即审查**，命中任一即倾向 A：
 
@@ -181,11 +181,13 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set "runtime.plan.review_log_file=<openspec/changes/<task_id>/logs/review-log.md|skipped:after_all>"
 ```
 
-- `workflow.artifact_review_mode`：选 A → `per_batch`；选 B → `after_all`
+- `workflow.artifact_review_mode`：选 A → `per_batch`；选 B → `after_all`。🔴 **本字段是 plan 出口的硬校验项**：`complete-phase plan` 会核对它已落盘（模板缺省空串，漏跑本步会在阶段推进时被阻断），**不得**跳过写入直接进 4.4
 - `runtime.plan.review_round`：plan 主审轮次，从 0 起；每次 5.2 落盘后 +1
 - `runtime.plan.review_log_file`：选 A → `openspec/changes/<task_id>/logs/review-log.md`（Mode A 批内日志路径）；选 B → `skipped:after_all`（无批内日志）
 
 #### 4.4 按模式执行分批生成
+
+**前置**：读 `workflow.artifact_review_mode`；为空 ⇒ 4.3 未完成（写入被跳过），**回 4.3** 补询问与写入，**禁止**按缺省 `per_batch` 兜底继续。
 
 先落生成方式与批次游标（**禁止**直接编辑 `state.yaml`）：
 

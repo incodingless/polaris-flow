@@ -1,19 +1,27 @@
 /**
- * split-children：把拆分父任务的 `pending_children` 逐个建成正式子任务。
+ * 子任务生命周期（core 实现）：split-children（拆分建子任务）与 finish-child（ship 收尾联动）。
  *
- * 定位：`specify` 5.5.0 拆分出口调用（经 `split-children.mjs` 薄包装转发 `polaris-flow split-children`）。
- * 子任务「出生即正式」—— 名字已在拆分清单里定好，直接 `init(direct)` 建正式目录、跳过 draft，
- * 因此不碰 `draft-create` 的单 draft 锁。与 `task-finalize` 同构：都是 `specify` 侧用底层原语
- * 做任务身份操作，不碰 `task-entry` 路由原语。
+ * - `createChildTasks`：specify 5.5.0 拆分出口调用（经 `split-children.mjs` 薄包装转发
+ *   `polaris-flow split-children`）。子任务「出生即正式」—— 名字已在拆分清单里定好，直接
+ *   `init(direct)` 建正式目录、跳过 draft，因此不碰 `draft-create` 的单 draft 锁。与
+ *   `task-finalize` 同构：都是 `specify` 侧用底层原语做任务身份操作，不碰 `task-entry` 路由原语。
+ * - `finishChildTask`：`ship` Step 7.1 在 `ship-cleanup` 清理自己**之前**调用（子任务的
+ *   `state.yaml` 此刻仍在）。读子任务 `parent_task_id` —— 为空（模板缺省 = 无父）则独立任务、
+ *   跳过；否则从父任务 `pending_children` 移除自己，父已无剩余子任务时归档父任务。
  *
- * 建成后**不清空**父任务 `pending_children`：它转为「未完成子任务追踪清单」，每个子任务 ship 时
- * 从中移除自己，最后一个 ship 时归档父任务。
+ * 父任务的 `pending_children` 自子任务建成（split-children）后一直保留（作「未完成子任务追踪清单」），
+ * `finishChildTask` 是它的唯一收缩点：每个子任务 ship 时移除自己，最后一个 ship 时收缩到空并归档父。
  */
-import { loadTaskState, patchTaskState, type TaskState } from '../config/task-state.js';
-import { init } from './task.js';
-import { runTaskStateEntry } from './task-state-entry.js';
-import { runWorkflowEntry } from './workflow-entry.js';
-import { localIso } from '../../utils/time.js';
+import { mkdir, copyFile } from 'fs/promises';
+import path from 'path';
+
+import { loadTaskState, patchTaskState, type TaskState } from '../../config/task-state.js';
+import { runDeliveryCleanup } from '../../hooks/delivery-cleanup.js';
+import { init } from '../../hooks/task.js';
+import { runTaskStateEntry } from '../../hooks/task-state-entry.js';
+import { runWorkflowEntry } from '../../hooks/workflow-entry.js';
+import { fileExists } from '../../../utils/file-system.js';
+import { localIso } from '../../../utils/time.js';
 
 export type SplitChildrenResult = {
   exitCode: number;
@@ -22,10 +30,17 @@ export type SplitChildrenResult = {
   message?: string;
 };
 
+export type FinishChildResult = {
+  exitCode: number;
+  /** 是否归档了父任务（最后一个子任务） */
+  archived_parent?: boolean;
+  message?: string;
+};
+
 /**
  * 拆分项合法的需求性质。**只允许这两个值**：`requirement_type` 决定子任务走
  * 业务验收（Given/When/Then）还是技术验收（契约 + 消费方 / 指标 / 结构等价），
- * 缺失或非法值一律阻断 —— 见 `assertChildrenValid`。
+ * 缺失或非法值一律阻断 —— 见 `validateChildren`。
  */
 const VALID_REQUIREMENT_TYPES = ['business', 'technical'];
 
@@ -200,4 +215,72 @@ export async function createChildTasks(
   });
 
   return { exitCode: 0, created };
+}
+
+/** 归档父任务的 intention.md（拆分决策档案）到 `.polaris/archive/<parentId>/` */
+async function archiveParentIntention(repoRoot: string, parentId: string): Promise<void> {
+  const src = path.join(repoRoot, '.polaris', 'tasks', parentId, 'intention.md');
+  if (!(await fileExists(src))) {
+    return;
+  }
+  const archiveDir = path.join(repoRoot, '.polaris', 'archive', parentId);
+  await mkdir(archiveDir, { recursive: true });
+  await copyFile(src, path.join(archiveDir, 'intention.md'));
+}
+
+/**
+ * 子任务 ship 收尾：从父 pending_children 移除自己；父已无剩余子任务则归档父任务。
+ */
+export async function finishChildTask(
+  repoRoot: string,
+  childTaskId: string,
+): Promise<FinishChildResult> {
+  const child = await loadTaskState(repoRoot, childTaskId);
+  if (!child) {
+    return { exitCode: 2, message: `子任务 state 读不到：${childTaskId}` };
+  }
+  // 空串 = 无父（模板缺省）；存量任务的哨兵值 'none' 同样按无父处理
+  const parentId = (child.task_splitting?.parent_task_id ?? '').trim();
+  if (!parentId || parentId === 'none') {
+    return { exitCode: 0, archived_parent: false, message: '无父任务（独立任务），跳过' };
+  }
+
+  const parent = await loadTaskState(repoRoot, parentId);
+  if (!parent) {
+    // 父任务已不存在（可能已归档），视为已收尾
+    return {
+      exitCode: 0,
+      archived_parent: false,
+      message: `父任务 ${parentId} 不存在（可能已归档）`,
+    };
+  }
+
+  // 从父 pending_children 移除自己
+  const remaining = (parent.task_splitting?.pending_children ?? []).filter(
+    (c) => c.task_id !== childTaskId,
+  );
+  if (remaining.length > 0) {
+    await patchTaskState(repoRoot, parentId, {
+      task_splitting: { ...(parent.task_splitting ?? {}), pending_children: remaining },
+    });
+    return {
+      exitCode: 0,
+      archived_parent: false,
+      message: `还剩 ${remaining.length} 个子任务在途`,
+    };
+  }
+
+  // 最后一个子任务：归档父任务
+  await patchTaskState(repoRoot, parentId, {
+    task_splitting: { ...(parent.task_splitting ?? {}), pending_children: [] },
+  });
+  await archiveParentIntention(repoRoot, parentId);
+  const cleanup = await runDeliveryCleanup(parentId, repoRoot, 'coding');
+  if (cleanup.exitCode !== 0) {
+    return {
+      exitCode: cleanup.exitCode,
+      message: `归档父任务清理失败：${cleanup.message ?? '未知'}`,
+    };
+  }
+  return { exitCode: 0, archived_parent: true, message: `已归档父任务 ${parentId}` };
 }

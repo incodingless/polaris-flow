@@ -9,7 +9,7 @@ import os from 'os';
 import path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { GitFlow } from '../../src/core/hooks/git-flow.js';
+import { GitFlow } from '../../src/core/integrations/git/git-flow.js';
 
 const gitEnv = {
   ...process.env,

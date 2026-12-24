@@ -9,8 +9,7 @@ import { stateNextCommand } from '../commands/hooks/state.js';
 import { workflowEntryCommand } from '../commands/hooks/workflow-entry.js';
 import { taskEntryCommand } from '../commands/hooks/task-entry.js';
 import { taskStateEntryCommand } from '../commands/hooks/task-state-entry.js';
-import { splitChildrenCommand } from '../commands/hooks/split-children.js';
-import { finishChildCommand } from '../commands/hooks/finish-child.js';
+import { finishChildCommand, splitChildrenCommand } from '../commands/hooks/task-lifecycle.js';
 import {
   constitutionValidityCommand,
   draftCreateCommand,
@@ -253,6 +252,10 @@ export function registerRuntimeCommands(program: Command): void {
     .requiredOption('--kind <kind>', 'task kind: coding|requirement|testcase|prototype|debug')
     .requiredOption('--as <skill>', 'caller name (family-relative; always intake)')
     .option('--mode <mode>', 'workflow mode; written only when creating (tweak|normal|strict)')
+    .option(
+      '--requirement-type <type>',
+      'requirement nature (intake scan verdict); required and written only when creating coding tasks (business|technical)',
+    )
     .option('--task-id <id>', 're-run for a candidate chosen by the user')
     .option(
       '--create',
@@ -266,6 +269,7 @@ export function registerRuntimeCommands(program: Command): void {
         kind: string;
         as: string;
         mode?: string;
+        requirementType?: string;
         taskId?: string;
         create?: boolean;
         startedAt?: string;
@@ -275,6 +279,7 @@ export function registerRuntimeCommands(program: Command): void {
           kind: options.kind,
           as: options.as,
           mode: options.mode,
+          requirementType: options.requirementType,
           taskId: options.taskId,
           create: options.create,
           startedAt: options.startedAt,

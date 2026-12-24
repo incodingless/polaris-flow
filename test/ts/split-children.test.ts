@@ -24,7 +24,7 @@ import {
   type PendingChild,
 } from '../../src/core/config/task-state.js';
 import { loadWorkflowState } from '../../src/core/config/workflow-state.js';
-import { createChildTasks } from '../../src/core/hooks/split-children.js';
+import { createChildTasks } from '../../src/core/runtime/tasks/task-lifecycle.js';
 
 async function tmpRepo(): Promise<string> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'polaris-split-children-'));

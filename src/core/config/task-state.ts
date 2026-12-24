@@ -51,7 +51,7 @@ export type PendingChild = {
   /**
    * 需求性质：business | technical（**必填**）。
    * 拆分项的性质决定子任务走哪套澄清 / 验收语义，缺失即阻断（`split-children` 校验），
-   * 不得靠 `init` 的默认 `business` 兜底 —— 技术项被静默做成业务任务，验收就等于没验。
+   * 不得靠模板缺省 `none` 兜底 —— 技术项被静默做成业务任务，验收就等于没验。
    */
   requirement_type: string;
   /** 建议档位：tweak | normal | strict */
@@ -233,17 +233,18 @@ export type WorkflowModeChange = {
 export type TaskRequirementState = {
   /**
    * 需求性质：`business`（交付用户可见行为 / 能力）| `technical`（业务语义不变，改的是质量承诺
-   * / 可复用技术实体 / 工程结构）。默认 `business`。
+   * / 可复用技术实体 / 工程结构）。模板缺省 `none`（未落盘）；coding 建任务时由
+   * task-entry `--requirement-type` 必带写入。
    *
    * `technical` 内部另有形态三分（NFR / 建设 / 结构），**不落本字段** —— 形态由 `specify` 从澄清
    * 摘要判定、`verify` 从产物复核，落 state 会造成两处真相。
    */
   requirement_type?: string;
-  /** 复杂度轴：specify Step 5.4 初判（trivial | standard | critical）；做多深 */
+  /** 复杂度轴：specify Step 5.4 初判（trivial | standard | critical）；做多深；模板缺省 none（未落盘） */
   complexity_level?: string;
-  /** 风险轴：specify 初判、verify Step 8 用 diff 复核（只升不降）；做不做 */
+  /** 风险轴：specify 初判、verify Step 8 用 diff 复核（只升不降）；做不做；模板缺省 none（未落盘） */
   risk_level?: string;
-  /** 最终层级 = max(复杂度轴, 风险轴)（升档门优先）；deepread 徽章消费 */
+  /** 最终层级 = max(复杂度轴, 风险轴)（升档门优先）；deepread 徽章消费；模板缺省 none（未落盘） */
   current_tier?: string;
 };
 
@@ -252,8 +253,8 @@ export type TaskSplittingState = {
   /** 角色：child-子任务 | parent-父任务 | none-未指定；默认 none */
   task_type?: string;
   /**
-   * 父任务 id（子任务反向指向父）。**`'none'` = 无父（独立任务）**，不是缺省空值 ——
-   * 用哨兵值区分「确实无父」与「程序漏写」。拆分子任务的值为父任务 id。
+   * 父任务 id（子任务反向指向父）。**空串 = 无父（独立任务）**（模板缺省）；
+   * 拆分子任务的值为父任务 id。
    */
   parent_task_id?: string;
   /**
@@ -275,7 +276,8 @@ export type TaskSplittingState = {
 
 /** workflow 容器：通道与档位变更留痕（扁平，mode 是唯一通道开关；phase 也收编于此） */
 export type TaskWorkflowState = {
-  mode?: WorkflowMode;
+  /** mode 取值见 WorkflowMode；模板缺省 `none`（未落盘），建任务时由 task-entry `--mode` 写入 */
+  mode?: WorkflowMode | 'none';
   /** 阶段游标：idle | specify | plan | design | tasks | build | verify | ship（原顶层 phase 迁入） */
   phase?: TaskPhase;
   /** in_progress | completed | downgraded | upgraded */
@@ -289,7 +291,10 @@ export type TaskWorkflowState = {
   enable_deep_design?: boolean;
   /** 自动过渡（跨阶段衔接判定；与项目 config.yaml 的 auto_transition 联合判定） */
   auto_transition?: boolean;
-  /** 制品审查模式：after_all / per_batch */
+  /**
+   * 制品审查模式：after_all / per_batch。plan Step 4.3 用户选定后写入；
+   * 未写入前保持空串（缺省值会把「漏跑 4.3」伪装成已选 per_batch，complete-phase 据此阻断）
+   */
   artifact_review_mode?: string;
   /** 制品审查最大轮次 */
   artifact_max_round?: number;
@@ -308,7 +313,7 @@ export type TaskWorkflowState = {
  * 任务中途启用 / 失效 git-flow 均不改变在途任务的分支模型（裁定 2026-12-22）。
  */
 export type TaskGitState = {
-  /** 隔离模式：worktree（工作树）| branch（分支）；默认 worktree */
+  /** 隔离模式：worktree（工作树）| branch（分支）；worktree 模式由 worktree-create 落盘，工作目录模式由 specify 5.5.2 c 落盘 */
   isolation?: 'worktree' | 'branch';
   /** 分支模型：`flow` = 已启用 git-flow（功能分支起点 develop）；`bare` = 简单分支模式（起点为主干）；'' = 未探测 */
   branch_mode?: 'flow' | 'bare' | '';
@@ -334,7 +339,7 @@ export interface TaskState {
   change_id?: string;
   /** 任务ID（与 change_id 对齐；draft 阶段为 draft 目录名） */
   task_id?: string;
-  /** 任务类型：coding（开发变更） */
+  /** 任务类型：模板缺省 none（未落盘），task-init 按 kind 落盘（coding 等） */
   task_kind?: string;
   /** 任务模式：single-单任务 | multiple-多任务 | none-未指定；默认 none */
   task_mode?: string;
@@ -394,9 +399,9 @@ function deepMerge<T extends Record<string, unknown>>(base: T, patch: Partial<T>
   return result as T;
 }
 
-/** 生成对齐 state.example 的默认任务状态 */
+/** 生成对齐 state.example 的默认任务状态（缺省值与模板逐键对齐：none = 未落盘） */
 export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = {}): TaskState {
-  const workflowMode = (options.workflow as WorkflowMode | undefined) ?? 'normal';
+  const workflowMode = (options.workflow as WorkflowMode | undefined) ?? 'none';
   const task_id = options.task_id ?? '';
   return {
     language: options.language ?? 'zh',
@@ -406,17 +411,17 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
     work_dir: '',
     change_id: options.change_id ?? '',
     task_id: task_id,
-    task_kind: options.kind ?? 'coding',
+    task_kind: options.kind ?? 'none',
     task_mode: 'none',
     requirement: {
-      requirement_type: 'business',
-      complexity_level: '',
-      risk_level: '',
-      current_tier: '',
+      requirement_type: 'none',
+      complexity_level: 'none',
+      risk_level: 'none',
+      current_tier: 'none',
     },
     task_splitting: {
       task_type: 'none',
-      parent_task_id: 'none',
+      parent_task_id: '',
       split_status: '',
       pending_children: [],
       depends_on: [],
@@ -424,9 +429,9 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
     workflow: {
       mode: workflowMode,
       phase: options.phase ?? 'idle',
-      status: 'in_progress',
+      status: 'none',
       tdd_mode: 'auto_by_task_type',
-      build_mode: 'inline',
+      build_mode: 'none',
       signals: [],
       mode_change: {
         before: '',
@@ -435,9 +440,11 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
       },
       enable_deep_design: false,
       auto_transition: false,
-      artifact_review_mode: 'per_batch',
+      // 制品审查模式：plan Step 4.3 用户选定后写入（per_batch / after_all）；
+      // 未写入前保持空串 —— 预填缺省值会把「漏跑 4.3」伪装成已选模式
+      artifact_review_mode: '',
       artifact_max_round: 5,
-      verify_mode: 'light',
+      verify_mode: 'none',
       started_at: '',
       finished_at: '',
     },
@@ -487,18 +494,18 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
         },
       },
       design: {
-        status: '',
+        status: 'none',
         path: '',
         review_report: '',
-        outside_voice: '',
+        outside_voice: 'none',
         outside_voice_report: '',
         started_at: '',
         finished_at: '',
       },
       tasks: {
-        status: '',
-        tdd_policy: '',
-        plan_review_status: '',
+        status: 'none',
+        tdd_policy: 'none',
+        plan_review_status: 'none',
         tasks_path: '',
         review_report: '',
         outside_voice: '',
@@ -507,13 +514,13 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
         finished_at: '',
       },
       build: {
-        status: '',
-        build_mode: '',
+        status: 'none',
+        build_mode: 'none',
         batch_dispatch: false,
         current_batch: '',
         pause_reason: '',
-        review_mode: '',
-        final_review: '',
+        review_mode: 'none',
+        final_review: 'none',
         current_task: '',
         total_tasks: 0,
         completed_tasks: 0,
@@ -521,22 +528,22 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
         finished_at: '',
       },
       verify: {
-        status: '',
-        verify_mode: '',
+        status: 'none',
+        verify_mode: 'none',
         risk_escalation_reason: '',
         constitution_compliance: '',
-        constitution_valid: '',
+        constitution_valid: 'none',
         build_command: '',
         test_command: '',
         test_source: '',
         codereview_status: '',
         codereview_report: '',
-        test_result: '',
+        test_result: 'none',
         test_slots: '',
-        semantics_review: '',
+        semantics_review: 'none',
         semantics_skip_reason: '',
         overall_score: 0,
-        score_level: '',
+        score_level: 'none',
         blocked: false,
         verification_report: '',
         scorer_results: {},
@@ -544,11 +551,11 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
         finished_at: '',
       },
       ship: {
-        status: '',
-        harness_sync: '',
+        status: 'none',
+        harness_sync: 'none',
         archive_dir: '',
         backfill: '',
-        archive: '',
+        archive: 'none',
         archive_path: '',
         archive_error: '',
         started_at: '',

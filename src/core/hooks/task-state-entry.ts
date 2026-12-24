@@ -17,9 +17,13 @@ import { localIso } from '../../utils/time.js';
 import { nextPhaseForMode } from '../config/task-kind-layout.js';
 import { parseWorkflowTaskKind, type WorkflowTaskKind } from '../config/workflow-state.js';
 import { resolveRepoRoot } from './workflow-entry.js';
-import { acquireExclusiveLock, WorkflowLockError } from './workflow-lock.js';
-import { applySetCheckbox, CheckboxError, countCheckboxes } from './tasks-checkbox.js';
-import { checkPhaseWrite } from './phase-validation.js';
+import { acquireExclusiveLock, WorkflowLockError } from '../runtime/workflow-lock.js';
+import {
+  applySetCheckbox,
+  CheckboxError,
+  countCheckboxes,
+} from '../runtime/tasks/tasks-checkbox.js';
+import { checkPhaseWrite } from '../runtime/phase-validation.js';
 
 export type TaskStateEntryOp =
   | 'get'
@@ -404,6 +408,86 @@ export function extractIdentity(state: Record<string, unknown>): Record<string, 
   return out;
 }
 
+/** 阶段出口完整性规则：complete-phase 前该阶段必须已落盘的字段（缺失 = 阶段没真正做完） */
+type PhaseExitRule = {
+  /** 必须非空的点路径 */
+  fields: string[];
+  /** 可选：字段合法取值（非空才校验） */
+  enums?: Record<string, string[]>;
+};
+
+/**
+ * kind → phase → 出口字段规则。
+ *
+ * 背景（2026-12-23）：「判定已做、落盘被跳过」会静默进入下一阶段 —— specify 判出
+ * technical / 分级三字段却没跑 set、plan 用户选了审查模式却没写
+ * `workflow.artifact_review_mode`。complete-phase 是阶段推进的唯一收口，在这里拦下，
+ * 把漏写变成显式阻断（与 phase 写入校验 G3 同族）。
+ */
+const PHASE_EXIT_RULES: Partial<Record<WorkflowTaskKind, Record<string, PhaseExitRule>>> = {
+  coding: {
+    specify: {
+      fields: [
+        'requirement.complexity_level',
+        'requirement.risk_level',
+        'requirement.current_tier',
+      ],
+    },
+    plan: {
+      fields: ['workflow.artifact_review_mode'],
+      enums: { 'workflow.artifact_review_mode': ['per_batch', 'after_all'] },
+    },
+  },
+};
+
+/**
+ * 出口字段是否「未落盘」：缺键、空串或模板缺省 `none` 都算 —— 模板以 `none` 标记
+ * 「从未写入」，与「确实写了空值」在出口校验里同属未完成。
+ */
+function isUnsetFieldValue(v: unknown): boolean {
+  return v === undefined || v === null || v === '' || v === 'none';
+}
+
+/**
+ * complete-phase 前置完整性校验：读 state，核对目标阶段的出口字段。
+ * kind 未知 / 该阶段无规则 → 放行（不猜）；state 读不出 → 交给后续写入流程报错。
+ */
+async function checkPhaseExitFields(
+  statePath: string,
+  kind: WorkflowTaskKind | null,
+  phase: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const rule = (kind && PHASE_EXIT_RULES[kind]?.[phase.trim()]) || undefined;
+  if (!rule) {
+    return { ok: true };
+  }
+  let state: Record<string, unknown>;
+  try {
+    state = await loadStateObject(statePath);
+  } catch {
+    return { ok: true };
+  }
+  const missing = rule.fields.filter((p) => isUnsetFieldValue(getByPath(state, p)));
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      message:
+        `${phase} 出口完整性校验失败：以下字段未落盘 —— ${missing.join(', ')}。` +
+        `按该阶段技能的落盘步骤补写（task-state-entry set）后重跑 complete-phase`,
+    };
+  }
+  for (const [p, allowed] of Object.entries(rule.enums ?? {})) {
+    const v = getByPath(state, p);
+    if (typeof v === 'string' && !allowed.includes(v)) {
+      return {
+        ok: false,
+        message: `${phase} 出口完整性校验失败：${p}=${v} 不合法（合法取值 ${allowed.join(' | ')}）`,
+      };
+    }
+  }
+  return { ok: true };
+}
+
 /**
  * 执行 task-state-entry；返回 exitCode（不 process.exit）。
  */
@@ -513,6 +597,16 @@ export async function runTaskStateEntry(args: TaskStateEntryArgs): Promise<TaskS
         console.error(`[task-state-entry] 阻断：${check.message}`);
         return { exitCode: 3, message: check.message };
       }
+    }
+  }
+
+  // complete-phase 出口完整性校验（G3 同族）：目标阶段要求已落盘的字段缺失时阻断，
+  // 把「判定已做、落盘被跳过」从静默放行变成显式报错。complete-phase 已保证 state 文件存在。
+  if (args.op === 'complete-phase') {
+    const exitCheck = await checkPhaseExitFields(statePath, kind, args.phase ?? '');
+    if (!exitCheck.ok) {
+      console.error(`[task-state-entry] 阻断：${exitCheck.message}`);
+      return { exitCode: 3, message: exitCheck.message };
     }
   }
 

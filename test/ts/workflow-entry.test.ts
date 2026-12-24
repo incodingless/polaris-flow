@@ -17,7 +17,7 @@ import {
   makeTaskEntry,
   runWorkflowEntry,
 } from '../../src/core/hooks/workflow-entry.js';
-import { acquireWorkflowLock } from '../../src/core/hooks/workflow-lock.js';
+import { acquireWorkflowLock } from '../../src/core/runtime/workflow-lock.js';
 
 async function tmpRepo(): Promise<string> {
   const dir = await import('fs/promises').then((fs) =>

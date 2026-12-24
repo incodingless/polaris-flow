@@ -29,7 +29,7 @@ export type AutoTransition = 'auto' | 'off';
  *
  * 合法值的唯一真相是 `src/core/config/task-kind-layout.ts` 的 `TASK_KIND_LAYOUTS[*].phases`
  * （TS 无法从常量派生字面量联合，所以枚举正确性由守卫测试承担：
- * `test/ts/task-kind-phases.test.ts`），写入时另由 `src/core/hooks/phase-validation.ts` 拦截。
+ * `test/ts/task-kind-phases.test.ts`），写入时另由 `src/core/runtime/phase-validation.ts` 拦截。
  */
 export type TaskPhase = string;
 

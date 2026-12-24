@@ -10,7 +10,7 @@
 import { execFileSync, type StdioOptions } from 'child_process';
 import path from 'path';
 
-import { fileExists } from '../../utils/file-system.js';
+import { fileExists } from '../../../utils/file-system.js';
 
 export type HotfixBranchCreateResult = {
   exitCode: number;

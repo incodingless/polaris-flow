@@ -52,7 +52,7 @@ import {
   type WorkflowTaskKind,
 } from '../config/workflow-state.js';
 import { runTaskStateEntry } from './task-state-entry.js';
-import { GitFlow } from './git-flow.js';
+import { GitFlow } from '../integrations/git/git-flow.js';
 import { init } from './task.js';
 import {
   buildDispatchRow,
@@ -74,6 +74,12 @@ export type TaskEntryArgs = {
   as?: string;
   /** **仅 `create` 时写入** `state.yaml` 的 `workflow.mode` 取值 */
   mode?: string;
+  /**
+   * **仅 `create` 时写入** `state.yaml` 的 `requirement.requirement_type`（需求性质成分扫描结论）。
+   * `kind=coding` 建任务时**必带**：缺省即静默落 `business`，会让 intake 判出的 technical
+   * 丢失（2026-12-23）。取值 `business | technical`。
+   */
+  requirementType?: string;
   /** 多个候选时，用户选定后带此参数重跑 */
   taskId?: string;
   /**
@@ -100,6 +106,8 @@ export type TaskEntryPayload = {
   phase_label?: string;
   mode?: string;
   mode_label?: string;
+  /** `action=create` 且 kind=coding：建任务时落盘的需求性质（成分扫描结论） */
+  requirement_type?: string;
   /** 应执行技能（族内相对名）；`null` = 无可路由技能 */
   skill?: string | null;
   skill_label?: string;
@@ -180,8 +188,11 @@ function registeredDraftIds(entries: WorkflowTaskEntry[]): string[] {
   return entries.map((e) => e.task_id).filter((id) => id.startsWith('draft-'));
 }
 
+/** `requirement.requirement_type` 的合法取值（coding 模板字段） */
+const REQUIREMENT_TYPES = ['business', 'technical'] as const;
+
 /**
- * 新建任务：建目录 + 写 `workflow.mode` + 注册游标（`append-active` 幂等）。
+ * 新建任务：建目录 + 写 `workflow.mode` / 需求性质 + 注册游标（`append-active` 幂等）。
  *
  * `entries` = 调用时游标里该 kind 的全部条目，用于 **draft 态在途守卫**：
  * 存在已注册的 `draft-*` 任务时**拒绝新建**（返回 `draft-in-flight`）。
@@ -191,6 +202,7 @@ async function createTask(
   repoRoot: string,
   kind: WorkflowTaskKind,
   rawMode: string | undefined,
+  rawRequirementType: string | undefined,
   startedAt: string | undefined,
   entries: WorkflowTaskEntry[],
 ): Promise<TaskEntryResult> {
@@ -202,6 +214,23 @@ async function createTask(
     return {
       exitCode: 3,
       message: `未知工作流：${mode}；合法取值 ${Object.keys(WORKFLOW_MODE_LABELS).join(' | ')}`,
+    };
+  }
+
+  // 需求性质 = intake 准入成分扫描的结论，随建任务一次落盘（此前是 3.2.1 的独立 set 命令，
+  // 会被漏跑 —— 判出 technical 却落成缺省 business）。coding 建任务**必带**，缺省不猜。
+  const requirementType = (rawRequirementType ?? '').trim();
+  if (kind === 'coding' && !requirementType) {
+    return {
+      exitCode: 3,
+      message:
+        'coding 建任务须用 --requirement-type <business|technical> 带上需求性质（intake 准入成分扫描的结论）',
+    };
+  }
+  if (requirementType && !REQUIREMENT_TYPES.includes(requirementType as 'business' | 'technical')) {
+    return {
+      exitCode: 3,
+      message: `未知需求性质：${requirementType}；合法取值 ${REQUIREMENT_TYPES.join(' | ')}`,
     };
   }
 
@@ -270,6 +299,10 @@ async function createTask(
     kind,
     sets: [
       `workflow.mode=${mode}`,
+      // 需求性质：coding 建任务必带（上面已校验）；非 coding kind 无此字段，不写
+      ...(kind === 'coding' && requirementType
+        ? [`requirement.requirement_type=${requirementType}`]
+        : []),
       `git.branch_mode=${branchMode}`,
       `git.main_branch=${mainBranch}`,
     ],
@@ -299,6 +332,7 @@ async function createTask(
       state_path: resolveTaskStatePath(repoRoot, kind, taskId, ''),
       mode,
       mode_label: modeLabel(mode),
+      ...(kind === 'coding' && requirementType ? { requirement_type: requirementType } : {}),
     },
   };
 }
@@ -329,7 +363,7 @@ export async function runTaskEntry(args: TaskEntryArgs): Promise<TaskEntryResult
   // 显式新建：跳过按在途数量的恢复分发，直接走 create。
   // draft 态在途的守卫在 `createTask` 内部（任何到达 create 的路径都绕不过去）。
   if (args.create) {
-    return createTask(repoRoot, kind, args.mode, args.startedAt, entries);
+    return createTask(repoRoot, kind, args.mode, args.requirementType, args.startedAt, entries);
   }
 
   // 已指定任务 → 直接判定（多个候选时用户选完后的第二跳）
@@ -346,7 +380,7 @@ export async function runTaskEntry(args: TaskEntryArgs): Promise<TaskEntryResult
 
   const sorted = await sortByUpdatedAt(entries, repoRoot, kind);
   if (sorted.length === 0) {
-    return createTask(repoRoot, kind, args.mode, args.startedAt, entries);
+    return createTask(repoRoot, kind, args.mode, args.requirementType, args.startedAt, entries);
   }
   if (sorted.length === 1) {
     const only = sorted[0];
