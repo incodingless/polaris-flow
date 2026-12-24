@@ -6,7 +6,7 @@
 import path from 'path';
 
 import { getSkillsLayout, type Platform } from '../platform/platforms.js';
-import type { InstallScope } from './polaris-paths.js';
+import type { InstallScope } from '../domain/types.js';
 import { POLARIS_PLUGIN_NAME } from '../config/polaris-constants.js';
 
 /** 包内公共目录前缀（装入 polaris 插件根，两种 layout 相同） */
@@ -43,11 +43,7 @@ function getPlatformContextRel(platform: Platform, scope: InstallScope = 'projec
  * 返回插件根目录相对路径（相对 baseDir）。
  * 例：`.claude/skills/polaris`
  */
-export function getPluginRootRel(
-  platform: Platform,
-  scope: InstallScope = 'project',
-  _projectPath?: string,
-): string {
+export function getPluginRootRel(platform: Platform, scope: InstallScope = 'project'): string {
   return path.posix.join(getPlatformContextRel(platform, scope), 'skills', POLARIS_PLUGIN_NAME);
 }
 
@@ -114,19 +110,6 @@ export function parseSkillAssetPath(shortPath: string): {
 }
 
 /**
- * @deprecated 使用 parseSkillAssetPath；保留仅取叶技能名以兼容旧调用。
- */
-export function getTopLevelSkillName(assetRelPath: string): string | null {
-  const normalized = assetRelPath.replace(/\\/g, '/');
-  if (!normalized.startsWith('skills/')) {
-    return null;
-  }
-  const rest = normalized.slice('skills/'.length);
-  const parsed = parseSkillAssetPath(rest);
-  return parsed?.skill ?? null;
-}
-
-/**
  * 将 hooks 清单相对路径（hooks/foo.sh）转为插件根下的相对片段。
  */
 export function hookScriptPluginRel(scriptRelPath: string): string {
@@ -143,7 +126,6 @@ export function resolveInstallDest(
   assetRelPath: string,
   platform: Platform,
   scope: InstallScope = 'project',
-  projectPath?: string,
 ): string | null {
   const normalized = assetRelPath.replace(/\\/g, '/');
 
@@ -151,7 +133,7 @@ export function resolveInstallDest(
     return null;
   }
 
-  const pluginRoot = getPluginRootRel(platform, scope, projectPath);
+  const pluginRoot = getPluginRootRel(platform, scope);
   const skillsRoot = path.posix.join(getPlatformContextRel(platform, scope), 'skills');
 
   if (isPackageCommonAsset(normalized)) {

@@ -29,10 +29,10 @@ console.error('[vscode-trae-session-start] project =', projectPath);
 console.error('[vscode-trae-session-start] stdin  =', JSON.stringify(payload, null, 2));
 
 const { createHostHookHandler } = await import(
-  pathToFileURL(path.join(root, 'dist/commands/hooks/handler/host-hook-handler.js')).href
+  pathToFileURL(path.join(root, 'dist/commands/runtime/handler/host-hook-handler.js')).href
 );
 const { sessionStartEventHandler } = await import(
-  pathToFileURL(path.join(root, 'dist/commands/hooks/session-start.js')).href
+  pathToFileURL(path.join(root, 'dist/commands/runtime/session-start.js')).href
 );
 
 const dispatcher = createHostHookHandler([sessionStartEventHandler]);

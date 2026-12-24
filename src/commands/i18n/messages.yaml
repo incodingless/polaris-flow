@@ -298,6 +298,11 @@ rootNotAllowed:
 gitMissing:
   en: 'git not found — 1. cannot fetch Superpowers / diagram skills online; falling back to local copies under ~/.polaris/components; 2. cannot initialize git repository (check git environment)'
   zh: 未找到 git 环境 —— 1. 无法在线拉取 Superpowers / 图表技能，回落到 ~/.polaris/components 本地副本；2. 无法初始化 git 仓库（请检查 git 环境）。
+depAcquireFailedHint:
+  en: >-
+    A local copy will still be installed. To retry manually:
+    POLARIS_GITHUB_MIRROR=<mirror> polaris init
+  zh: 本地已有副本仍会安装。手动重试：POLARIS_GITHUB_MIRROR=<镜像> polaris init
 gitRepoMissing:
   en: This directory is not under git yet. A repository will be created here.
   zh: 当前目录尚未纳入 git 版本管理，将在此处初始化仓库
@@ -550,6 +555,13 @@ dashboardApiOnlyWeb:
 dashboardStopHint:
   en: Press Ctrl+C to stop
   zh: 按 Ctrl+C 停止
+dashboardWebRootMissing:
+  en: |-
+    Frontend build not found: {path}
+      Build it first: pnpm run build (or pnpm run build:web)
+  zh: |-
+    未找到前端产物：{path}
+      请先构建：pnpm run build（或 pnpm run build:web）
 cliDescription:
   en: 'Polaris workflow platform: init, status, dashboard, doctor, update, uninstall, remove'
   zh: Polaris 工作流平台：init、status、dashboard、doctor、update、uninstall、remove

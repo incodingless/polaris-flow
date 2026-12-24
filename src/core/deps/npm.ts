@@ -10,8 +10,9 @@ import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
-import { getUserCliBinDir, getUserCliPrefixDir } from '../assets/polaris-paths.js';
+import { getUserCliBinDir, getUserCliPrefixDir } from '../config/polaris-paths.js';
 import { DEFAULT_NPM_REGISTRY, POLARIS_NPM_REGISTRY_ENV } from '../config/polaris-constants.js';
+import { describeNpmFailure } from '../../utils/command-error.js';
 
 /**
  * 解析 polaris 运行时 npm 网络操作的 registry。
@@ -217,40 +218,6 @@ export function isUserLevelCliExecutable(executable: string): boolean {
 /** 用户把用户级 CLI 加进 PATH 需要的一行 shell 配置 */
 export function formatUserCliPathHint(): string {
   return `export PATH="${getUserCliBinDir()}:$PATH"`;
-}
-
-/**
- * 从 `npm view` 的失败里提炼一行可读原因。
- *
- * 优先取 npm 自己打印的错误码行（`E401` / `E404` / `ECONNREFUSED`…），其次是子进程层面的错误：
- * 超时、Windows 上 `.cmd` 未经 shell 启动的 `EINVAL`、PATH 上找不到 npm 的 `ENOENT`。
- * 没有这一行，调用方只能笼统地说「registry 不可达」，网络、鉴权、404 三类根因无法区分。
- */
-function describeNpmFailure(error: unknown): string {
-  if (typeof error !== 'object' || error === null) {
-    return String(error);
-  }
-  const failure = error as {
-    stderr?: string;
-    code?: string | number | null;
-    killed?: boolean;
-    message?: string;
-  };
-
-  const codeLine = failure.stderr
-    ?.split('\n')
-    .map((line) => line.trim())
-    .find((line) => /^npm error (code|reason)\b/.test(line));
-  if (codeLine) {
-    return codeLine;
-  }
-  if (failure.killed) {
-    return 'timed out';
-  }
-  if (typeof failure.code === 'string') {
-    return `${failure.code}: ${failure.message ?? ''}`.trim();
-  }
-  return failure.message ?? String(error);
 }
 
 /**

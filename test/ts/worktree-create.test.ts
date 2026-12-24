@@ -9,7 +9,7 @@ import path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
-import { create } from '../../src/core/hooks/worktree.js';
+import { create } from '../../src/core/integrations/git/git-worktree.js';
 import { GitFlow } from '../../src/core/integrations/git/git-flow.js';
 
 const gitEnv = {
@@ -141,9 +141,9 @@ describe('worktree create', () => {
     const result = await create('task-x', main, 'feature/task-x');
     expect(result.exitCode).toBe(0);
     expect(result.payload?.target_branch).toBe('feature/task-x');
-    expect(
-      git(path.join(containerOf(main), 'task-x'), ['branch', '--show-current']).trim(),
-    ).toBe('feature/task-x');
+    expect(git(path.join(containerOf(main), 'task-x'), ['branch', '--show-current']).trim()).toBe(
+      'feature/task-x',
+    );
   });
 
   it('容器在项目内：登记进 .git/info/exclude，不写 .gitignore、不产生提交', async () => {

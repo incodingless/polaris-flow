@@ -9,11 +9,13 @@
  * —— `advanceTaskPhase` 调 `runTaskStateEntry`（持 `task-state-<id>.lock`），并在返回前
  * 回读 state.yaml 校对。这是设计文档 §5.2 的硬约束：绕过 `.locks/` 的直写路径不许存在。
  */
+import type { WorkflowTaskKind } from '../../core/domain/types.js';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-import { getTaskStorageSegment, resolveTaskStatePath } from '../../core/assets/polaris-paths.js';
+import { getTaskStorageSegment, resolveTaskStatePath } from '../../core/config/polaris-paths.js';
 import {
+  buildPhaseGroups,
   getKindArtifacts,
   getKindLabel,
   getKindPhases,
@@ -21,11 +23,14 @@ import {
   normalizePhase,
   phaseGroupOf,
   phaseIndexIn,
-} from '../../core/config/task-kind-layout.js';
-import { parseWorkflowTaskKind, type WorkflowTaskKind } from '../../core/config/workflow-state.js';
-import { runTasksLint } from '../../core/hooks/tasks-lint.js';
-import { runTaskStateEntry } from '../../core/hooks/task-state-entry.js';
-import { planDeliveryCleanup, runDeliveryCleanup } from '../../core/hooks/delivery-cleanup.js';
+  validatePhaseAdvance,
+  type PhaseGroup,
+} from '../../core/runtime/tasks/task-kind-layout.js';
+import { parseWorkflowTaskKind } from '../../core/config/workflow-yaml-config.js';
+import { readTaskRuntime } from '../../core/runtime/tasks/task-runtime.js';
+import { runTasksLint } from '../../core/runtime/tasks/tasks-lint.js';
+import { runTaskStateEntry } from '../../core/runtime/tasks/task-state-entry.js';
+import { planDeliveryCleanup, runDeliveryCleanup } from '../../core/runtime/tasks/ship-cleanup.js';
 import {
   findPlanFile,
   listTaskFiles,
@@ -33,7 +38,6 @@ import {
   readTaskCheckboxes,
   type TaskFile,
 } from '../scan/files.js';
-import { readTaskRuntime } from '../scan/state.js';
 import {
   scanArchivedTasks,
   scanTaskList,
@@ -41,21 +45,15 @@ import {
   type TaskSource,
 } from '../scan/tasks.js';
 
-/** 阶段节点状态。`skipped` 用于可跳过阶段（如 coding 的 design）被显式跳过时 */
-export type PhaseNodeStatus = 'done' | 'active' | 'pending' | 'skipped';
-
-export type PhaseNode = {
-  code: string;
-  name: string;
-  optional: boolean;
-  status: PhaseNodeStatus;
-};
-
-export type PhaseGroup = {
-  name: string;
-  status: 'completed' | 'active' | 'pending';
-  phases: PhaseNode[];
-};
+/**
+ * 步骤条数据模型与投影已下沉 core（task-kind-layout.buildPhaseGroups）；
+ * 此处仅转发保持 API 响应类型引用不变。
+ */
+export type {
+  PhaseGroup,
+  PhaseNode,
+  PhaseNodeStatus,
+} from '../../core/runtime/tasks/task-kind-layout.js';
 
 export type TaskItem = {
   task_id: string;
@@ -135,63 +133,6 @@ function taskPathOf(cursor: TaskCursor): string {
     getTaskStorageSegment(cursor.kind ?? 'coding'),
     cursor.task_id,
   );
-}
-
-/**
- * 由阶段表 + 游标 phase 造步骤条。
- *
- * 规则：
- *   - 归档任务：全部 `done`
- *   - phase 已登记：其前为 `done`（若 `state.yaml` 记 `skipped` 则 `skipped`）、自身 `active`、其后 `pending`
- *   - phase 未登记（含 `idle`）/旁路：全部 `pending`，不猜归属
- */
-function buildPhaseGroups(
-  kind: WorkflowTaskKind | null,
-  phase: string,
-  phaseStatuses: Record<string, string>,
-  archived: boolean,
-): PhaseGroup[] {
-  if (!kind) {
-    return [];
-  }
-  const defs = getKindPhases(kind);
-  const idx = phaseIndexIn(kind, phase);
-
-  const nodes: PhaseNode[] = defs.map((def, i) => {
-    let status: PhaseNodeStatus;
-    if (archived) {
-      status = 'done';
-    } else if (phaseStatuses[def.code] === 'skipped') {
-      status = 'skipped';
-    } else if (idx < 0) {
-      status = 'pending';
-    } else if (i < idx) {
-      status = 'done';
-    } else if (i === idx) {
-      status = 'active';
-    } else {
-      status = 'pending';
-    }
-    return { code: def.code, name: def.name, optional: def.optional === true, status };
-  });
-
-  // 按阶段表里的分组顺序聚合（分组名来自单一表，不在这儿写死）
-  const groups: PhaseGroup[] = [];
-  for (const node of nodes) {
-    const groupName = phaseGroupOf(kind, node.code) ?? '';
-    const existing = groups.find((g) => g.name === groupName);
-    if (existing) {
-      existing.phases.push(node);
-      continue;
-    }
-    groups.push({ name: groupName, status: 'pending', phases: [node] });
-  }
-  for (const group of groups) {
-    const allDone = group.phases.every((p) => p.status === 'done' || p.status === 'skipped');
-    const hasActive = group.phases.some((p) => p.status === 'active');
-    group.status = allDone ? 'completed' : hasActive ? 'active' : 'pending';
-  }
-  return groups;
 }
 
 /** 游标 → 列表项 */
@@ -287,21 +228,48 @@ function findCursor(
   return withHint(active) ?? anyKind(active) ?? withHint(archived) ?? anyKind(archived) ?? null;
 }
 
+/** 定位任务：在游标（可选含归档）里按 id + kind 提示查找；找不到返回错误对象 */
+async function locateTask(
+  projectRoot: string,
+  taskId: string,
+  hint: string | undefined,
+  includeArchived: boolean,
+): Promise<TaskCursor | { error: string }> {
+  const active = await scanTaskList(projectRoot);
+  const archived = includeArchived ? scanArchivedTasks(projectRoot) : [];
+  const cursor = findCursor(taskId, hint, active, archived);
+  return cursor ?? { error: `Task "${taskId}" not found` };
+}
+
+/** 活跃游标守卫：已归档 / kind 未知的统一拦截（文案随动作参数化） */
+function requireActiveTask(
+  located: TaskCursor | { error: string },
+  taskId: string,
+  action: string,
+): { cursor: TaskCursor; kind: WorkflowTaskKind } | { error: string } {
+  if ('error' in located) {
+    return located;
+  }
+  if (located.source !== 'cursor') {
+    return { error: `任务「${taskId}」已归档（来源 ${located.source}），不能${action}` };
+  }
+  if (!located.kind) {
+    return { error: `无法确定任务「${taskId}」的类型，不能${action}` };
+  }
+  return { cursor: located, kind: located.kind };
+}
+
 /** 详情端点 */
 export async function getTaskDetail(
   projectRoot: string,
   taskId: string,
   kindHint?: string,
 ): Promise<TaskDetail | { error: string }> {
-  const cursor = findCursor(
-    taskId,
-    kindHint,
-    await scanTaskList(projectRoot),
-    scanArchivedTasks(projectRoot),
-  );
-  if (!cursor) {
-    return { error: `Task "${taskId}" not found` };
+  const located = await locateTask(projectRoot, taskId, kindHint, true);
+  if ('error' in located) {
+    return located;
   }
+  const cursor = located;
 
   const item = toTaskItem(cursor, projectRoot);
   const kind = cursor.kind ?? 'coding';
@@ -342,15 +310,11 @@ export async function lintTaskPlan(
   taskId: string,
   kindHint?: string,
 ): Promise<PlanLintResponse | { error: string }> {
-  const cursor = findCursor(
-    taskId,
-    kindHint,
-    await scanTaskList(projectRoot),
-    scanArchivedTasks(projectRoot),
-  );
-  if (!cursor) {
-    return { error: `Task "${taskId}" not found` };
+  const located = await locateTask(projectRoot, taskId, kindHint, true);
+  if ('error' in located) {
+    return located;
   }
+  const cursor = located;
   if (!cursor.kind) {
     return { pass: null, violations: [], file: '', reason: '无法确定任务类型，不猜计划文件位置' };
   }
@@ -391,64 +355,39 @@ export type AdvancePhaseResponse =
  * `phase` 字段，面板去维护第二份阶段只会制造第二个真相。
  *
  * 按 D19 **只做推进**：目标阶段必须严格晚于当前；回退需要写 `regressions[]` 留痕，
- * 属独立切片。
+ * 属独立切片。合法性（未知 / 旁路 / 方向）统一走 core 的 `validatePhaseAdvance`
+ * （phasesForMode 口径）。
  */
 export async function advanceTaskPhase(
   projectRoot: string,
   taskId: string,
-  rawBody: string,
+  payload: Record<string, unknown>,
   kindHint?: string,
 ): Promise<AdvancePhaseResponse> {
-  let payload: { to?: unknown; kind?: unknown };
-  try {
-    payload = rawBody ? JSON.parse(rawBody) : {};
-  } catch {
-    return { error: '无效的 JSON 请求体' };
-  }
   const to = typeof payload.to === 'string' ? payload.to.trim() : '';
   if (!to) {
     return { error: '缺少 to（目标阶段）' };
   }
   const hint = kindHint ?? (typeof payload.kind === 'string' ? payload.kind : undefined);
 
-  const cursor = findCursor(taskId, hint, await scanTaskList(projectRoot), []);
-  if (!cursor) {
-    return { error: `Task "${taskId}" not found` };
+  const guard = requireActiveTask(
+    await locateTask(projectRoot, taskId, hint, false),
+    taskId,
+    '推进阶段',
+  );
+  if ('error' in guard) {
+    return guard;
   }
-  if (cursor.source !== 'cursor') {
-    return { error: `任务「${taskId}」已归档（来源 ${cursor.source}），不能推进阶段` };
-  }
-  const kind = cursor.kind;
-  if (!kind) {
-    return { error: `无法确定任务「${taskId}」的类型，不能推进阶段` };
-  }
-
-  const mainline = getKindPhases(kind);
-  const legal = mainline.map((p) => `${p.code}(${p.name})`).join(' / ');
-  if (!isKnownPhase(kind, to)) {
-    return { error: `未知阶段「${to}」。${kind} 的合法阶段：${legal}` };
-  }
-  if (!mainline.some((p) => p.code === to)) {
-    return {
-      error: `「${to}」是旁路阶段，不在 ${kind} 的主序列中，不能由面板推进。合法阶段：${legal}`,
-    };
-  }
+  const { cursor, kind } = guard;
 
   // 阶段位置由条目的 worktree_path 决定（任务目录可能已被搬进 worktree）
   const statePath = resolveTaskStatePath(projectRoot, kind, taskId, cursor.worktree_path);
   const runtime = readTaskRuntime(projectRoot, kind, taskId, cursor.worktree_path);
   const from = runtime.phase;
-  const fromIdx = phaseIndexIn(kind, from);
-  const toIdx = phaseIndexIn(kind, to);
-  if (fromIdx < 0) {
-    return {
-      error: `当前阶段「${from || '(空)'}」未登记在 ${kind} 的阶段表中，无法判断推进方向；请人工确认后用 CLI 处理`,
-    };
-  }
-  if (toIdx <= fromIdx) {
-    return {
-      error: `只支持推进：当前「${from}」，目标「${to}」不比它更晚（回退留痕属后续切片）`,
-    };
+
+  const invalid = validatePhaseAdvance(kind, runtime.mode, from, to);
+  if (invalid) {
+    return { error: invalid };
   }
 
   // repoRoot 必须显式传目标项目根：缺省时原语会用 `git rev-parse` 回退到 CLI 进程
@@ -521,15 +460,9 @@ export type SetCheckboxResponse =
 export async function setTaskCheckbox(
   projectRoot: string,
   taskId: string,
-  rawBody: string,
+  payload: Record<string, unknown>,
   kindHint?: string,
 ): Promise<SetCheckboxResponse> {
-  let payload: { file?: unknown; index?: unknown; checked?: unknown; kind?: unknown };
-  try {
-    payload = rawBody ? JSON.parse(rawBody) : {};
-  } catch {
-    return { error: '无效的 JSON 请求体' };
-  }
   if (typeof payload.checked !== 'boolean') {
     return { error: '缺少 checked（true | false）' };
   }
@@ -538,17 +471,15 @@ export async function setTaskCheckbox(
   }
   const hint = kindHint ?? (typeof payload.kind === 'string' ? payload.kind : undefined);
 
-  const cursor = findCursor(taskId, hint, await scanTaskList(projectRoot), []);
-  if (!cursor) {
-    return { error: `Task "${taskId}" not found` };
+  const guard = requireActiveTask(
+    await locateTask(projectRoot, taskId, hint, false),
+    taskId,
+    '改动',
+  );
+  if ('error' in guard) {
+    return guard;
   }
-  if (cursor.source !== 'cursor') {
-    return { error: `任务「${taskId}」已归档（来源 ${cursor.source}），不能改动` };
-  }
-  const kind = cursor.kind;
-  if (!kind) {
-    return { error: `无法确定任务「${taskId}」的类型，不能定位计划文件` };
-  }
+  const { kind } = guard;
 
   let rel = typeof payload.file === 'string' ? payload.file.trim() : '';
   if (!rel) {
@@ -619,16 +550,9 @@ export type CleanupResponse =
 export async function cleanupTask(
   projectRoot: string,
   taskId: string,
-  rawBody: string,
+  payload: Record<string, unknown>,
   kindHint?: string,
 ): Promise<CleanupResponse> {
-  let payload: { dry_run?: unknown; confirm?: unknown; kind?: unknown };
-  try {
-    payload = rawBody ? JSON.parse(rawBody) : {};
-  } catch {
-    return { error: '无效的 JSON 请求体' };
-  }
-
   const dryRun = payload.dry_run === true;
   const confirmed = payload.confirm === true;
   if (!dryRun && !confirmed) {
@@ -638,17 +562,15 @@ export async function cleanupTask(
   }
   const hint = kindHint ?? (typeof payload.kind === 'string' ? payload.kind : undefined);
 
-  const cursor = findCursor(taskId, hint, await scanTaskList(projectRoot), []);
-  if (!cursor) {
-    return { error: `Task "${taskId}" not found` };
+  const guard = requireActiveTask(
+    await locateTask(projectRoot, taskId, hint, false),
+    taskId,
+    '清理',
+  );
+  if ('error' in guard) {
+    return guard;
   }
-  if (cursor.source !== 'cursor') {
-    return { error: `任务「${taskId}」不在活跃游标中（来源 ${cursor.source}），无需清理` };
-  }
-  const kind = cursor.kind;
-  if (!kind) {
-    return { error: `无法确定任务「${taskId}」的类型，不能清理` };
-  }
+  const { kind } = guard;
 
   if (dryRun) {
     const plan = await planDeliveryCleanup(taskId, projectRoot, kind);

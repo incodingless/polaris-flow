@@ -13,12 +13,14 @@
  * 2. 仅 `--skip-existing`：四者均 skip（按组件分别判断）
  * 3. 两者都传：OpenSpec / Superpowers / Codegraph → skip；Polaris → overwrite
  */
+import type { InstallScope } from '../core/domain/types.js';
+import { DEFAULT_LANGUAGE } from '../core/domain/languages.js';
 import { checkbox, select } from '@inquirer/prompts';
 
 import { t } from './i18n/index.js';
-import type { InstallScope, Languages } from '../core/config/polaris-project-config.js';
-import type { ChannelComponentId } from '../core/install/channels.js';
-import { hasSkills } from '../core/integrations/detect.js';
+import type { Languages } from '../core/config/project-config.js';
+import type { ChannelComponentId } from '../core/deps/channels.js';
+import { hasSkills } from '../core/platform/detect.js';
 import { DEPENDENCIES } from '../core/deps/registry.js';
 import { PLATFORMS, getPlatformSkillsDir, type Platform } from '../core/platform/platforms.js';
 import { MAIN_BRANCH_CHOICES, type MainBranch } from '../core/integrations/git/git-init.js';
@@ -38,7 +40,7 @@ export type InitPromptOptions = {
   lang?: Languages;
   platforms?: string[];
   json?: boolean | string;
-  /** 三通道安装配置覆盖（--github-mirror / --npm-registry / --local-path，见 core/install/channels.ts） */
+  /** 三通道安装配置覆盖（--github-mirror / --npm-registry / --local-path，见 core/deps/channels.ts） */
   githubMirror?: string;
   npmRegistry?: string;
   localPaths?: Partial<Record<ChannelComponentId, string>>;
@@ -198,7 +200,7 @@ export async function selectLanguage(
   if (options.lang === 'zh' || options.lang === 'en') {
     return options.lang;
   }
-  if (options.yes) return fallback ?? 'zh';
+  if (options.yes) return fallback ?? DEFAULT_LANGUAGE;
   return promptSkillLanguage(langHint);
 }
 

@@ -3,9 +3,9 @@
  * 位置：src/core/platform/（平台相关知识统一放本目录；工具名登记在同目录 tools.ts）。
  * 对齐 OpenSpec AI_TOOLS 配置思路；不写盘，仅提供元数据与路径辅助函数。
  */
+import type { InstallScope } from '../domain/types.js';
 import path from 'path';
 import os from 'os';
-import type { InstallScope } from '../assets/polaris-paths.js';
 import { POLARIS_PLUGIN_NAME } from '../config/polaris-constants.js';
 import { resolveSupportsSubagent } from './tools.js';
 

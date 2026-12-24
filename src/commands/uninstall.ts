@@ -22,28 +22,27 @@
  * 必须交互执行（伴随软件询问 + 项目多选 + 总确认），不提供 --yes；非 TTY 直接报错退出。
  * --dry-run 只列出计划与选中项目的移除清单，不实际删除（root 门禁同样生效）。
  */
-import { execFileSync } from 'child_process';
-import { rm } from 'fs/promises';
-
 import { checkbox, confirm } from '@inquirer/prompts';
 
 import { runRemove } from './remove.js';
-import { listProjects } from '../core/runtime/managed-projects.js';
-import { getPolarisHomeDir, getSystemPolarisDir } from '../core/assets/polaris-paths.js';
-import { PACKAGE_NAME } from '../core/deps/version.js';
-import { detectPackageManager, type PackageManager } from '../core/deps/self-update.js';
+import { listProjects } from '../core/config/managed-projects.js';
+import { isRunningAsRoot } from '../core/lifecycle/install/root-guard.js';
+import { getPolarisHomeDir, getSystemPolarisDir } from '../core/config/polaris-paths.js';
+import { PACKAGE_NAME } from '../core/lifecycle/version.js';
 import { getNodeToolExecutable } from '../core/deps/npm.js';
 import { CODEGRAPH_PACKAGE } from '../core/integrations/codegraph.js';
 import { dependencyPackageName, requireDependency } from '../core/deps/registry.js';
 import {
-  locateGlobalPackageRemovals,
-  findResolvableBins,
+  buildProgramUninstalls,
+  executeFrameworkUninstall,
+  SUPERPOWERS_SKILL_REF,
+  type FrameworkUninstallEvent,
   type GlobalPackageSpec,
-} from '../core/deps/global-uninstall.js';
+} from '../core/lifecycle/global-uninstall.js';
 import { fileExists } from '../utils/file-system.js';
 import { bold, dim, green, yellow, red, cyan } from '../utils/color.js';
 import { resolveProjectLanguage, t, tf } from './i18n/index.js';
-import type { Languages } from '../core/config/polaris-project-config.js';
+import type { Languages } from '../core/config/project-config.js';
 
 const OPENSPEC_PACKAGE = dependencyPackageName(requireDependency('openspec'));
 
@@ -64,166 +63,43 @@ const COMPANION_PROGRAM_PACKAGES: GlobalPackageSpec[] = [
   { pkg: CODEGRAPH_PACKAGE, bins: ['codegraph'] },
 ];
 
-/** 伴随软件里的 superpowers：非 npm 包，走 skills CLI 的官方卸载入口 */
-const SUPERPOWERS_SKILL_REF = 'obra/superpowers';
-
-/** 构造 npm 全局卸载命令（按探测到的包管理器） */
-function buildGlobalUninstallInvocation(
-  packageManager: PackageManager,
-  packageName: string,
-): { command: string; args: string[] } {
-  const onWindows = process.platform === 'win32';
-  switch (packageManager) {
-    case 'pnpm':
-      return { command: onWindows ? 'pnpm.cmd' : 'pnpm', args: ['remove', '-g', packageName] };
-    case 'yarn':
-      return { command: onWindows ? 'yarn.cmd' : 'yarn', args: ['global', 'remove', packageName] };
-    case 'bun':
-      return { command: onWindows ? 'bun.exe' : 'bun', args: ['remove', '-g', packageName] };
-    default:
-      return { command: getNodeToolExecutable('npm'), args: ['uninstall', '-g', packageName] };
-  }
-}
-
-/**
- * program 层卸载计划：按实际安装位置探测（bin 软链反推 / 候选 prefix / pnpm 全局 root），
- * 哪个 prefix 里有包就卸哪个 —— 当前 PATH 上的 npm 与实际安装环境可能不是同一个 node，
- * 直接 `npm uninstall -g` 会卸错地方，终端里的 polaris / openspec / codegraph 命令因此残留。
- * `npm link` 式软链入口（含包更名后的历史链接）npm uninstall 够不着，单独产出路径清理项。
- * 探测全部落空（yarn/bun 安装、Windows `.cmd` shim 等）才回落旧的「当前包管理器」行为。
- * 探测范围由入参 packages 决定：仅框架本体，或本体 + 用户确认连带卸载的伴随软件。
- */
-function buildProgramUninstalls(packages: GlobalPackageSpec[]): {
-  npmUninstalls: { command: string; args: string[] }[];
-  linkRemovals: { moduleLink: string; binShims: string[] }[];
-} {
-  const located = locateGlobalPackageRemovals(packages);
-  if (located.uninstalls.length > 0 || located.linkRemovals.length > 0) {
-    return {
-      npmUninstalls: located.uninstalls.map(({ command, args }) => ({ command, args })),
-      linkRemovals: located.linkRemovals,
-    };
-  }
-  const pm = detectPackageManager();
-  return {
-    npmUninstalls: packages.map(({ pkg }) => buildGlobalUninstallInvocation(pm, pkg)),
-    linkRemovals: [],
-  };
-}
-
 /** 冒号随语言走：zh 用全角，en 用半角 */
 function colon(lang: Languages): string {
   return lang === 'zh' ? '：' : ':';
 }
 
-/** 当前进程是否以 root 运行（Windows 无 getuid，恒为 false） */
-export function isRunningAsRoot(): boolean {
-  return process.getuid?.() === 0;
-}
-
-/** 程序层卸载计划的形状（executeFrameworkUninstall 入参） */
-export type ProgramUninstallPlan = {
-  npmUninstalls: { command: string; args: string[] }[];
-  linkRemovals: { moduleLink: string; binShims: string[] }[];
-};
-
-/**
- * 执行框架卸载：先清选中项目（assets + deps），再卸 npm 全局包与 superpowers，
- * 最后删 `~/.polaris` 与系统级共享目录。
- * 顺序不能倒：openspec / codegraph 可能装在 `~/.polaris/cli` 候选 prefix，
- * 先删目录会使按 prefix 的 npm 卸载扑空。
- */
-async function executeFrameworkUninstall(
-  selectedProjects: string[],
-  program: ProgramUninstallPlan,
-  binNames: string[],
-  uninstallSuperpowers: boolean,
-  lang: Languages,
-): Promise<void> {
-  // 1. 选中项目：assets + deps（多选即确认，失败不阻断后续项目与框架卸载）
-  for (const projectPath of selectedProjects) {
-    await runRemove(projectPath, { targets: ['assets', 'deps'], yes: true });
-  }
-
-  // 2. npm 全局卸载（失败逐个报告，不阻断）
-  const npmUninstalled: string[] = [];
-  for (const { command, args } of program.npmUninstalls) {
-    try {
-      execFileSync(command, args, { stdio: 'inherit', shell: process.platform === 'win32' });
-      npmUninstalled.push(`${command} ${args.join(' ')}`);
-    } catch (err) {
-      console.error(
-        `    ${red('✗')} ${tf(lang, 'uninstallNpmFailed', {
-          command: `${command} ${args.join(' ')}`,
-          error: (err as Error).message,
-        })}`,
-      );
+/** 渲染框架卸载过程中的非致命事件（core 返回结构化事件，文案与颜色在此层落地） */
+function reportUninstallEvents(events: FrameworkUninstallEvent[], lang: Languages): void {
+  for (const event of events) {
+    switch (event.kind) {
+      case 'npm-failed':
+      case 'superpowers-failed':
+        console.error(
+          `    ${red('✗')} ${tf(lang, 'uninstallNpmFailed', {
+            command: event.command,
+            error: event.error,
+          })}`,
+        );
+        if (event.kind === 'superpowers-failed') {
+          console.error(`    ${yellow('!')} ${t(lang, 'uninstallKeptSuperpowers')}`);
+        }
+        break;
+      case 'remove-failed':
+        console.error(
+          `    ${red('✗')} ${tf(lang, 'uninstallRemoveFailed', {
+            path: event.path,
+            error: event.error,
+          })}`,
+        );
+        console.error(`    ${yellow('!')} ${t(lang, 'uninstallRootOwnerHint')}`);
+        break;
+      case 'residual-bin':
+        console.error(
+          `    ${yellow('!')} ${tf(lang, 'uninstallProgramResidual', { bin: event.bin })}`,
+        );
+        break;
     }
   }
-
-  // 2.1 superpowers：非 npm 包，走 skills CLI 官方卸载入口（失败给手动指引，不阻断）
-  if (uninstallSuperpowers) {
-    const command = getNodeToolExecutable('npx');
-    const args = ['skills', 'remove', SUPERPOWERS_SKILL_REF];
-    try {
-      execFileSync(command, args, { stdio: 'inherit', shell: process.platform === 'win32' });
-    } catch (err) {
-      console.error(
-        `    ${red('✗')} ${tf(lang, 'uninstallNpmFailed', {
-          command: `${command} ${args.join(' ')}`,
-          error: (err as Error).message,
-        })}`,
-      );
-      console.error(`    ${yellow('!')} ${t(lang, 'uninstallKeptSuperpowers')}`);
-    }
-  }
-
-  // 3. 删 ~/.polaris（注册表 projects.json 随之消失）与系统级共享目录；失败不阻断（可能有 root 属主残留）
-  const removalTargets = [getPolarisHomeDir()];
-  const systemDir = getSystemPolarisDir();
-  if (systemDir && (await fileExists(systemDir))) {
-    removalTargets.push(systemDir);
-  }
-  for (const targetPath of removalTargets) {
-    try {
-      await rm(targetPath, { recursive: true, force: true });
-    } catch (err) {
-      console.error(
-        `    ${red('✗')} ${tf(lang, 'uninstallRemoveFailed', {
-          path: targetPath,
-          error: (err as Error).message,
-        })}`,
-      );
-      console.error(`    ${yellow('!')} ${t(lang, 'uninstallRootOwnerHint')}`);
-    }
-  }
-
-  // 4. 复查：bin 若仍能被 PATH 解析（软链残留 / 卸载未生效），提示手动清理；
-  //    仅复查本次决定卸载的包（保留的伴随软件不误报）
-  let residualBins: string[];
-  try {
-    residualBins = findResolvableBins(binNames);
-  } catch {
-    residualBins = [];
-  }
-  for (const bin of residualBins) {
-    console.error(`    ${yellow('!')} ${tf(lang, 'uninstallProgramResidual', { bin })}`);
-  }
-
-  console.log(`\n  ${green('✓')} ${bold(t(lang, 'uninstallComplete'))}`);
-  const summaryParts: string[] = [];
-  if (selectedProjects.length > 0) {
-    summaryParts.push(
-      dim(tf(lang, 'uninstallSummaryProjects', { count: selectedProjects.length })),
-    );
-  }
-  if (npmUninstalled.length > 0) {
-    summaryParts.push(dim(tf(lang, 'uninstallSummaryNpm', { count: npmUninstalled.length })));
-  }
-  if (summaryParts.length > 0) {
-    console.log(`    ${summaryParts.join(' · ')}`);
-  }
-  console.log('');
 }
 
 export async function uninstallCommand(options: UninstallOptions = {}): Promise<void> {
@@ -317,5 +193,30 @@ export async function uninstallCommand(options: UninstallOptions = {}): Promise<
     return;
   }
 
-  await executeFrameworkUninstall(selectedProjects, program, binNames, uninstallCompanions, lang);
+  const result = await executeFrameworkUninstall({
+    selectedProjects,
+    program,
+    binNames,
+    uninstallSuperpowers: uninstallCompanions,
+    removeProject: (projectPath) =>
+      runRemove(projectPath, { targets: ['assets', 'deps'], yes: true }),
+  });
+  reportUninstallEvents(result.events, lang);
+
+  console.log(`\n  ${green('✓')} ${bold(t(lang, 'uninstallComplete'))}`);
+  const summaryParts: string[] = [];
+  if (selectedProjects.length > 0) {
+    summaryParts.push(
+      dim(tf(lang, 'uninstallSummaryProjects', { count: selectedProjects.length })),
+    );
+  }
+  if (result.npmUninstalled.length > 0) {
+    summaryParts.push(
+      dim(tf(lang, 'uninstallSummaryNpm', { count: result.npmUninstalled.length })),
+    );
+  }
+  if (summaryParts.length > 0) {
+    console.log(`    ${summaryParts.join(' · ')}`);
+  }
+  console.log('');
 }

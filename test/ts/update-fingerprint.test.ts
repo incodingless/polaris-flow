@@ -7,9 +7,9 @@ import { mkdir, mkdtemp, writeFile } from 'fs/promises';
 import { describe, expect, it } from 'vitest';
 
 import type { AssetFile, Assets } from '../../src/core/assets/manifest.js';
-import type { ProjectPolarisConfig } from '../../src/core/config/polaris-project-config.js';
+import type { ProjectPolarisConfig } from '../../src/core/config/project-config.js';
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
-import { computeAssetFingerprints } from '../../src/core/update/fingerprint.js';
+import { computeAssetFingerprints } from '../../src/core/lifecycle/update/fingerprint.js';
 
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;
 const trae = PLATFORMS.find((p) => p.id === 'trae')!;

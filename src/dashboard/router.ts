@@ -24,6 +24,21 @@ function parseBody(req: IncomingMessage): Promise<string> {
   });
 }
 
+/** 解析 JSON 请求体（传输层统一入口）；空体视为空对象，非法 / 非对象 JSON 返回 null */
+function parseJsonBody(body: string): Record<string, unknown> | null {
+  if (!body.trim()) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(body);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function handleRequest(
   req: IncomingMessage,
   res: ServerResponse,
@@ -98,13 +113,17 @@ async function handleApiRoute(
     // POST /api/tasks/:id/phase —— 推进阶段（写；经 workflow-entry 原语 + workflow.lock）
     const phaseMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/phase$/);
     if (method === 'POST' && phaseMatch) {
+      const payload = parseJsonBody(body);
+      if (!payload) {
+        return json(res, { error: '无效的 JSON 请求体' });
+      }
       const id = decodeURIComponent(phaseMatch[1]!);
       return json(
         res,
         await tasksApi.advanceTaskPhase(
           projectRoot,
           id,
-          body,
+          payload,
           queryOf(reqUrl).get('kind') ?? undefined,
         ),
       );
@@ -113,13 +132,17 @@ async function handleApiRoute(
     // POST /api/tasks/:id/checkbox —— 勾选 tasks.md（写；经 task-state-entry 原语 + task-state 锁）
     const checkboxMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/checkbox$/);
     if (method === 'POST' && checkboxMatch) {
+      const payload = parseJsonBody(body);
+      if (!payload) {
+        return json(res, { error: '无效的 JSON 请求体' });
+      }
       const id = decodeURIComponent(checkboxMatch[1]!);
       return json(
         res,
         await tasksApi.setTaskCheckbox(
           projectRoot,
           id,
-          body,
+          payload,
           queryOf(reqUrl).get('kind') ?? undefined,
         ),
       );
@@ -128,10 +151,19 @@ async function handleApiRoute(
     // POST /api/tasks/:id/cleanup —— 交付清理（写，不可逆；须显式 dry_run 或 confirm）
     const cleanupMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/cleanup$/);
     if (method === 'POST' && cleanupMatch) {
+      const payload = parseJsonBody(body);
+      if (!payload) {
+        return json(res, { error: '无效的 JSON 请求体' });
+      }
       const id = decodeURIComponent(cleanupMatch[1]!);
       return json(
         res,
-        await tasksApi.cleanupTask(projectRoot, id, body, queryOf(reqUrl).get('kind') ?? undefined),
+        await tasksApi.cleanupTask(
+          projectRoot,
+          id,
+          payload,
+          queryOf(reqUrl).get('kind') ?? undefined,
+        ),
       );
     }
 
@@ -162,17 +194,29 @@ async function handleApiRoute(
       return json(res, projectsApi.listProjects(projectRoot));
     }
     if (method === 'POST' && pathname === '/api/projects') {
-      return json(res, projectsApi.addProject(body));
+      const payload = parseJsonBody(body);
+      if (!payload) {
+        return json(res, { error: '无效的 JSON 请求体' });
+      }
+      return json(res, projectsApi.addProject(payload as { name?: string; path?: string }));
     }
     if (method === 'DELETE' && pathname === '/api/projects') {
       const id = queryOf(reqUrl).get('id');
       if (id) {
         return json(res, projectsApi.removeProjectById(id));
       }
-      return json(res, projectsApi.deleteProject(body));
+      const payload = parseJsonBody(body);
+      if (!payload) {
+        return json(res, { error: '无效的 JSON 请求体' });
+      }
+      return json(res, projectsApi.deleteProject(payload as { id?: string }));
     }
     if (method === 'PUT' && pathname === '/api/projects/default') {
-      return json(res, projectsApi.setDefaultProject(body));
+      const payload = parseJsonBody(body);
+      if (!payload) {
+        return json(res, { error: '无效的 JSON 请求体' });
+      }
+      return json(res, projectsApi.setDefaultProject(payload as { id?: string }));
     }
 
     // ---- 统计 / 目录 ----
@@ -195,29 +239,24 @@ async function handleApiRoute(
     }
 
     // ---- 零风险动作：在系统文件管理器中定位 ----
-    // 白名单口径 = 当前项目根 + 已注册项目根（去重、剔空）。
-    // `revealPath` 是 fail-closed，所以这里给出空名单时结果就是拒绝 —— 正是期望行为。
+    // 白名单口径（默认项目根 + 当前项目根 + 已注册项目根）由 api/filesystem 的
+    // `revealInDashboard` 收口；`revealPath` 是 fail-closed，空名单即拒绝。
     if (method === 'POST' && pathname === '/api/reveal') {
-      let payload: { path?: string } = {};
-      try {
-        payload = body ? JSON.parse(body) : {};
-      } catch {
+      const payload = parseJsonBody(body);
+      if (!payload) {
         return json(res, { error: '无效的 JSON 请求体' });
       }
-      const projectList = projectsApi.listProjects(defaultProjectRoot);
-      const allowedRoots = [
-        ...new Set(
-          [
-            defaultProjectRoot,
-            projectRoot,
-            ...(projectList.projects || []).map((p: { path: string }) => p.path),
-          ].filter((root): root is string => Boolean(root && root.trim())),
+      return json(
+        res,
+        await filesystemApi.revealInDashboard(
+          typeof payload.path === 'string' ? payload.path : '',
+          defaultProjectRoot,
+          projectRoot,
         ),
-      ];
-      return json(res, await filesystemApi.revealPath(payload.path ?? '', allowedRoots));
+      );
     }
 
-    // ---- 流程定义（数据源 = src/core/config/task-kind-layout.ts 的阶段表） ----
+    // ---- 流程定义（数据源 = src/core/runtime/tasks/task-kind-layout.ts 的阶段表） ----
 
     const phasesMatch = pathname.match(/^\/api\/workflow\/([^/]+)\/phases$/);
     if (method === 'GET' && phasesMatch) {

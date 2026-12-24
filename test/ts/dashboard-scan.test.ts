@@ -17,7 +17,7 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 
 import { scanArchivedTasks, scanTaskList } from '../../src/dashboard/scan/tasks.js';
-import { readTaskRuntime } from '../../src/dashboard/scan/state.js';
+import { readTaskRuntime } from '../../src/core/runtime/tasks/task-runtime.js';
 import {
   listTaskFiles,
   parseCheckboxes,

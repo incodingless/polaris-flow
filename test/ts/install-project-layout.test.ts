@@ -1,5 +1,5 @@
 /**
- * install/layout：项目目录与配置初始化单测。
+ * install/layout 与 runtime/worktree-container：项目目录、配置初始化与 worktree 容器单测。
  */
 import path from 'path';
 import os from 'os';
@@ -8,17 +8,17 @@ import { mkdtemp, access, readFile, rm, writeFile, mkdir } from 'fs/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
-  ensureWorktreeContainer,
   getInstallSkillBase,
   initializePolarisCommonLayout,
   initializeProjectLayout,
   PROJECT_DOCS_SUBDIRS,
-} from '../../src/core/install/layout.js';
+} from '../../src/core/lifecycle/install/layout.js';
+import { ensureWorktreeContainer } from '../../src/core/runtime/worktree-container.js';
 import {
   getPolarisDir,
   getWorktreeRoot,
   WORKTREE_CONTAINER_EXCLUDE,
-} from '../../src/core/assets/polaris-paths.js';
+} from '../../src/core/config/polaris-paths.js';
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
 
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;

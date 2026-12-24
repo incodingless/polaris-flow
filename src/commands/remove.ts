@@ -9,7 +9,7 @@
  *   commands/psfl、hooks 托管条目
  * - deps：init 一并安装、且可精确识别的第三方组件（openspec / codegraph）的项目内落盘
  *
- * 边界沿用 core/update/prune.ts 的权威口径：Polaris 独占命名空间只有 skills 与 commands；
+ * 边界沿用 core/lifecycle/update/prune.ts 的权威口径：Polaris 独占命名空间只有 skills 与 commands；
  * agents / rules 与用户自有内容共用目录，不参与移除（避免误删，结果里给提示）。
  * superpowers 是独立技能包、落盘无所有权标记，也不自动删（结果里给手动卸载指引）。
  * worktree 容器（项目内 `.worktree`）可能含未合并的工作树，**默认不移除**：
@@ -22,22 +22,27 @@ import { rm } from 'fs/promises';
 
 import { confirm } from '@inquirer/prompts';
 
-import { fileExists, readDir } from '../utils/file-system.js';
-import { detectPlatforms, hasSkills } from '../core/integrations/detect.js';
+import { fileExists, readDirSafe } from '../utils/file-system.js';
 import {
-  PLATFORMS,
   getPlatformContextDir,
   getCommandLayout,
   type Platform,
 } from '../core/platform/platforms.js';
-import { getPolarisDir, getWorktreeRoot } from '../core/assets/polaris-paths.js';
-import { removePolarisHooksForPlatform } from '../core/install/hooks.js';
-import { removePolarisUnignoreBlocks } from '../core/install/root-gitignore.js';
-import { unregisterProject } from '../core/runtime/managed-projects.js';
+import { findInstalledPlatforms } from '../core/platform/detect.js';
+import {
+  dependencySkillsEntryOwner,
+  isDependencyCommandsEntry,
+  isOwnedSkillsEntry,
+  ownedCommandsEntryKind,
+} from '../core/lifecycle/install/ownership.js';
+import { getPolarisDir, getWorktreeRoot } from '../core/config/polaris-paths.js';
+import { removePolarisHooksForPlatform } from '../core/platform/hooks.js';
+import { removePolarisUnignoreBlocks } from '../core/lifecycle/install/root-gitignore.js';
+import { unregisterProject } from '../core/config/managed-projects.js';
 import { POLARIS_PLUGIN_NAME, POLARIS_COMMAND_PREFIX } from '../core/config/polaris-constants.js';
 import { bold, dim, green, yellow, red, cyan } from '../utils/color.js';
 import { resolveProjectLanguage, t, tf } from './i18n/index.js';
-import type { Languages } from '../core/config/polaris-project-config.js';
+import type { Languages } from '../core/config/project-config.js';
 
 /** --keep-data 时保留的 .polaris 运行时数据子目录 */
 const KEEP_DATA_SUBDIRS = ['tasks', 'testcases', 'sessions', 'archive', 'metrics'];
@@ -101,16 +106,6 @@ export function resolveRemoveTargets(raw: string[] | undefined): RemoveTarget[] 
   return set.size > 0 ? [...set] : ['assets'];
 }
 
-/** 列目录；不存在或不可读时返回空数组 */
-async function readDirSafe(dirPath: string): Promise<string[]> {
-  if (!(await fileExists(dirPath))) return [];
-  try {
-    return await readDir(dirPath);
-  } catch {
-    return [];
-  }
-}
-
 /** 平台 skills 根（`<ctx>/skills`）—— project scope */
 function platformSkillsRoot(platform: Platform, projectPath: string): string {
   return path.join(getPlatformContextDir(platform, 'project', projectPath), platform.skillsDir);
@@ -134,19 +129,6 @@ function pushItem(
   items.push({ kind, path: targetPath, label });
 }
 
-/** 已装 polaris 的平台（detected ∩ hasSkills('polaris')） */
-async function findInstalledPlatforms(projectPath: string): Promise<Platform[]> {
-  const detected = await detectPlatforms(projectPath);
-  const installed: Platform[] = [];
-  for (const platform of PLATFORMS) {
-    if (!detected.has(platform.id)) continue;
-    if (await hasSkills(platformSkillsRoot(platform, projectPath), 'polaris')) {
-      installed.push(platform);
-    }
-  }
-  return installed;
-}
-
 /** 收集移除计划（只读，不落盘、不删除） */
 async function buildRemovalPlan(
   projectPath: string,
@@ -157,7 +139,7 @@ async function buildRemovalPlan(
   const seen = new Set<string>();
   const hooksRemovals: RemovalPlan['hooksRemovals'] = [];
 
-  const platforms = await findInstalledPlatforms(projectPath);
+  const platforms = await findInstalledPlatforms(projectPath, 'project');
 
   if (targets.includes('assets')) {
     // 1. .polaris/（Polaris 独占；--keep-data 时保留数据子目录）
@@ -188,39 +170,28 @@ async function buildRemovalPlan(
       if (platform.skillsLayout === 'flat') {
         const skillsRoot = platformSkillsRoot(platform, projectPath);
         for (const name of await readDirSafe(skillsRoot)) {
-          if (name === POLARIS_PLUGIN_NAME) continue;
-          if (name.startsWith(`${POLARIS_PLUGIN_NAME}-`)) {
+          if (isOwnedSkillsEntry(name) && name !== POLARIS_PLUGIN_NAME) {
             pushItem(items, seen, 'dir', path.join(skillsRoot, name), `${label} skills`);
           }
         }
       }
 
-      // 命令：nested / namespaced-flat 整棵 psfl 命名空间；flat 逐个 psfl-*.md
-      if (getCommandLayout(platform) === 'flat') {
-        const commandsRoot = platformCommandsRoot(platform, projectPath);
-        for (const name of await readDirSafe(commandsRoot)) {
-          if (name.startsWith(`${POLARIS_COMMAND_PREFIX}-`) && name.endsWith('.md')) {
-            pushItem(items, seen, 'file', path.join(commandsRoot, name), `${label} commands`);
-          }
-        }
-      } else {
+      // 命令：nested / namespaced-flat 整棵 psfl 命名空间（无条件入清单，不存在则删除为 no-op）；
+      // flat 布局无 psfl 目录；namespaced-flat 另含 0.9.1 flat 落盘的顶层 psfl-*.md 残留
+      //（口径来自 ownership，与 prune 对称）
+      const commandsRoot = platformCommandsRoot(platform, projectPath);
+      if (getCommandLayout(platform) !== 'flat') {
         pushItem(
           items,
           seen,
           'dir',
-          path.join(platformCommandsRoot(platform, projectPath), POLARIS_COMMAND_PREFIX),
+          path.join(commandsRoot, POLARIS_COMMAND_PREFIX),
           `${label} commands`,
         );
-        // 与 prune 对称：0.9.1 的 Trae 曾按 flat 落到 commands/ 顶层，升级后这些
-        // psfl-*.md 不在 psfl/ 目录内，移除时也要一并清掉。
-        if (getCommandLayout(platform) === 'namespaced-flat') {
-          const commandsRoot = platformCommandsRoot(platform, projectPath);
-          for (const name of await readDirSafe(commandsRoot)) {
-            if (name.startsWith(`${POLARIS_COMMAND_PREFIX}-`) && name.endsWith('.md')) {
-              pushItem(items, seen, 'file', path.join(commandsRoot, name), `${label} commands`);
-            }
-          }
-        }
+      }
+      for (const name of await readDirSafe(commandsRoot)) {
+        if (ownedCommandsEntryKind(name, platform) !== 'file') continue;
+        pushItem(items, seen, 'file', path.join(commandsRoot, name), `${label} commands`);
       }
 
       // hooks：执行阶段移除托管条目（记平台即可）
@@ -240,16 +211,15 @@ async function buildRemovalPlan(
       const label = `${platform.name}`;
       const skillsRoot = platformSkillsRoot(platform, projectPath);
       for (const name of await readDirSafe(skillsRoot)) {
-        if (name.startsWith('openspec-')) {
-          pushItem(items, seen, 'dir', path.join(skillsRoot, name), 'openspec skills');
-        } else if (name.startsWith('codegraph-')) {
-          pushItem(items, seen, 'dir', path.join(skillsRoot, name), 'codegraph skills');
+        const owner = dependencySkillsEntryOwner(name);
+        if (owner) {
+          pushItem(items, seen, 'dir', path.join(skillsRoot, name), `${owner} skills`);
         }
       }
 
       const commandsRoot = platformCommandsRoot(platform, projectPath);
       for (const name of await readDirSafe(commandsRoot)) {
-        if (name.startsWith('openspec') || name.startsWith('opsx-')) {
+        if (isDependencyCommandsEntry(name)) {
           pushItem(items, seen, 'dir', path.join(commandsRoot, name), `${label} openspec commands`);
         }
       }

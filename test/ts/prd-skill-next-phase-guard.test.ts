@@ -2,7 +2,7 @@
  * PRD 族技能「阶段游标推进」守卫。
  *
  * 背景：`complete-phase` 的下一段只在**缺省** `--next-phase` 时按 `workflow.mode`
- * 从阶段表派生（见 src/core/hooks/task-state-entry.ts）；显式传值会覆盖派生结果。
+ * 从阶段表派生（见 src/core/runtime/tasks/task-state-entry.ts）；显式传值会覆盖派生结果。
  * prd 族三档序列不同（tweak = discovery → draft → ship），一旦技能写死 `--next-phase`，
  * 简单档就会被强制推进 `refine`，跳过 `ship` 的轻链路直接失去意义。
  *

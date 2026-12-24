@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
 import { fileExists } from '../../src/utils/file-system.js';
-import { pruneOwnedFiles } from '../../src/core/update/prune.js';
+import { pruneOwnedFiles } from '../../src/core/lifecycle/update/prune.js';
 
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;
 const trae = PLATFORMS.find((p) => p.id === 'trae')!;

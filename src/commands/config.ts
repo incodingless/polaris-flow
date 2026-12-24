@@ -13,12 +13,13 @@
  */
 import path from 'path';
 
+import { DEFAULT_LANGUAGE } from '../core/domain/languages.js';
 import {
   LANGUAGE_CODES,
   LANGUAGES,
   type Languages,
   loadPolarisConfig,
-} from '../core/config/polaris-project-config.js';
+} from '../core/config/project-config.js';
 
 export type ConfigGetOptions = {
   json?: boolean;
@@ -28,7 +29,7 @@ export type ConfigGetOptions = {
 export function normalizeConfigLanguageId(raw: string | undefined): Languages {
   const value = raw?.trim();
   if (!value) {
-    return 'zh';
+    return DEFAULT_LANGUAGE;
   }
   if (value === 'zh-CN' || value === 'zh_CN' || value === 'zh-cn') {
     return 'zh';
@@ -39,7 +40,7 @@ export function normalizeConfigLanguageId(raw: string | undefined): Languages {
   if (LANGUAGE_CODES.includes(value as Languages)) {
     return value as Languages;
   }
-  return 'zh';
+  return DEFAULT_LANGUAGE;
 }
 
 /** 将语言 ID 翻译为 manifest 中的显示名称 */

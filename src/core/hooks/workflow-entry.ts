@@ -10,12 +10,16 @@
  * 本模块因此**只**负责「有哪些在途任务」；涉及阶段的读（`--format full` / `--phase` 过滤）
  * 会去读对应任务的 state.yaml。
  */
-import { execFileSync } from 'child_process';
 import { readdir, stat } from 'fs/promises';
 import path from 'path';
 
-import { getTaskKindDir, resolveTaskStatePath } from '../assets/polaris-paths.js';
+import {
+  getTaskKindDir,
+  getWorkflowConfigPath,
+  resolveTaskStatePath,
+} from '../config/polaris-paths.js';
 import { localIso } from '../../utils/time.js';
+import { resolveGitRoot } from '../../utils/git-run.js';
 import {
   modeLabel,
   normalizeMode,
@@ -23,12 +27,11 @@ import {
   phaseLabel,
   skillForModePhase,
   skillLabel,
-} from '../config/task-kind-layout.js';
-import { loadTaskStateFromFile } from '../config/task-state.js';
+} from '../runtime/tasks/task-kind-layout.js';
+import { loadTaskStateFromFile } from '../runtime/tasks/task-state.js';
 import {
   ensureWorkflowStateFile,
   getTaskList,
-  getWorkflowStatePath,
   loadWorkflowState,
   parseWorkflowTaskKind,
   saveWorkflowState,
@@ -36,9 +39,10 @@ import {
   workflowTaskKindErrorMessage,
   type WorkflowState,
   type WorkflowTaskEntry,
-  type WorkflowTaskKind,
-} from '../config/workflow-state.js';
+} from '../config/workflow-yaml-config.js';
+import type { WorkflowTaskKind } from '../domain/types.js';
 import { acquireWorkflowLock, WorkflowLockError } from '../runtime/workflow-lock.js';
+import type { HookCommandResult } from './result.js';
 
 export type WorkflowEntryOp =
   'get-active-changes' | 'append-active' | 'update-active' | 'rename-active' | 'delete-active';
@@ -80,9 +84,7 @@ export type WorkflowEntryArgs = {
   };
 };
 
-export type WorkflowEntryResult = {
-  exitCode: number;
-  message?: string;
+export type WorkflowEntryResult = HookCommandResult & {
   /** get-active-changes：完整条目 */
   tasks?: WorkflowTaskEntry[];
   /** get-active-changes：仅 task_id 列表 */
@@ -135,19 +137,12 @@ type VerifySpec = {
   taskKind: WorkflowTaskKind;
 };
 
-/** 解析主仓根：显式路径或 git toplevel */
+/** 解析主仓根：显式路径优先；否则解析 git 仓库根（utils 单点） */
 export function resolveRepoRoot(explicit?: string, cwd: string = process.cwd()): string | null {
   if (explicit) {
     return path.resolve(explicit);
   }
-  try {
-    return execFileSync('git', ['rev-parse', '--show-toplevel'], {
-      cwd,
-      encoding: 'utf-8',
-    }).trim();
-  } catch {
-    return null;
-  }
+  return resolveGitRoot(cwd);
 }
 
 /**
@@ -437,7 +432,6 @@ async function runGetActiveChanges(args: WorkflowEntryArgs): Promise<WorkflowEnt
     taskKind = requireKind(args.kind);
   } catch (err) {
     if (err instanceof WorkflowEntryParamError) {
-      console.error(`[workflow-entry] 阻断：${err.message}`);
       return { exitCode: 3, message: err.message };
     }
     throw err;
@@ -466,12 +460,11 @@ async function runGetActiveChanges(args: WorkflowEntryArgs): Promise<WorkflowEnt
   const tasks = needState ? sorted.filter((e) => hitIds.has(e.task_id)) : sorted;
 
   if (args.format === 'full') {
-    console.log(JSON.stringify(hit));
-    return { exitCode: 0, tasks, taskIds: hit.map((r) => r.task_id), rows: hit };
+    return { exitCode: 0, payload: hit, tasks, taskIds: hit.map((r) => r.task_id), rows: hit };
   }
 
-  console.log(JSON.stringify(tasks.map((e) => e.task_id)));
-  return { exitCode: 0, tasks, taskIds: tasks.map((e) => e.task_id) };
+  const taskIds = tasks.map((e) => e.task_id);
+  return { exitCode: 0, payload: taskIds, tasks, taskIds };
 }
 
 /**
@@ -508,10 +501,11 @@ export async function runWorkflowEntry(args: WorkflowEntryArgs): Promise<Workflo
     lock = await acquireWorkflowLock(repoRoot, args.skill, args.lockOptions);
   } catch (err) {
     if (err instanceof WorkflowLockError) {
-      console.error(`[polaris-flow] 阻断：${err.message}`);
-      console.error(`  锁内容: ${err.holder}`);
-      console.error(`  请手动检查 ${err.lockPath} 持有者后清理`);
-      return { exitCode: 1, message: err.message };
+      return {
+        exitCode: 1,
+        message: err.message,
+        lines: [`  锁内容: ${err.holder}`, `  请手动检查 ${err.lockPath} 持有者后清理`],
+      };
     }
     throw err;
   }
@@ -525,7 +519,6 @@ export async function runWorkflowEntry(args: WorkflowEntryArgs): Promise<Workflo
       applied = applyWorkflowOp(loaded, args);
     } catch (err) {
       if (err instanceof WorkflowEntryParamError) {
-        console.error(`[workflow-entry] 阻断：${err.message}`);
         return { exitCode: 3, message: err.message };
       }
       throw err;
@@ -535,21 +528,21 @@ export async function runWorkflowEntry(args: WorkflowEntryArgs): Promise<Workflo
 
     const ok = await verifyWorkflowFile(repoRoot, applied.verify);
     if (!ok) {
-      console.error(
-        `[workflow-entry] 写后校验失败(kind=${applied.verify.kind} val=${applied.verify.val})`,
-      );
-      console.error(
-        `[workflow-entry] 期望状态未在 workflow.yaml 中观察到,请人工检查 ${getWorkflowStatePath(repoRoot)}`,
-      );
-      return { exitCode: 2, message: '写后校验失败' };
+      return {
+        exitCode: 2,
+        message: `写后校验失败(kind=${applied.verify.kind} val=${applied.verify.val})`,
+        lines: [
+          `期望状态未在 workflow.yaml 中观察到,请人工检查 ${getWorkflowConfigPath(repoRoot)}`,
+        ],
+      };
     }
     if (applied.verifyNeg) {
       const negOk = await verifyWorkflowFile(repoRoot, applied.verifyNeg);
       if (!negOk) {
-        console.error(
-          `[workflow-entry] 写后校验失败(rename 后旧 task_id=${applied.verifyNeg.val} 仍存在)`,
-        );
-        return { exitCode: 2, message: '写后校验失败' };
+        return {
+          exitCode: 2,
+          message: `写后校验失败(rename 后旧 task_id=${applied.verifyNeg.val} 仍存在)`,
+        };
       }
     }
 

@@ -3,6 +3,7 @@
  * 供 hooks 安装、Pi extension 等多处复用。
  */
 import { readFile, writeFile } from 'fs/promises';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
 import path from 'path';
 
 import { ensureDir, fileExists } from './file-system.js';
@@ -50,7 +51,32 @@ export async function readJson<T>(filePath: string): Promise<T> {
   return JSON.parse(content) as T;
 }
 
-/** @deprecated 使用 readJson */
-export async function readJsonFile<T>(filePath: string): Promise<T> {
-  return readJson<T>(filePath);
+/**
+ * 同步版读对象：文件缺失或解析失败时返回空对象。
+ * 供同步 API（如全局项目注册表）使用，与 `readYamlObjectOrEmptySync` 同模式。
+ */
+export function readJsonObjectOrEmptySync(filePath: string): Record<string, unknown> {
+  if (!existsSync(filePath)) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * 同步版美化写入（2 空格缩进 + 末尾换行），必要时创建父目录。
+ */
+export function writeJsonPrettySync(filePath: string, value: unknown): void {
+  const dir = path.dirname(filePath);
+  if (!existsSync(dir)) {
+    mkdirSync(dir, { recursive: true });
+  }
+  writeFileSync(filePath, JSON.stringify(value, null, 2) + '\n', 'utf-8');
 }

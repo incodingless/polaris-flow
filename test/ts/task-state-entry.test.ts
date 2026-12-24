@@ -6,16 +6,15 @@ import os from 'os';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 
+import { getByPath, setByPath } from '../../src/utils/dotted-path.js';
 import {
   applyCompletePhase,
   applyEnterPhase,
   applyIdentity,
-  getByPath,
-  parseSetValue,
   resolveBlockStyle,
-  runTaskStateEntry,
-  setByPath,
-} from '../../src/core/hooks/task-state-entry.js';
+} from '../../src/core/runtime/tasks/phase-block.js';
+import { parseSetValue } from '../../src/core/runtime/tasks/parse-set-value.js';
+import { runTaskStateEntry } from '../../src/core/runtime/tasks/task-state-entry.js';
 
 async function tmpRepo(): Promise<string> {
   const dir = await import('fs/promises').then((fs) =>

@@ -9,7 +9,7 @@
 import path from 'path';
 import { readFile } from 'fs/promises';
 
-import { fileExists, readDir } from '../../utils/file-system.js';
+import { fileExists, readDirSafe } from '../../utils/file-system.js';
 import { resolveCliExecutable } from './npm.js';
 import { pinExpectation, type DependencySpec, type ProbeSpec } from './registry.js';
 
@@ -25,16 +25,6 @@ export type ProbeContext = {
   /** CLI 解析器注入，便于单测隔离本机 PATH */
   resolveCli?: (command: string) => string | null;
 };
-
-/** 读目录，不存在或不可读时返回空数组 */
-async function listDirSafe(dir: string): Promise<string[]> {
-  if (!(await fileExists(dir))) return [];
-  try {
-    return await readDir(dir);
-  } catch {
-    return [];
-  }
-}
 
 /**
  * Polaris 自身资产的已装判据。
@@ -73,11 +63,11 @@ export async function probeInSkillsDir(probe: ProbeSpec, skillsDir: string): Pro
       return false;
     }
     case 'skill-name': {
-      const entries = await listDirSafe(skillsDir);
+      const entries = await readDirSafe(skillsDir);
       return probe.names.some((name) => entries.includes(name));
     }
     case 'skill-prefix': {
-      const entries = await listDirSafe(skillsDir);
+      const entries = await readDirSafe(skillsDir);
       return entries.some((entry) => entry.startsWith(probe.prefix));
     }
     case 'skill-markers': {

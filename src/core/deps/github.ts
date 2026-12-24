@@ -7,7 +7,7 @@ import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
 
-import { compareVersions } from './version.js';
+import { compareVersions } from '../domain/version.js';
 
 /** clone 后的本地路径与解析版本 */
 export interface FetchResult {

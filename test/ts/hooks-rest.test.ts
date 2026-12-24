@@ -6,13 +6,13 @@ import os from 'os';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 
-import { runDraftCreate } from '../../src/core/hooks/draft-create.js';
-import { init as runTaskInit, finalize as runTaskFinalize } from '../../src/core/hooks/task.js';
-import { runTasksLint } from '../../src/core/hooks/tasks-lint.js';
+import { runDraftCreate } from '../../src/core/runtime/tasks/draft-create.js';
+import { init as runTaskInit, finalize as runTaskFinalize } from '../../src/core/runtime/tasks/task-init.js';
+import { runTasksLint } from '../../src/core/runtime/tasks/tasks-lint.js';
 import { runConstitutionValidity } from '../../src/core/hooks/constitution-validity.js';
 import { runHarnessSync } from '../../src/core/hooks/harness-sync.js';
 import { runWorkflowEntry } from '../../src/core/hooks/workflow-entry.js';
-import { runDeliveryCleanup } from '../../src/core/hooks/delivery-cleanup.js';
+import { runDeliveryCleanup } from '../../src/core/runtime/tasks/ship-cleanup.js';
 import {
   INTENTION_REQUIRED_SECTIONS,
   runIntentionValidate,

@@ -1,5 +1,5 @@
 /**
- * 子任务生命周期（core 实现）：split-children（拆分建子任务）与 finish-child（ship 收尾联动）。
+ * 子任务生命周期（hooks 域实现）：split-children（拆分建子任务）与 finish-child（ship 收尾联动）。
  *
  * - `createChildTasks`：specify 5.5.0 拆分出口调用（经 `split-children.mjs` 薄包装转发
  *   `polaris-flow split-children`）。子任务「出生即正式」—— 名字已在拆分清单里定好，直接
@@ -15,11 +15,12 @@
 import { mkdir, copyFile } from 'fs/promises';
 import path from 'path';
 
-import { loadTaskState, patchTaskState, type TaskState } from '../../config/task-state.js';
-import { runDeliveryCleanup } from '../../hooks/delivery-cleanup.js';
-import { init } from '../../hooks/task.js';
-import { runTaskStateEntry } from '../../hooks/task-state-entry.js';
+import { loadTaskState, patchTaskState, type TaskState } from './task-state.js';
+import { runDeliveryCleanup } from './ship-cleanup.js';
+import { init } from './task-init.js';
+import { runTaskStateEntry } from './task-state-entry.js';
 import { runWorkflowEntry } from '../../hooks/workflow-entry.js';
+import { getTaskArchiveDir, getTaskIntentionPath } from '../../config/polaris-paths.js';
 import { fileExists } from '../../../utils/file-system.js';
 import { localIso } from '../../../utils/time.js';
 
@@ -219,11 +220,11 @@ export async function createChildTasks(
 
 /** 归档父任务的 intention.md（拆分决策档案）到 `.polaris/archive/<parentId>/` */
 async function archiveParentIntention(repoRoot: string, parentId: string): Promise<void> {
-  const src = path.join(repoRoot, '.polaris', 'tasks', parentId, 'intention.md');
+  const src = getTaskIntentionPath(repoRoot, parentId);
   if (!(await fileExists(src))) {
     return;
   }
-  const archiveDir = path.join(repoRoot, '.polaris', 'archive', parentId);
+  const archiveDir = getTaskArchiveDir(repoRoot, parentId);
   await mkdir(archiveDir, { recursive: true });
   await copyFile(src, path.join(archiveDir, 'intention.md'));
 }

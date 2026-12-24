@@ -4,10 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import {
-  isConcreteVersion,
-  resolveDepUpdateAction,
-} from '../../src/core/update/dep-version.js';
+import { isConcreteVersion } from '../../src/core/domain/version.js';
+import { resolveDepUpdateAction } from '../../src/core/lifecycle/update/dep-version.js';
 
 describe('isConcreteVersion', () => {
   it('识别标准 semver 与带 v 前缀的版本', () => {

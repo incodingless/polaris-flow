@@ -8,12 +8,12 @@
  * 文件条目的 `path` 是**相对项目根的 posix 路径**，与产物表（`task-kind-layout.ts`
  * 的 `relPaths`）同形 —— 前端据此把文件归到阶段 Tab，两侧无需再对齐一次。
  */
+import type { WorkflowTaskKind } from '../../core/domain/types.js';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
-import { getTaskKindDir } from '../../core/assets/polaris-paths.js';
-import { getKindArtifacts } from '../../core/config/task-kind-layout.js';
-import type { WorkflowTaskKind } from '../../core/config/workflow-state.js';
+import { getTaskKindDir } from '../../core/config/polaris-paths.js';
+import { getKindArtifacts } from '../../core/runtime/tasks/task-kind-layout.js';
 import { countCheckboxes } from '../../core/runtime/tasks/tasks-checkbox.js';
 
 export type TaskFile = {

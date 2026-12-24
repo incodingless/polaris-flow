@@ -11,7 +11,7 @@ import {
   loadWorkflowState,
   parseWorkflowTaskKind,
   type WorkflowTaskKind,
-} from '../../src/core/config/workflow-state.js';
+} from '../../src/core/config/workflow-yaml-config.js';
 import {
   applyWorkflowOp,
   makeTaskEntry,

@@ -12,7 +12,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { loadI18n } from '../../src/commands/i18n/index.js';
-import { unregisterProject } from '../../src/core/runtime/managed-projects.js';
+import { unregisterProject } from '../../src/core/config/managed-projects.js';
 import { runRemove } from '../../src/commands/remove.js';
 
 const created: string[] = [];

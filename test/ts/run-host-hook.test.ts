@@ -8,7 +8,7 @@ import {
   createHostHookHandler,
   enrichHookResultWithPlatformId,
   type HostHookEventHandler,
-} from '../../src/commands/hooks/handler/host-hook-handler.js';
+} from '../../src/commands/runtime/handler/host-hook-handler.js';
 
 describe('enrichHookResultWithPlatformId', () => {
   it('写入 PLATFORM_ID 并合并 env', () => {

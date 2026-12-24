@@ -6,15 +6,15 @@ import { access, mkdtemp, readFile } from 'fs/promises';
 import os from 'os';
 import { describe, expect, it } from 'vitest';
 
-import { installPolarisForPlatform } from '../../src/core/install.js';
+import { installPolarisForPlatform } from '../../src/core/lifecycle/install/index.js';
 import {
   COMMAND_NAME_PREFIX_PLACEHOLDER,
   COMMAND_NAMESPACE_PLACEHOLDER,
   expandCommandNames,
   resolveCommandDest,
   resolveCommandNamespace,
-} from '../../src/core/install/commands.js';
-import { SKILL_NAME_PREFIX_PLACEHOLDER } from '../../src/core/install/skills.js';
+} from '../../src/core/platform/commands.js';
+import { SKILL_NAME_PREFIX_PLACEHOLDER } from '../../src/core/platform/skills.js';
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
 
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;
@@ -56,10 +56,7 @@ describe('installPolarisForPlatform commands', () => {
       const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-cmd-claude-'));
       await installPolarisForPlatform(tmpDir, claude, true, 'zh', 'project');
 
-      const command = await readFile(
-        path.join(tmpDir, '.claude/commands/psfl/flow.md'),
-        'utf-8',
-      );
+      const command = await readFile(path.join(tmpDir, '.claude/commands/psfl/flow.md'), 'utf-8');
 
       expect(command).not.toContain(SKILL_NAME_PREFIX_PLACEHOLDER);
       for (const skill of referencedSkills.nested) {
@@ -95,10 +92,7 @@ describe('installPolarisForPlatform commands', () => {
         await readFile(path.join(tmpDir, '.claude/commands/psfl/prd/readiness.md'), 'utf-8'),
       ).toContain('polaris:prd:readiness');
       // prd 族级命令与同族子目录命令同级共存（同 prototype 形态）
-      const prdEntry = await readFile(
-        path.join(tmpDir, '.claude/commands/psfl/prd.md'),
-        'utf-8',
-      );
+      const prdEntry = await readFile(path.join(tmpDir, '.claude/commands/psfl/prd.md'), 'utf-8');
       expect(prdEntry).toContain('polaris:prd:discovery');
       expect(prdEntry).toContain('/psfl:prd');
       // discovery 已迁移为族级命令，原分类子目录文件不得再落盘
@@ -151,10 +145,7 @@ describe('installPolarisForPlatform commands', () => {
       await installPolarisForPlatform(tmpDir, trae, true, 'zh', 'project');
 
       // 命名空间目录保留；入口命令落到 psfl/flow.md
-      const command = await readFile(
-        path.join(tmpDir, '.trae/commands/psfl/flow.md'),
-        'utf-8',
-      );
+      const command = await readFile(path.join(tmpDir, '.trae/commands/psfl/flow.md'), 'utf-8');
 
       expect(command).not.toContain(SKILL_NAME_PREFIX_PLACEHOLDER);
       expect(command).not.toContain(COMMAND_NAME_PREFIX_PLACEHOLDER);
@@ -168,9 +159,7 @@ describe('installPolarisForPlatform commands', () => {
       expect(command).toContain('name: flow'); // 顶层无分类，{{CMD_NS}} 展开为空
       expect(command).not.toContain('/psfl/');
       // 0.9.1 的 flat 顶层文件不得残留
-      await expect(
-        access(path.join(tmpDir, '.trae/commands/psfl-flow.md')),
-      ).rejects.toThrow();
+      await expect(access(path.join(tmpDir, '.trae/commands/psfl-flow.md'))).rejects.toThrow();
 
       // 分类压进文件名、psfl/ 下不建子目录；{{CMD_NS}} 把分类带回 name
       const normal = await readFile(
@@ -207,10 +196,7 @@ describe('installPolarisForPlatform commands', () => {
       const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-cmd-trae-cn-'));
       await installPolarisForPlatform(tmpDir, traeCn, true, 'zh', 'project');
 
-      const command = await readFile(
-        path.join(tmpDir, '.trae/commands/psfl/flow.md'),
-        'utf-8',
-      );
+      const command = await readFile(path.join(tmpDir, '.trae/commands/psfl/flow.md'), 'utf-8');
       expect(command).toContain('/psfl:flow');
       expect(command).toContain('name: flow');
       expect(command).toContain('polaris-coding-specify');
@@ -232,10 +218,7 @@ describe('installPolarisForPlatform commands', () => {
       await installPolarisForPlatform(tmpDir, cursor, true, 'zh', 'project');
 
       // 入口命令：Cursor CLI 只读 .cursor/commands/ 顶层 .md，故落盘为 psfl-flow.md
-      const command = await readFile(
-        path.join(tmpDir, '.cursor/commands/psfl-flow.md'),
-        'utf-8',
-      );
+      const command = await readFile(path.join(tmpDir, '.cursor/commands/psfl-flow.md'), 'utf-8');
       expect(command).not.toContain(SKILL_NAME_PREFIX_PLACEHOLDER);
       expect(command).not.toContain(COMMAND_NAME_PREFIX_PLACEHOLDER);
       // cursor 的 skillsLayout 仍是 nested → 正文里的技能名仍展开为冒号形式
@@ -273,10 +256,7 @@ describe('installPolarisForPlatform commands', () => {
       ).toContain('/psfl-testing-create-testcase');
       // acceptance.md 同样扁平化，testing 族三个命令（create-testcase / acceptance / review-testcase）互不覆盖
       expect(
-        await readFile(
-          path.join(tmpDir, '.cursor/commands/psfl-testing-acceptance.md'),
-          'utf-8',
-        ),
+        await readFile(path.join(tmpDir, '.cursor/commands/psfl-testing-acceptance.md'), 'utf-8'),
       ).toContain('/psfl-testing-acceptance');
       // 族级命令 prototype.md 扁平化为 psfl-prototype.md，与子目录命令互不覆盖
       expect(
@@ -286,9 +266,9 @@ describe('installPolarisForPlatform commands', () => {
         await readFile(path.join(tmpDir, '.cursor/commands/psfl-prototype-review.md'), 'utf-8'),
       ).toContain('/psfl-prototype-review');
       // prd 族级命令同理：psfl-prd.md 与 psfl-prd-readiness.md 并存
-      expect(
-        await readFile(path.join(tmpDir, '.cursor/commands/psfl-prd.md'), 'utf-8'),
-      ).toContain('/psfl-prd');
+      expect(await readFile(path.join(tmpDir, '.cursor/commands/psfl-prd.md'), 'utf-8')).toContain(
+        '/psfl-prd',
+      );
       await expect(
         access(path.join(tmpDir, '.cursor/commands/psfl-prd-discovery.md')),
       ).rejects.toThrow();
@@ -312,9 +292,7 @@ describe('resolveCommandDest', () => {
     expect(resolveCommandDest('testing/create-testcase.md', 'flat')).toBe(
       'psfl-testing-create-testcase.md',
     );
-    expect(resolveCommandDest('testing/acceptance.md', 'flat')).toBe(
-      'psfl-testing-acceptance.md',
-    );
+    expect(resolveCommandDest('testing/acceptance.md', 'flat')).toBe('psfl-testing-acceptance.md');
   });
 
   it('namespaced-flat：分类压进文件名，但不带 psfl- 前缀（命名空间由命令根提供）', () => {
@@ -516,10 +494,7 @@ describe('debug 族技能安装', () => {
       expect(hardStops).toContain('polaris:coding:intake');
       expect(hardStops).toContain('准入检查');
       expect(hardStops).not.toContain('需求三要素'); // 旧口径不得回流
-      const flowCmd = await readFile(
-        path.join(tmpDir, '.claude/commands/psfl/flow.md'),
-        'utf-8',
-      );
+      const flowCmd = await readFile(path.join(tmpDir, '.claude/commands/psfl/flow.md'), 'utf-8');
       expect(flowCmd).toContain('不做**任何需求预检或质量判断');
     },
   );

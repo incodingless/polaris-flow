@@ -16,8 +16,8 @@ import {
   loadTaskState,
   patchTaskState,
   saveTaskState,
-} from '../../src/core/config/task-state.js';
-import { getTaskStatePath } from '../../src/core/assets/polaris-paths.js';
+} from '../../src/core/runtime/tasks/task-state.js';
+import { getTaskStatePath } from '../../src/core/config/polaris-paths.js';
 
 describe('task-state', () => {
   it('createDefaultTaskState 含新结构骨架', () => {

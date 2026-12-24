@@ -6,6 +6,7 @@
  * assets/shared/mcps/（每个 *.json 顶层含 mcpServers，如 codegraph）。init 每次运行
  * 都执行本合并：同名 server 以资产模板覆盖（声明随资产版本走），其余既有条目原样保留。
  */
+import type { InstallScope } from '../../domain/types.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -13,7 +14,6 @@ import { getSharedDir } from '../../assets/manifest.js';
 import { readJsonObjectOrEmpty, writeJsonPretty } from '../../../utils/json-io.js';
 import { fileExists } from '../../../utils/file-system.js';
 import type { Platform } from '../platforms.js';
-import type { InstallScope } from '../../config/polaris-project-config.js';
 
 /** 需要写项目级 MCP 配置的平台 id（Trae / Trae-CN 是唯一读 `.trae/mcp.json` 的宿主） */
 const TRAE_MCP_PLATFORM_IDS = new Set(['trae', 'trae-cn']);

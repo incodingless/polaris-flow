@@ -9,6 +9,7 @@ import path from 'path';
 import os from 'os';
 
 import { t, tf } from './i18n/index.js';
+import { DEFAULT_LANGUAGE } from '../core/domain/languages.js';
 import {
   InitPromptOptions,
   buildInstallPlans,
@@ -18,14 +19,12 @@ import {
   selectScope,
 } from './prompts.js';
 import { isGitRepository, initRepo, type MainBranch } from '../core/integrations/git/git-init.js';
-import { ensureAgentsMdCodegraphRule } from '../core/platform/rule/rule.js';
-import { detectPlatforms, getBaseDir } from '../core/integrations/detect.js';
+import { ensureAgentsMdCodegraphRule } from '../core/platform/context/rule.js';
+import { detectPlatforms, getBaseDir } from '../core/platform/detect.js';
 import {
   DEPENDENCIES,
-  localPathComponentIds,
   pinExpectation,
   resolveInstallerId,
-  type DependencyRequiredness,
   type DependencySpec,
 } from '../core/deps/registry.js';
 import {
@@ -42,53 +41,39 @@ import {
   type InstallSourceEntry,
   initPolarisConfig,
   installPolarisForPlatform,
-} from '../core/install.js';
+} from '../core/lifecycle/install/index.js';
 import {
   resolveCliExecutable,
   isUserLevelCliExecutable,
   formatUserCliPathHint,
 } from '../core/deps/npm.js';
-import { getAssetsDir, getGlobalPolarisConfigSrc } from '../core/assets/manifest.js';
-import { registerProject } from '../core/runtime/managed-projects.js';
-import { getGlobalPolarisConfigPath } from '../core/assets/polaris-paths.js';
+import { getAssetsDir } from '../core/assets/manifest.js';
+import { registerProject } from '../core/config/managed-projects.js';
+import { getGlobalPolarisConfigPath } from '../core/config/polaris-paths.js';
 import { getPlatformContextDir } from '../core/platform/platforms.js';
-import { resolveHooksConfigPath } from '../core/install/hooks.js';
-import { bold, dim, cyan, green, yellow, red, blue, drawBox } from '../utils/color.js';
-import {
-  loadPolarisConfig,
-  type InstallScope,
-  type Languages,
-} from '../core/config/polaris-project-config.js';
 import {
   initializePolarisCommonLayout,
+  resolveHooksConfigPath,
   type WorktreeContainerResult,
-} from '../core/install/layout.js';
-import { getWorktreeRoot } from '../core/assets/polaris-paths.js';
-import { fileExists } from '../utils/file-system.js';
-import { localIso } from '../utils/time.js';
-import { removeYamlTopLevelKeys, writeYamlFromTemplate } from '../utils/yaml-io.js';
+} from '../core/lifecycle/install/index.js';
+import { bold, dim, cyan, green, yellow, red, blue, drawBox } from '../utils/color.js';
+import type { InstallScope } from '../core/domain/types.js';
+import { loadPolarisConfig, type Languages } from '../core/config/project-config.js';
+import { getWorktreeRoot } from '../core/config/polaris-paths.js';
 import { loadManifestConfig } from '../core/assets/manifest.js';
-import { readInstallSectionFromFile } from '../core/install/channels.js';
-import { getCurrentVersion } from '../core/deps/version.js';
+import { resolveInstallChannelConfig, type InstallChannelConfig } from '../core/deps/channels.js';
+import { getCurrentVersion } from '../core/lifecycle/version.js';
+import {
+  classifyInitSummary,
+  type InitPlatformResult,
+  type InstallStatus,
+} from '../core/lifecycle/install/init-summary.js';
+import { generatePolarisGlobalConfig } from '../core/config/global-config.js';
+import { evaluateRootGuard } from '../core/lifecycle/install/root-guard.js';
 
-type InstallStatus = 'installed' | 'skipped' | 'failed';
-
-export type InitPlatformResult = {
-  baseDir: string;
-  platformId: string;
-  platformName: string;
-  /**
-   * 外部依赖的安装状态，键为 registry 的 depId。
-   * Polaris 自身不在此列——它按平台分发资产，状态见 `polaris` 字段。
-   */
-  dependencies: Record<string, InstallStatus>;
-  polaris: InstallStatus;
-  skills: { copied: number; skipped: number };
-  commands: { copied: number; skipped: number };
-  agents: { copied: number; skipped: number };
-  rules: { copied: number; skipped: number };
-  hooks: { installed: boolean; reason?: string };
-};
+export type { InitPlatformResult } from '../core/lifecycle/install/init-summary.js';
+// cli 层经此处取 --local-path 解析，不直连 core
+export { parseLocalPathPairs } from '../core/deps/channels.js';
 
 /**
  * init 对项目 git 仓库的处理结果：initialized = 本步代建成功；existing = 已是 git 仓库；
@@ -111,48 +96,6 @@ export type InitResult = {
   /** 未选任何平台时提前返回，此时还没走到 git 处理，字段缺省 */
   git?: GitInitState;
 };
-
-/**
- * 汇总分类。
- *
- * 失败按依赖重要度分组：`required` 缺失视为安装失败，`recommended` / `optional`
- * 缺失只提示——这个分级来自登记表，不再藏在各组件自己的代码分支里。
- */
-export function classifyInitSummary(results: InitPlatformResult[]): {
-  installed: InitPlatformResult[];
-  skipped: InitPlatformResult[];
-  requiredFailed: DependencySpec[];
-  recommendedFailed: DependencySpec[];
-  optionalFailed: DependencySpec[];
-  polarisFailed: InitPlatformResult[];
-} {
-  const failedIds = new Set<string>();
-  for (const result of results) {
-    for (const [id, status] of Object.entries(result.dependencies)) {
-      if (status === 'failed') failedIds.add(id);
-    }
-  }
-
-  const byLevel = (level: DependencyRequiredness): DependencySpec[] =>
-    DEPENDENCIES.filter((dep) => dep.requiredness === level && failedIds.has(dep.id));
-
-  return {
-    installed: results.filter(
-      (r) =>
-        r.polaris === 'installed' ||
-        Object.values(r.dependencies).some((status) => status === 'installed'),
-    ),
-    skipped: results.filter(
-      (r) =>
-        r.polaris === 'skipped' &&
-        Object.values(r.dependencies).every((status) => status === 'skipped'),
-    ),
-    requiredFailed: byLevel('required'),
-    recommendedFailed: byLevel('recommended'),
-    optionalFailed: byLevel('optional'),
-    polarisFailed: results.filter((r) => r.polaris === 'failed'),
-  };
-}
 
 type Logger = (message: string) => void;
 
@@ -182,24 +125,14 @@ function createLogger(json: boolean): Logger {
  * - 附带技能 → 声明里的钉值（tag 或 commit SHA），那是它唯一有意义的「哪一版」
  * - 其余 → 解析出的可比版本；不可比占位符（0.0.0 / local / fetched）返回空串
  */
-async function recordedVersion(spec: DependencySpec, outcome: DependencyOutcome): Promise<string> {
+async function recordedVersion(
+  spec: DependencySpec,
+  outcome: DependencyOutcome,
+  channel: InstallChannelConfig,
+): Promise<string> {
   if (outcome.status !== 'installed') return '';
   if (spec.method.kind === 'github-copy') return pinExpectation(spec.method);
-  return (await resolveDependencyVersion(spec, outcome)) ?? '';
-}
-
-/**
- * root 拦截判定（纯函数，便于单测）。
- * @param uid `process.getuid()` 的结果；Windows 上为 undefined
- * @param allowRoot `POLARIS_ALLOW_ROOT` 环境变量值
- * @returns 'block' 表示拒绝执行
- */
-export function evaluateRootGuard(
-  uid: number | undefined,
-  allowRoot: string | undefined,
-): 'allow' | 'block' {
-  if (uid !== 0) return 'allow';
-  return allowRoot === '1' ? 'allow' : 'block';
+  return (await resolveDependencyVersion(spec, outcome, channel)) ?? '';
 }
 
 /**
@@ -376,7 +309,7 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
   const projectPath = path.resolve(rawPath || process.cwd());
   // 交互输出语言默认中文；--lang 显式传 en/zh 时跟随。不传时不能落到 t() 的 en 兜底，
   // 否则 init 的 banner / 范围提问 / 语言提问全变英文（与「help 默认中文」的口径不一致）
-  const langHint = options.lang ?? 'zh';
+  const langHint = options.lang ?? DEFAULT_LANGUAGE;
 
   if (!options.json) {
     log(`\n${POLARIS_BANNER}`);
@@ -467,6 +400,14 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
   };
 
   // --- 1. 获取外部依赖（登记表驱动）---
+  // 三 flag（--github-mirror / --npm-registry / --local-path）在 CLI 层解析进 options 后，
+  // 在这里 resolve **一次**得到唯一一份通道配置，贯穿传给所有依赖获取入口——
+  // 保证探测与安装共用同一仓库源（latest-version.ts 的不变量）。
+  const channel = await resolveInstallChannelConfig({
+    githubMirror: options.githubMirror,
+    npmRegistry: options.npmRegistry,
+    localPaths: options.localPaths,
+  });
   // 逐条走 registry 声明的 installer。新增依赖只需改登记表，本段代码不变。
   for (const spec of DEPENDENCIES) {
     if (!plans.some((plan) => isAcquireNeeded(spec, plan))) {
@@ -476,7 +417,7 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
     }
 
     log(`\n  ${blue('⏳')} ${bold(spec.label)}...`);
-    const outcome = await acquireDependency(spec, { projectPath, scope, platforms });
+    const outcome = await acquireDependency(spec, { projectPath, scope, platforms, channel });
     acquireOutcomes[spec.id] = outcome;
     log(`  ${statusSymbol(outcome.status)}  ${spec.label} ${statusLabel(outcome.status, lang)}`);
 
@@ -487,16 +428,14 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
       }
     }
     if (outcome.status === 'failed') {
-      log(
-        `  ${dim('↳ 本地已有副本仍会安装。手动重试：POLARIS_GITHUB_MIRROR=<镜像> polaris init')}`,
-      );
+      log(`  ${dim('↳ ' + t(lang, 'depAcquireFailedHint'))}`);
     }
 
     // 每条依赖都记录结果（含附带技能）：这是「本目录装了什么」的唯一依据，
     // 失败也记 status——否则无法区分「没装过」与「装了但当时失败」
     installSources.push({
       id: spec.id,
-      version: await recordedVersion(spec, outcome),
+      version: await recordedVersion(spec, outcome, channel),
       status: outcome.status,
     });
   }
@@ -697,57 +636,4 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
 
 export async function initCommand(projectPath: string, options: InitPromptOptions): Promise<void> {
   await runInit(projectPath, options);
-}
-
-/** 全局配置里已废弃的顶层键：旧版本曾在此写已装组件，与项目级 install-state 重复且会冻结 */
-const DEPRECATED_GLOBAL_CONFIG_KEYS = ['plugins'] as const;
-
-/**
- * 基于 polaris.example.yaml 生成全局 `~/.polaris/polaris.yaml`。
- *
- * 只写**框架级配置**（version / install-time / 安装通道）。这里不记录已装组件——
- * 组件按作用域落在各项目，记录在项目的 `.polaris/install-state.json`；
- * 全局配置记项目级组件会造成「全局写一份、项目写一份」的假多源。
- *
- * @param polarisGlobalConfigPath 全局配置路径
- * @param overwrite 为 true 时即使文件已存在也按模板重写
- */
-async function generatePolarisGlobalConfig(
-  polarisGlobalConfigPath: string,
-  overwrite: boolean = false,
-): Promise<void> {
-  const existed = await fileExists(polarisGlobalConfigPath);
-  if (!overwrite && existed) {
-    // 旧版本写进去的 plugins 段会一直留在用户机器上（含 `superpowers: failed` 这类
-    // 把状态当版本的数据），顺手清掉；其余内容与注释不动
-    await removeYamlTopLevelKeys(polarisGlobalConfigPath, DEPRECATED_GLOBAL_CONFIG_KEYS);
-    return;
-  }
-
-  // overwrite 重写时保留既有 install: 段（install.sh/ps1 预种或用户手配的镜像/本地目录，
-  // 不能随模板重置而丢失）
-  const existingInstall = existed
-    ? await readInstallSectionFromFile(polarisGlobalConfigPath)
-    : null;
-
-  // 始终从模板读，避免 overwrite 时读到旧目标
-  await writeYamlFromTemplate(getGlobalPolarisConfigSrc(), polarisGlobalConfigPath, {
-    keepComments: true,
-    transform: (doc) => {
-      doc.set('version', '0.1.0');
-      doc.set('install-time', localIso());
-      // 模板已不含 plugins；旧文件重写时也一并抹掉残留
-      for (const key of DEPRECATED_GLOBAL_CONFIG_KEYS) {
-        if (doc.has(key)) doc.delete(key);
-      }
-      if (existingInstall) {
-        doc.setIn(['install', 'github-mirror'], existingInstall.githubMirror ?? '');
-        doc.setIn(['install', 'npm-registry'], existingInstall.npmRegistry ?? '');
-        // 组件清单从登记表派生：新增依赖自动获得 install.local-paths.<id> 配置位
-        for (const id of localPathComponentIds()) {
-          doc.setIn(['install', 'local-paths', id], existingInstall.localPaths[id] ?? '');
-        }
-      }
-    },
-  });
 }

@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   findUserHomeInPasswd,
   getPolarisHomeDir,
-} from '../../src/core/assets/polaris-paths.js';
+} from '../../src/core/config/polaris-paths.js';
 
 const PASSWD_SAMPLE = [
   'root:x:0:0:root:/var/root:/bin/sh',

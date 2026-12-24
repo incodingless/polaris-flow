@@ -6,14 +6,17 @@ import { mkdir, mkdtemp, access, readFile, writeFile } from 'fs/promises';
 import os from 'os';
 import { describe, expect, it } from 'vitest';
 
-import { copyPolarisSkillsForPlatform, installPolarisForPlatform } from '../../src/core/install.js';
+import {
+  copyPolarisSkillsForPlatform,
+  installPolarisForPlatform,
+} from '../../src/core/lifecycle/install/index.js';
 import {
   applySkillNamePrefix,
   findSkillAssetRefViolations,
   resolveSkillNamePrefix,
   SKILL_NAME_PREFIX_PLACEHOLDER,
   validateSkillAssetsNoCrossSkillParentRefs,
-} from '../../src/core/install/skills.js';
+} from '../../src/core/platform/skills.js';
 import { readAssets, type Assets } from '../../src/core/assets/manifest.js';
 import { isBundledSkillPresent } from '../../src/core/integrations/bundled-skills.js';
 import {

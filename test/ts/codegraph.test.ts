@@ -3,6 +3,7 @@
  *
  * 三条获取通道全部换成桩（npm 通道按参数判定失败，git / 本地目录通道直接失败），
  * 唯一自变量是 `resolveCliExecutable`——它代表「机器上是否已有 CLI」。
+ * 通道配置不再由安装器内部 resolve，由调用方必填传入（见 AcquireContext.channel）。
  *
  * 重点回归两件事：
  * - 升级失败时不能报 installed，否则 update 会把没装上的版本写进 install-state，
@@ -20,17 +21,18 @@ const {
   execFileSyncMock,
   resolveCliExecutableMock,
   resolveCliInstallTargetMock,
-  channelConfigMock,
   gitChannelMock,
   localChannelMock,
 } = vi.hoisted(() => ({
   execFileSyncMock: vi.fn(),
   resolveCliExecutableMock: vi.fn(),
   resolveCliInstallTargetMock: vi.fn(),
-  channelConfigMock: vi.fn(),
   gitChannelMock: vi.fn(),
   localChannelMock: vi.fn(),
 }));
+
+/** 测试用的空通道配置：installCodegraph 必填第三参 */
+const CHANNEL = { localPaths: {} } as const;
 
 vi.mock('child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('child_process')>();
@@ -46,13 +48,8 @@ vi.mock('../../src/core/deps/npm.js', async (importOriginal) => {
   };
 });
 
-vi.mock('../../src/core/install/channels.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/core/install/channels.js')>();
-  return { ...actual, resolveInstallChannelConfig: channelConfigMock };
-});
-
-vi.mock('../../src/core/install/cli-installer.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/core/install/cli-installer.js')>();
+vi.mock('../../src/core/deps/cli-installer.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/core/deps/cli-installer.js')>();
   return {
     ...actual,
     installCliFromGitRepo: gitChannelMock,
@@ -85,7 +82,6 @@ describe('installCodegraph 的 CLI 获取语义', () => {
     vi.clearAllMocks();
     projectPath = await makeProject(false);
     resolveCliInstallTargetMock.mockReturnValue({ kind: 'global' });
-    channelConfigMock.mockResolvedValue({ localPaths: {} });
     gitChannelMock.mockResolvedValue(false);
     localChannelMock.mockReturnValue(false);
     execFileSyncMock.mockImplementation((_command: string, rawArgs?: unknown) => {
@@ -105,14 +101,18 @@ describe('installCodegraph 的 CLI 获取语义', () => {
   it('无索引 + CLI 已装 + 未要求升级：不发起全局安装，只建索引', async () => {
     resolveCliExecutableMock.mockReturnValue('/usr/local/bin/codegraph');
 
-    await expect(installCodegraph(projectPath, 'project', true, false)).resolves.toBe('installed');
+    await expect(installCodegraph(projectPath, 'project', CHANNEL, true, false)).resolves.toBe(
+      'installed',
+    );
     expect(npmGlobalInstallAttempted()).toBe(false);
   });
 
   it('无索引 + CLI 已装 + 要求升级 + 三通道全失败：报 failed 并确实尝试过升级', async () => {
     resolveCliExecutableMock.mockReturnValue('/usr/local/bin/codegraph');
 
-    await expect(installCodegraph(projectPath, 'project', true, true)).resolves.toBe('failed');
+    await expect(installCodegraph(projectPath, 'project', CHANNEL, true, true)).resolves.toBe(
+      'failed',
+    );
     expect(npmGlobalInstallAttempted()).toBe(true);
   });
 
@@ -121,7 +121,9 @@ describe('installCodegraph 的 CLI 获取语义', () => {
     projectPath = await makeProject(true);
     resolveCliExecutableMock.mockReturnValue('/usr/local/bin/codegraph');
 
-    await expect(installCodegraph(projectPath, 'project', true, true)).resolves.toBe('failed');
+    await expect(installCodegraph(projectPath, 'project', CHANNEL, true, true)).resolves.toBe(
+      'failed',
+    );
     expect(npmGlobalInstallAttempted()).toBe(true);
   });
 
@@ -130,13 +132,17 @@ describe('installCodegraph 的 CLI 获取语义', () => {
     projectPath = await makeProject(true);
     resolveCliExecutableMock.mockReturnValue('/usr/local/bin/codegraph');
 
-    await expect(installCodegraph(projectPath, 'project', true, false)).resolves.toBe('skipped');
+    await expect(installCodegraph(projectPath, 'project', CHANNEL, true, false)).resolves.toBe(
+      'skipped',
+    );
     expect(npmGlobalInstallAttempted()).toBe(false);
   });
 
   it('CLI 未装且三通道全失败：报 failed', async () => {
     resolveCliExecutableMock.mockReturnValue(null);
 
-    await expect(installCodegraph(projectPath, 'project', true, false)).resolves.toBe('failed');
+    await expect(installCodegraph(projectPath, 'project', CHANNEL, true, false)).resolves.toBe(
+      'failed',
+    );
   });
 });

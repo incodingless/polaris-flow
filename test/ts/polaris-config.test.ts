@@ -13,7 +13,7 @@ import {
   loadPolarisConfig,
   normalizePolarisConfig,
   resolveReviewAgentModel,
-} from '../../src/core/config/polaris-project-config.js';
+} from '../../src/core/config/project-config.js';
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
 
 describe('polaris-project-config', () => {

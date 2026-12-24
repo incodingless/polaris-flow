@@ -4,16 +4,27 @@
  * - `polaris-flow`：hooks/scripts 运行时命令
  */
 import { Command } from 'commander';
+import path from 'path';
 import { createRequire } from 'module';
 
-import { loadI18n, resolveProjectLanguage, t } from '../commands/i18n/index.js';
-import type { Languages } from '../core/config/polaris-project-config.js';
-import { resolveCliEntry } from './resolve-entry.js';
+import { loadI18n, resolveProjectLanguage, t, type Languages } from '../commands/i18n/index.js';
 import { registerUserCommands } from './register-user-commands.js';
 import { registerRuntimeCommands } from './register-runtime-commands.js';
 
 const require = createRequire(import.meta.url);
 const { version } = require('../../package.json');
+
+/** 当前 CLI 入口名：`polaris`（用户面）或 `polaris-flow`（hooks/scripts 运行时） */
+type CliEntryName = 'polaris' | 'polaris-flow';
+
+/** 根据 argv[1] 的 basename 判定入口（兼容 .js / 无后缀 symlink） */
+function resolveCliEntry(argv1: string = process.argv[1] ?? ''): CliEntryName {
+  const base = path.basename(argv1).replace(/\.(js|mjs|cjs|ts)$/i, '');
+  if (base === 'polaris-flow' || base.startsWith('polaris-flow')) {
+    return 'polaris-flow';
+  }
+  return 'polaris';
+}
 
 /**
  * 把 Commander 内置的 help 段标题与固定提示语替换为当前语言。

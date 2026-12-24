@@ -6,7 +6,7 @@ import os from 'os';
 import { mkdir, rm, writeFile } from 'fs/promises';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 
-import { detectPlatforms, hasSkills } from '../../src/core/integrations/detect.js';
+import { detectPlatforms, hasSkills } from '../../src/core/platform/detect.js';
 
 describe('hasSkills', () => {
   const projectRoot = path.join(process.cwd(), '.tmp-detect-test');

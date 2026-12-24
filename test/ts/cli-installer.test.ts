@@ -6,8 +6,8 @@ import path from 'path';
 import os from 'os';
 import { describe, expect, it } from 'vitest';
 
-import { buildLocalInstallArgs, buildNpmGlobalInstallArgs } from '../../src/core/install/cli-installer.js';
-import { getUserCliBinDir } from '../../src/core/assets/polaris-paths.js';
+import { buildLocalInstallArgs, buildNpmGlobalInstallArgs } from '../../src/core/deps/cli-installer.js';
+import { getUserCliBinDir } from '../../src/core/config/polaris-paths.js';
 import { formatUserCliPathHint, isUserLevelCliExecutable } from '../../src/core/deps/npm.js';
 
 describe('buildNpmGlobalInstallArgs', () => {

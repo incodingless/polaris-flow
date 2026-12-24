@@ -22,8 +22,8 @@ import {
   loadWorkflowState,
   saveWorkflowState,
   type WorkflowState,
-} from '../../src/core/config/workflow-state.js';
-import { runDeliveryCleanup } from '../../src/core/hooks/delivery-cleanup.js';
+} from '../../src/core/config/workflow-yaml-config.js';
+import { runDeliveryCleanup } from '../../src/core/runtime/tasks/ship-cleanup.js';
 
 const exists = async (p: string): Promise<boolean> =>
   stat(p).then(
@@ -48,9 +48,7 @@ async function makeRepo(kind: 'coding' | 'debug' | 'testcase' | 'prototype'): Pr
 
   const state = emptyWorkflowState() as WorkflowState;
   const key = `${kind}_tasks` as keyof WorkflowState;
-  (state[key] as unknown[]) = [
-    { task_id: taskId, worktree_path: '', started_at: '', channel: '' },
-  ];
+  (state[key] as unknown[]) = [{ task_id: taskId, worktree_path: '', started_at: '', channel: '' }];
   await saveWorkflowState(root, state);
   return { root, taskId, taskDir };
 }
@@ -132,12 +130,8 @@ describe('runDeliveryCleanup', () => {
       'utf-8',
     );
     const state = emptyWorkflowState() as WorkflowState;
-    state.coding_tasks = [
-      { task_id: taskId, worktree_path: '', started_at: '', channel: '' },
-    ];
-    state.debug_tasks = [
-      { task_id: taskId, worktree_path: '', started_at: '', channel: '' },
-    ];
+    state.coding_tasks = [{ task_id: taskId, worktree_path: '', started_at: '', channel: '' }];
+    state.debug_tasks = [{ task_id: taskId, worktree_path: '', started_at: '', channel: '' }];
     await saveWorkflowState(root, state);
 
     const res = await runDeliveryCleanup(taskId, root, 'coding');
@@ -168,7 +162,7 @@ describe('runDeliveryCleanup', () => {
 describe('planDeliveryCleanup', () => {
   it('给出将删除的路径与将移除的条目，且不执行任何删除', async () => {
     const repo = await makeRepo('coding');
-    const { planDeliveryCleanup } = await import('../../src/core/hooks/delivery-cleanup.js');
+    const { planDeliveryCleanup } = await import('../../src/core/runtime/tasks/ship-cleanup.js');
 
     const plan = await planDeliveryCleanup(repo.taskId, repo.root, 'coding');
     expect(plan.ok).toBe(true);
@@ -184,7 +178,7 @@ describe('planDeliveryCleanup', () => {
 
   it('传错 kind 时预演就失败（把错误挡在执行之前）', async () => {
     const dbg = await makeRepo('debug');
-    const { planDeliveryCleanup } = await import('../../src/core/hooks/delivery-cleanup.js');
+    const { planDeliveryCleanup } = await import('../../src/core/runtime/tasks/ship-cleanup.js');
     const plan = await planDeliveryCleanup(dbg.taskId, dbg.root, 'coding');
     expect(plan.ok).toBe(false);
     if (!plan.ok) expect(plan.message).toMatch(/debug/);

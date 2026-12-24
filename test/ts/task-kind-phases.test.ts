@@ -37,8 +37,8 @@ import {
   skillForPhase,
   writablePhaseList,
   type TaskKindLayout,
-} from '../../src/core/config/task-kind-layout.js';
-import { WORKFLOW_TASK_KINDS } from '../../src/core/config/workflow-state.js';
+} from '../../src/core/runtime/tasks/task-kind-layout.js';
+import { WORKFLOW_TASK_KINDS } from '../../src/core/config/workflow-yaml-config.js';
 import { getTaskStateTemplateSrc } from '../../src/core/assets/manifest.js';
 
 /** 契约 §五 的 phase 序列（主序列，不含旁路） */

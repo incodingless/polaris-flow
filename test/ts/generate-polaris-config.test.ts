@@ -7,8 +7,8 @@ import { mkdtemp, readFile, writeFile, mkdir } from 'fs/promises';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
-import { generatePolarisConfig } from '../../src/core/install.js';
-import { getPolarisConfigPath, getWorktreeRoot } from '../../src/core/assets/polaris-paths.js';
+import { generatePolarisConfig } from '../../src/core/lifecycle/install/index.js';
+import { getPolarisConfigPath, getWorktreeRoot } from '../../src/core/config/polaris-paths.js';
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
 
 function platformById(id: string) {

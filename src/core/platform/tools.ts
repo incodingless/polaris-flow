@@ -3,8 +3,8 @@
  * 位置：`src/core/platform/`（平台相关知识统一放本目录；安装布局见同目录 `platforms.ts`）。
  *
  * 职责：回答「Polaris 统一工具 X 在宿主 H 上叫什么、怎么调、agent 白名单里怎么写」。
- * 消费方：`install/agents.ts`（agent frontmatter 白名单翻译）、`update/fingerprint.ts`（指纹输入）、
- * `subagent/scan-agents.ts`（探测结果里的工具名归一）、`commands/hooks/session-start.ts`（会话注入询问工具名）、
+ * 消费方：`platform/agents.ts`（agent frontmatter 白名单翻译）、`update/fingerprint.ts`（指纹输入）、
+ * `subagent/scan-agents.ts`（探测结果里的工具名归一）、`commands/runtime/session-start.ts`（会话注入询问工具名）、
  * `platforms.ts`（`supportsSubagent` 由本表的 `dispatch_subagent` 推导，D2 并入）。
  *
  * 只登记、不代理：Polaris 代码无法在当前会话里代调宿主工具，本表只提供按宿主算出来的数据。

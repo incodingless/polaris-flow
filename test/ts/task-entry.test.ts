@@ -19,12 +19,12 @@ import os from 'os';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 
-import { getTaskKindStatePath } from '../../src/core/assets/polaris-paths.js';
-import { loadTaskStateFromFile } from '../../src/core/config/task-state.js';
-import type { WorkflowTaskKind } from '../../src/core/config/workflow-state.js';
-import { loadWorkflowState } from '../../src/core/config/workflow-state.js';
-import { runTaskEntry } from '../../src/core/hooks/task-entry.js';
-import { init } from '../../src/core/hooks/task.js';
+import { getTaskKindStatePath } from '../../src/core/config/polaris-paths.js';
+import { loadTaskStateFromFile } from '../../src/core/runtime/tasks/task-state.js';
+import type { WorkflowTaskKind } from '../../src/core/config/workflow-yaml-config.js';
+import { loadWorkflowState } from '../../src/core/config/workflow-yaml-config.js';
+import { runTaskEntry } from '../../src/core/runtime/tasks/task-entry.js';
+import { init } from '../../src/core/runtime/tasks/task-init.js';
 import { runWorkflowEntry } from '../../src/core/hooks/workflow-entry.js';
 
 async function tmpRepo(): Promise<string> {

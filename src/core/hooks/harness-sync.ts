@@ -1,25 +1,26 @@
 /**
  * harness-sync：worktree `.polaris` 产物合回主仓。
+ * 输出走结构化结果（HookCommandResult）：逐项提示/失败明细进 `lines`，
+ * 汇总进 `message`，由命令层 emitHookResult 落终端。
  */
 import { appendFile, copyFile, mkdir, readdir, rename, rm, readFile } from 'fs/promises';
 import path from 'path';
 
 import {
-  getChangeArchiveDir,
   getMetricsDir,
   getOverridesLogPath,
   getPolarisDir,
+  getTaskArchiveDir,
   getTaskStatePath,
-} from '../assets/polaris-paths.js';
+} from '../config/polaris-paths.js';
 import { fileExists } from '../../utils/file-system.js';
+import type { HookCommandResult } from './result.js';
 
-export type HarnessSyncResult = {
-  exitCode: number;
+export type HarnessSyncResult = HookCommandResult & {
   metrics_files: number;
   overrides_lines: number;
   state_yaml: boolean;
   pre_design: boolean;
-  message?: string;
 };
 
 export type HarnessSyncConflictMode = '--overwrite' | '--suffix' | '--skip' | '';
@@ -53,11 +54,14 @@ export async function runHarnessSync(
   const origin = path.resolve(originRepo);
   const worktreePolaris = getPolarisDir(wt);
   const originPolaris = getPolarisDir(origin);
-  const archiveDir = getChangeArchiveDir(origin, changeId);
+  const archiveDir = getTaskArchiveDir(origin, changeId);
 
   if (!(await fileExists(worktreePolaris))) {
-    console.error(`[harness-sync] 警告: ${worktreePolaris} 不存在,跳过合回`);
-    return { exitCode: 3, ...empty };
+    return {
+      exitCode: 3,
+      ...empty,
+      lines: [`警告: ${worktreePolaris} 不存在,跳过合回`],
+    };
   }
 
   if (await fileExists(archiveDir)) {
@@ -67,11 +71,13 @@ export async function runHarnessSync(
       const suffix = Math.floor(Date.now() / 1000);
       await rename(archiveDir, `${archiveDir}_${suffix}`);
     } else if (conflictMode === '--skip') {
-      console.error('[harness-sync] archive 目录已存在,用户选择跳过');
-      return { exitCode: 2, ...empty };
+      return { exitCode: 2, ...empty, lines: ['archive 目录已存在,用户选择跳过'] };
     } else {
-      console.error(`[harness-sync] archive 目录已存在: ${archiveDir} — 需主代理交互决定`);
-      return { exitCode: 2, ...empty };
+      return {
+        exitCode: 2,
+        ...empty,
+        lines: [`archive 目录已存在: ${archiveDir} — 需主代理交互决定`],
+      };
     }
   }
 
@@ -81,7 +87,7 @@ export async function runHarnessSync(
   let overridesLines = 0;
   let hasState = false;
   const hasPredesign = false;
-  let failures = 0;
+  const failures: string[] = [];
   //TODO: 这段应该要删除
   const metricsDir = getMetricsDir(wt);
   const originMetrics = getMetricsDir(origin);
@@ -95,8 +101,7 @@ export async function runHarnessSync(
         try {
           await copyFile(src, dest);
         } catch {
-          console.error(`[harness-sync] FAIL: cp ${src} → ${dest}`);
-          failures += 1;
+          failures.push(`FAIL: cp ${src} → ${dest}`);
         }
       }
       metricsCount += 1;
@@ -111,14 +116,12 @@ export async function runHarnessSync(
       await appendFile(getOverridesLogPath(origin), body, 'utf-8');
       overridesLines = body.split(/\r?\n/).filter((l) => l.length > 0).length;
     } catch {
-      console.error(`[harness-sync] FAIL: append overrides.log → ${originPolaris}/overrides.log`);
-      failures += 1;
+      failures.push(`FAIL: append overrides.log → ${originPolaris}/overrides.log`);
     }
     try {
       await copyFile(overridesSrc, path.join(archiveDir, 'overrides.log'));
     } catch {
-      console.error(`[harness-sync] FAIL: cp overrides.log → ${archiveDir}/overrides.log`);
-      failures += 1;
+      failures.push(`FAIL: cp overrides.log → ${archiveDir}/overrides.log`);
     }
   }
 
@@ -128,8 +131,7 @@ export async function runHarnessSync(
       await copyFile(stateSrc, path.join(archiveDir, 'state.yaml'));
       hasState = true;
     } catch {
-      console.error(`[harness-sync] FAIL: cp state.yaml → ${archiveDir}/state.yaml`);
-      failures += 1;
+      failures.push(`FAIL: cp state.yaml → ${archiveDir}/state.yaml`);
     }
   }
 
@@ -140,9 +142,13 @@ export async function runHarnessSync(
     pre_design: hasPredesign,
   };
 
-  if (failures > 0) {
-    console.error(`[harness-sync] 完成,但有 ${failures} 项拷贝失败(partial_failure)`);
-    return { exitCode: 1, ...result };
+  if (failures.length > 0) {
+    return {
+      exitCode: 1,
+      ...result,
+      lines: failures,
+      message: `完成,但有 ${failures.length} 项拷贝失败(partial_failure)`,
+    };
   }
   return { exitCode: 0, ...result };
 }

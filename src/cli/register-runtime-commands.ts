@@ -3,35 +3,37 @@
  */
 import type { Command } from 'commander';
 
-import { configGetCommand } from '../commands/config.js';
-import { hostHookCommand, sessionStartCommand } from '../commands/hooks/host-hook.js';
-import { stateNextCommand } from '../commands/hooks/state.js';
-import { workflowEntryCommand } from '../commands/hooks/workflow-entry.js';
-import { taskEntryCommand } from '../commands/hooks/task-entry.js';
-import { taskStateEntryCommand } from '../commands/hooks/task-state-entry.js';
-import { finishChildCommand, splitChildrenCommand } from '../commands/hooks/task-lifecycle.js';
+import { configGetCommand } from '../commands/runtime/config.js';
+import { hostHookCommand, sessionStartCommand } from '../commands/runtime/hook/host-hook.js';
+import { stateNextCommand } from '../commands/runtime/state-next.js';
+import { workflowEntryCommand } from '../commands/runtime/workflow-entry.js';
+import { taskEntryCommand } from '../commands/runtime/task-entry.js';
+import { taskStateEntryCommand } from '../commands/runtime/task-state-entry.js';
+import { draftCreateCommand } from '../commands/runtime/draft-create.js';
+import { intentionValidateCommand } from '../commands/runtime/intention-validate.js';
 import {
-  constitutionValidityCommand,
-  draftCreateCommand,
+  finishChildCommand,
+  splitChildrenCommand,
+  taskFinalizeCommand,
+  taskInitCommand,
+} from '../commands/runtime/task-lifecycle.js';
+import { tasksLintCommand } from '../commands/runtime/tasks-lint.js';
+import { constitutionValidityCommand } from '../commands/runtime/constitution-validity.js';
+import { harnessSyncCommand } from '../commands/runtime/harness-sync.js';
+import { shipCleanupCommand } from '../commands/runtime/ship-cleanup.js';
+import { worktreeCreateCommand, worktreeRemoveCommand } from '../commands/runtime/worktree.js';
+import {
   featureBranchCreateCommand,
-  harnessSyncCommand,
+  gitBranchCheckoutCommand,
+  gitBranchListCommand,
+  gitBranchMergeCommand,
+  gitCommitCommand,
+  gitStashPushCommand,
+  gitWorkspaceStatusCommand,
   hotfixBranchCreateCommand,
   hotfixFinishCommand,
   hotfixVersionSuggestCommand,
-  gitBranchMergeCommand,
-  gitBranchListCommand,
-  gitBranchCheckoutCommand,
-  gitWorkspaceStatusCommand,
-  gitStashPushCommand,
-  gitCommitCommand,
-  shipCleanupCommand,
-  taskFinalizeCommand,
-  taskInitCommand,
-  tasksLintCommand,
-  intentionValidateCommand,
-  worktreeCreateCommand,
-  worktreeRemoveCommand,
-} from '../commands/hooks/hooks-rest.js';
+} from '../commands/runtime/git-flow.js';
 
 /** hooks/scripts 薄包装经 `_polaris-cli.mjs` 追加的平台选项 */
 const PLATFORM_OPTION = ['--platform <id>', 'platform id (claude|cursor|trae)'] as const;

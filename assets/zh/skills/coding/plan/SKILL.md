@@ -479,7 +479,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 plan 完成后，深度设计（design）是**可选**衔接阶段。**本决策点是否提供，由档位决定**
 （读 `state.yaml` 的 `workflow.mode`；档位 → 阶段序列的唯一真相在代码表
-`src/core/config/task-kind-layout.ts` 的 `modePhases`，本技能不内联）：
+`src/core/runtime/tasks/task-kind-layout.ts` 的 `modePhases`，本技能不内联）：
 
 | 档（`workflow.mode`） | 本决策点 |
 | --- | --- |

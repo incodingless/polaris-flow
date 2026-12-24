@@ -22,8 +22,8 @@ import {
   loadTaskState,
   saveTaskState,
   type PendingChild,
-} from '../../src/core/config/task-state.js';
-import { loadWorkflowState } from '../../src/core/config/workflow-state.js';
+} from '../../src/core/runtime/tasks/task-state.js';
+import { loadWorkflowState } from '../../src/core/config/workflow-yaml-config.js';
 import { createChildTasks } from '../../src/core/runtime/tasks/task-lifecycle.js';
 
 async function tmpRepo(): Promise<string> {

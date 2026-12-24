@@ -21,7 +21,7 @@ import {
   countCheckboxes,
   CheckboxError,
 } from '../../src/core/runtime/tasks/tasks-checkbox.js';
-import { runTaskStateEntry } from '../../src/core/hooks/task-state-entry.js';
+import { runTaskStateEntry } from '../../src/core/runtime/tasks/task-state-entry.js';
 
 const TASKS_MD = [
   '# 任务',

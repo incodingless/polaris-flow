@@ -11,7 +11,7 @@
 ## 为什么单独成文
 
 「选任务 → 判阶段 → 建任务」这套动作**只属于调度层**。判定本身在**代码**里
-（`src/core/config/task-kind-layout.ts` 的 `skillForModePhase`）—— 本文件只写**怎么调、怎么按返回值行动**，
+（`src/core/runtime/tasks/task-kind-layout.ts` 的 `skillForModePhase`）—— 本文件只写**怎么调、怎么按返回值行动**，
 不写任何映射表；`intake` 的 SKILL.md 只保留主流程与出口分派。
 
 ## 1. 取结论（一条命令）

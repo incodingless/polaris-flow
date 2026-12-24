@@ -9,7 +9,7 @@ import {
   runDiagnostics,
 } from '../../src/core/doctor.js';
 import { DEPENDENCIES } from '../../src/core/deps/registry.js';
-import { extractSemver } from '../../src/core/deps/version.js';
+import { extractSemver } from '../../src/core/domain/version.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '../..');

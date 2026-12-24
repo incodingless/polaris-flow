@@ -7,8 +7,8 @@ import os from 'os';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
-import { initPolarisConfig } from '../../src/core/install.js';
-import { getWorktreeRoot } from '../../src/core/assets/polaris-paths.js';
+import { initPolarisConfig } from '../../src/core/lifecycle/install/index.js';
+import { getWorktreeRoot } from '../../src/core/config/polaris-paths.js';
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
 
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;

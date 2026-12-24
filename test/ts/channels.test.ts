@@ -12,7 +12,7 @@ import {
   parseLocalPathPairs,
   readInstallSectionFromFile,
   resolveInstallChannelConfig,
-} from '../../src/core/install/channels.js';
+} from '../../src/core/deps/channels.js';
 
 const ALL_ENV_KEYS = [
   CHANNEL_ENV_KEYS.githubMirror,

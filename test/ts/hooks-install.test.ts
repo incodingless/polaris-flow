@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   installPolarisHooksForPlatform,
   resolveHooksConfigPath,
-} from '../../src/core/install/hooks.js';
+} from '../../src/core/platform/hooks.js';
 import { readAssets } from '../../src/core/assets/manifest.js';
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
 

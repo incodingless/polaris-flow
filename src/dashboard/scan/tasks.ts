@@ -3,23 +3,27 @@
  * 并扫描已归档任务。
  *
  * 定位：本模块只做「读 core → 组形状」，不做路径拼装 —— 游标读取一律走
- * `core/config/workflow-state.ts`，归档路径走 `core/assets/polaris-paths.ts`。
+ * `core/config/workflow-state.ts`，归档路径走 `core/config/polaris-paths.ts`，
+ * YAML 读取走 `utils/yaml-io.ts`（不手写 parse）。
  *
  * 关于 `phase`：**不在这里**。阶段是任务的运行态，唯一存放处是
- * `.polaris/tasks/<id>/state.yaml`，由 `scan/state.ts` 的 `readTaskRuntime` 读取
- * （位置由条目的 `worktree_path` 决定）。本模块只产出「有哪些在途任务」+「任务在哪」。
+ * `.polaris/tasks/<id>/state.yaml`，由 `core/runtime/tasks/task-runtime.ts` 的
+ * `readTaskRuntime` 读取（位置由条目的 `worktree_path` 决定）。
+ * 本模块只产出「有哪些在途任务」+「任务在哪」。
  */
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import type { WorkflowTaskKind } from '../../core/domain/types.js';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { parse as parseYaml } from 'yaml';
 
-import { getArchiveDir } from '../../core/assets/polaris-paths.js';
-import { parseWorkflowTaskKind, type WorkflowTaskKind } from '../../core/config/workflow-state.js';
+import { getArchiveDir } from '../../core/config/polaris-paths.js';
+import { mtimeIso } from '../../utils/time.js';
+import { readYamlObjectOrEmptySync } from '../../utils/yaml-io.js';
 import {
   getTaskList,
   loadWorkflowState,
+  parseWorkflowTaskKind,
   WORKFLOW_TASK_KINDS,
-} from '../../core/config/workflow-state.js';
+} from '../../core/config/workflow-yaml-config.js';
 
 /** 任务条目的来源 */
 export type TaskSource = 'cursor' | 'archive' | 'troubleshooting';
@@ -95,27 +99,16 @@ function listDirs(dir: string): string[] {
 
 /** 目录 mtime（ISO）；取不到返回空串 */
 function dirMtime(dir: string): string {
-  try {
-    return statSync(dir).mtime.toISOString();
-  } catch {
-    return '';
-  }
+  return mtimeIso(dir) ?? '';
 }
 
 /** 从归档目录内的 state.yaml 读 kind；读不到返回 null */
 function readKindFromArchive(archiveTaskDir: string): WorkflowTaskKind | null {
-  const statePath = path.join(archiveTaskDir, 'state.yaml');
-  if (!existsSync(statePath)) {
-    return null;
-  }
-  try {
-    const parsed = parseYaml(readFileSync(statePath, 'utf-8')) as Record<string, unknown> | null;
-    return parseWorkflowTaskKind(
-      typeof parsed?.task_kind === 'string' ? parsed.task_kind : undefined,
-    );
-  } catch {
-    return null;
-  }
+  const parsed = readYamlObjectOrEmptySync<Record<string, unknown>>(
+    path.join(archiveTaskDir, 'state.yaml'),
+    {},
+  );
+  return parseWorkflowTaskKind(typeof parsed.task_kind === 'string' ? parsed.task_kind : undefined);
 }
 
 /**

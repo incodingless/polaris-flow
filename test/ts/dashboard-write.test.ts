@@ -20,9 +20,9 @@ import {
   loadWorkflowState,
   saveWorkflowState,
   type WorkflowState,
-} from '../../src/core/config/workflow-state.js';
+} from '../../src/core/config/workflow-yaml-config.js';
 import { getWorkflowLockPath } from '../../src/core/runtime/workflow-lock.js';
-import { getTaskStateLockPath } from '../../src/core/assets/polaris-paths.js';
+import { getTaskStateLockPath } from '../../src/core/config/polaris-paths.js';
 import { advanceTaskPhase, cleanupTask, setTaskCheckbox } from '../../src/dashboard/api/tasks.js';
 
 async function tmpProject(): Promise<string> {
@@ -79,7 +79,7 @@ describe('advanceTaskPhase', () => {
   });
 
   it('推进成功后 state.yaml 的 phase 被改写（specify → plan），并返回 from/to', async () => {
-    const res = await advanceTaskPhase(root, 'c-1', JSON.stringify({ to: 'plan' }), 'coding');
+    const res = await advanceTaskPhase(root, 'c-1', { to: 'plan' }, 'coding');
 
     expect('error' in res).toBe(false);
     if ('error' in res) return;
@@ -94,40 +94,40 @@ describe('advanceTaskPhase', () => {
   });
 
   it('只写 state.yaml，不动其它游标字段（task_id / worktree_path 原样）', async () => {
-    await advanceTaskPhase(root, 'c-1', JSON.stringify({ to: 'plan' }), 'coding');
+    await advanceTaskPhase(root, 'c-1', { to: 'plan' }, 'coding');
     const cursor = (await loadWorkflowState(root)).coding_tasks[0]!;
     expect(cursor.task_id).toBe('c-1');
     expect(cursor.started_at).toBe('2026-09-01T00:00:00.000Z');
   });
 
   it('目标等于当前 → 拒绝（只支持推进）', async () => {
-    const res = await advanceTaskPhase(root, 'c-1', JSON.stringify({ to: 'specify' }), 'coding');
+    const res = await advanceTaskPhase(root, 'c-1', { to: 'specify' }, 'coding');
     expect('error' in res && res.error).toMatch(/只支持推进/);
     expect(await statePhaseOf(root)).toBe('specify');
   });
 
   it('目标早于当前 → 拒绝（回退留痕属后续切片）', async () => {
-    await advanceTaskPhase(root, 'c-1', JSON.stringify({ to: 'tasks' }), 'coding');
-    const res = await advanceTaskPhase(root, 'c-1', JSON.stringify({ to: 'plan' }), 'coding');
+    await advanceTaskPhase(root, 'c-1', { to: 'tasks' }, 'coding');
+    const res = await advanceTaskPhase(root, 'c-1', { to: 'plan' }, 'coding');
     expect('error' in res && res.error).toMatch(/只支持推进/);
     expect(await statePhaseOf(root)).toBe('tasks');
   });
 
   it('未知阶段名 → 拒绝且列出合法值', async () => {
-    const res = await advanceTaskPhase(root, 'c-1', JSON.stringify({ to: 'bogus' }), 'coding');
+    const res = await advanceTaskPhase(root, 'c-1', { to: 'bogus' }, 'coding');
     expect('error' in res && res.error).toMatch(/未知阶段/);
     expect('error' in res && res.error).toMatch(/plan/);
     expect(await statePhaseOf(root)).toBe('specify');
   });
 
   it('旁路阶段（retro）不在主序列 → 拒绝', async () => {
-    const res = await advanceTaskPhase(root, 'c-1', JSON.stringify({ to: 'retro' }), 'coding');
+    const res = await advanceTaskPhase(root, 'c-1', { to: 'retro' }, 'coding');
     expect('error' in res && res.error).toMatch(/旁路阶段/);
   });
 
   it('当前阶段未登记（state.yaml 是脏数据）→ 拒绝而不是猜方向', async () => {
     await makeCodingTask(root, 'nonsense');
-    const res = await advanceTaskPhase(root, 'c-1', JSON.stringify({ to: 'plan' }), 'coding');
+    const res = await advanceTaskPhase(root, 'c-1', { to: 'plan' }, 'coding');
     expect('error' in res && res.error).toMatch(/未登记/);
   });
 
@@ -137,19 +137,19 @@ describe('advanceTaskPhase', () => {
     state.coding_tasks = [{ task_id: 'c-9', worktree_path: '', started_at: '' }];
     await saveWorkflowState(r, state);
 
-    const res = await advanceTaskPhase(r, 'c-9', JSON.stringify({ to: 'plan' }), 'coding');
+    const res = await advanceTaskPhase(r, 'c-9', { to: 'plan' }, 'coding');
     expect('error' in res && res.error).toMatch(/未登记/);
   });
 
   it('缺 to / 坏 JSON / 任务不存在 → 各自报错', async () => {
     expect('error' in (await advanceTaskPhase(root, 'c-1', '{}', 'coding'))).toBe(true);
     expect('error' in (await advanceTaskPhase(root, 'c-1', '{oops', 'coding'))).toBe(true);
-    const missing = await advanceTaskPhase(root, 'nope', JSON.stringify({ to: 'plan' }), 'coding');
+    const missing = await advanceTaskPhase(root, 'nope', { to: 'plan' }, 'coding');
     expect('error' in missing && missing.error).toMatch(/not found/);
   });
 
   it('写完不残留锁文件', async () => {
-    await advanceTaskPhase(root, 'c-1', JSON.stringify({ to: 'plan' }), 'coding');
+    await advanceTaskPhase(root, 'c-1', { to: 'plan' }, 'coding');
     // 锁必须落在**目标项目根**：目录存在证明这次确实在原语里加过锁，
     // 文件不存在证明已释放。只看「文件不存在」会漏掉「锁压根写在别的仓库」这种回归。
     expect(existsSync(path.join(root, '.polaris', '.locks'))).toBe(true);
@@ -159,8 +159,8 @@ describe('advanceTaskPhase', () => {
 
   it('并发两次推进：串行执行，最终阶段是其中一个目标且 YAML 未损坏', async () => {
     const [a, b] = await Promise.all([
-      advanceTaskPhase(root, 'c-1', JSON.stringify({ to: 'plan' }), 'coding'),
-      advanceTaskPhase(root, 'c-1', JSON.stringify({ to: 'tasks' }), 'coding'),
+      advanceTaskPhase(root, 'c-1', { to: 'plan' }, 'coding'),
+      advanceTaskPhase(root, 'c-1', { to: 'tasks' }, 'coding'),
     ]);
 
     // 两个都不能崩；至少一个成功（另一个可能因「不比当前更晚」被拒）
@@ -179,12 +179,7 @@ describe('setTaskCheckbox', () => {
   });
 
   it('勾选后文件改动 + state 计数同步，并返回新进度', async () => {
-    const res = await setTaskCheckbox(
-      root,
-      'c-1',
-      JSON.stringify({ index: 1, checked: true }),
-      'coding',
-    );
+    const res = await setTaskCheckbox(root, 'c-1', { index: 1, checked: true }, 'coding');
 
     expect('error' in res).toBe(false);
     if ('error' in res) return;
@@ -204,13 +199,8 @@ describe('setTaskCheckbox', () => {
   });
 
   it('幂等：重复勾选 changed=false（仍有正确的进度）', async () => {
-    await setTaskCheckbox(root, 'c-1', JSON.stringify({ index: 0, checked: true }), 'coding');
-    const res = await setTaskCheckbox(
-      root,
-      'c-1',
-      JSON.stringify({ index: 0, checked: true }),
-      'coding',
-    );
+    await setTaskCheckbox(root, 'c-1', { index: 0, checked: true }, 'coding');
+    const res = await setTaskCheckbox(root, 'c-1', { index: 0, checked: true }, 'coding');
     if ('error' in res) throw new Error(res.error);
     expect(res.changed).toBe(false);
     expect(res.tasks_done).toBe(1);
@@ -218,12 +208,7 @@ describe('setTaskCheckbox', () => {
 
   it('序号越界 → 报错且文件不变', async () => {
     const before = await readFile(path.join(root, 'openspec/changes/c-1/tasks.md'), 'utf-8');
-    const res = await setTaskCheckbox(
-      root,
-      'c-1',
-      JSON.stringify({ index: 99, checked: true }),
-      'coding',
-    );
+    const res = await setTaskCheckbox(root, 'c-1', { index: 99, checked: true }, 'coding');
     expect('error' in res && res.error).toMatch(/越界/);
     expect(await readFile(path.join(root, 'openspec/changes/c-1/tasks.md'), 'utf-8')).toBe(before);
   });
@@ -242,12 +227,7 @@ describe('setTaskCheckbox', () => {
       fs.rm(path.join(r, 'openspec/changes/c-1/tasks.md')),
     );
 
-    const res = await setTaskCheckbox(
-      r,
-      'c-1',
-      JSON.stringify({ index: 0, checked: true }),
-      'coding',
-    );
+    const res = await setTaskCheckbox(r, 'c-1', { index: 0, checked: true }, 'coding');
     expect('error' in res && res.error).toMatch(/尚未生成/);
   });
 
@@ -257,17 +237,12 @@ describe('setTaskCheckbox', () => {
     state.requirement_tasks = [{ task_id: 'r-1', worktree_path: '', started_at: '' }];
     await saveWorkflowState(r, state);
 
-    const res = await setTaskCheckbox(
-      r,
-      'r-1',
-      JSON.stringify({ index: 0, checked: true }),
-      'requirement',
-    );
+    const res = await setTaskCheckbox(r, 'r-1', { index: 0, checked: true }, 'requirement');
     expect('error' in res && res.error).toMatch(/无复选框产物/);
   });
 
   it('写完不残留 task-state 锁文件', async () => {
-    await setTaskCheckbox(root, 'c-1', JSON.stringify({ index: 0, checked: true }), 'coding');
+    await setTaskCheckbox(root, 'c-1', { index: 0, checked: true }, 'coding');
     const locks = path.join(root, '.polaris', '.locks');
     const files = existsSync(locks)
       ? await import('node:fs/promises').then((fs) => fs.readdir(locks))
@@ -291,7 +266,7 @@ describe('cleanupTask', () => {
   });
 
   it('dry_run：给出将删除的绝对路径与将移除的条目，且不改盘', async () => {
-    const res = await cleanupTask(root, 'c-1', JSON.stringify({ dry_run: true }), 'coding');
+    const res = await cleanupTask(root, 'c-1', { dry_run: true }, 'coding');
 
     expect('error' in res).toBe(false);
     if ('error' in res) return;
@@ -306,7 +281,7 @@ describe('cleanupTask', () => {
   });
 
   it('confirm：移除游标条目 + 删除档案目录，并回报删了什么', async () => {
-    const res = await cleanupTask(root, 'c-1', JSON.stringify({ confirm: true }), 'coding');
+    const res = await cleanupTask(root, 'c-1', { confirm: true }, 'coding');
 
     expect('error' in res).toBe(false);
     if ('error' in res) return;
@@ -325,7 +300,7 @@ describe('cleanupTask', () => {
     await saveWorkflowState(r, state);
     await put(r, '.polaris/tasks/d-1/state.yaml', 'task_kind: debug\ntask_id: d-1\n');
 
-    const res = await cleanupTask(r, 'd-1', JSON.stringify({ confirm: true }), undefined);
+    const res = await cleanupTask(r, 'd-1', { confirm: true }, undefined);
     if ('error' in res) throw new Error(res.error);
     expect(res.kind).toBe('debug');
     expect((await loadWorkflowState(r)).debug_tasks).toHaveLength(0);
@@ -333,7 +308,7 @@ describe('cleanupTask', () => {
   });
 
   it('任务不存在 / 已归档来源 → 拒绝', async () => {
-    const missing = await cleanupTask(root, 'nope', JSON.stringify({ confirm: true }), 'coding');
+    const missing = await cleanupTask(root, 'nope', { confirm: true }, 'coding');
     expect('error' in missing && missing.error).toMatch(/not found/);
   });
 
@@ -341,7 +316,7 @@ describe('cleanupTask', () => {
     // findCursor 的 hint 是**软偏好**：命中不到会回落到任意 kind，之后 kind 一律取自游标。
     // 所以「传错 kind」在这里的后果是零 —— 真正会因此出错的是旧版 ship-cleanup 那种
     // 「外部传 kind 且写死」。这条测试钉住「以游标为准」这个前提。
-    const res = await cleanupTask(root, 'c-1', JSON.stringify({ confirm: true }), 'requirement');
+    const res = await cleanupTask(root, 'c-1', { confirm: true }, 'requirement');
     if ('error' in res) throw new Error(res.error);
 
     expect(res.kind).toBe('coding');
@@ -356,7 +331,7 @@ describe('cleanupTask', () => {
     state.debug_tasks = [{ task_id: 'c-1', worktree_path: '', started_at: '', channel: '' }];
     await saveWorkflowState(root, state);
 
-    const res = await cleanupTask(root, 'c-1', JSON.stringify({ confirm: true }), 'coding');
+    const res = await cleanupTask(root, 'c-1', { confirm: true }, 'coding');
     expect('error' in res && res.error).toMatch(/残留/);
     // 游标还有引用 → 档案必须完好
     expect(existsSync(path.join(root, '.polaris/tasks/c-1/state.yaml'))).toBe(true);

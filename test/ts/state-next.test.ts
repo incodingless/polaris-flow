@@ -15,13 +15,13 @@ import {
   formatStateNextOutput,
   isAutoTransitionEnabled,
   runStateNext,
-} from '../../src/core/hooks/state-next.js';
+} from '../../src/core/runtime/tasks/state-next.js';
 import {
   emptyWorkflowState,
   saveWorkflowState,
   type WorkflowTaskEntry,
   type WorkflowTaskKind,
-} from '../../src/core/config/workflow-state.js';
+} from '../../src/core/config/workflow-yaml-config.js';
 
 async function tmpRepo(): Promise<string> {
   const dir = await import('fs/promises').then((fs) =>
@@ -113,7 +113,7 @@ describe('阶段→技能的映射不由本模块自持（A 案 G5）', () => {
    * 会让自动衔接逐段跳阶段且不报错 —— 这类"第二份真相"一旦复活，这里先红。
    */
   it('模块不再导出任何 phase→skill 表', async () => {
-    const mod = (await import('../../src/core/hooks/state-next.js')) as Record<string, unknown>;
+    const mod = (await import('../../src/core/runtime/tasks/state-next.js')) as Record<string, unknown>;
     expect('PHASE_TO_SKILL' in mod).toBe(false);
     expect('DEBUG_PHASE_TO_SKILL' in mod).toBe(false);
     expect('resolveNextSkillName' in mod).toBe(false);

@@ -10,7 +10,7 @@ import {
   configGetCommand,
   normalizeConfigLanguageId,
   resolveLanguageName,
-} from '../../src/commands/config.js';
+} from '../../src/commands/runtime/config.js';
 
 describe('config helpers', () => {
   it('normalizeConfigLanguageId 规范化为 en | zh', () => {
