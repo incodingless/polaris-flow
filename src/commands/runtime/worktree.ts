@@ -4,7 +4,7 @@
  */
 import { GitFlow } from '../../core/integrations/git/git-flow.js';
 import { create, removeWorktree } from '../../core/integrations/git/git-worktree.js';
-import { emitHookResult } from './emit-result.js';
+import { emitHookResult } from './cli-emit-result.js';
 
 /** worktree-create：检出指定分支（缺省按 git-flow 约定取 `<feature 前缀><task_id>`） */
 export async function worktreeCreateCommand(

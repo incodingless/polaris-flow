@@ -2,7 +2,7 @@
  * `polaris draft-create` 命令：kind 解析收敛在 core 的 runDraftCreate 入口，本层只组装输出。
  */
 import { runDraftCreate } from '../../core/runtime/tasks/draft-create.js';
-import { emitHookResult } from './emit-result.js';
+import { emitHookResult } from './cli-emit-result.js';
 
 /** 运行 draft-create 并设置 exitCode / stdout JSON */
 export async function draftCreateCommand(repoRoot: string, kindRaw: string): Promise<void> {

@@ -79,21 +79,15 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 ```
 输出：`[polaris-flow 开发]构建: task_id=<task_id> ; worktree=<path|main>`
 
-### Step 2：选择执行方式（审查模式按分级映射）
+### Step 2：选择执行方式
 
 **先按 `workflow.mode` 分派**（本技能是**档位消费者**，只读不覆盖）：
 
 | 档 | 本步行为 |
 |---|---|
-| 🔻 **`tweak`** | **不询问** ⇒ 直接取 **`build_mode=inline`** + **`review_mode=standard`**，按 2.1 / 2.2 的脚本写入 `runtime.build.build_mode` + `runtime.build.review_mode` 后进 Step 3。**不要**发起 decision-point 询问（"只是选个强度/模式"的询问一律改由档位派生） |
-| **`normal` / `strict`** | 按下方 2.1 询问 `build_mode`；2.2 展示选项 + 分级映射 + 单选确认 `review_mode` |
-
-`normal` / `strict`：按 `./policies/decision-point.md` 分**两轮**询问（2.3 是否要问取决于 2.1 的答案，不得与 2.1 同轮发出）：
-
-| 轮次 | 询问内容 | question 数 |
-|---|---|---|
-| 第 1 轮 | 2.1 `build_mode` | 1 |
-| 第 2 轮 | 2.2 `review_mode` + 2.3 `batch_dispatch`（仅 `build_mode=subagent_dispatch` 时带 2.3） | 2 或 1 |
+| 🔻 **`tweak`** | **不询问** ⇒ 直接取 **`build_mode=inline`** + **`review_mode=standard`**，按 2.1 / 2.2 的脚本写入 `runtime.build.build_mode` + `runtime.build.review_mode` 进 Step 3。 |
+| `normal` | 按 `./policies/decision-point.md` 分**两轮**询问： 2.1 询问 `build_mode`；2.2 展示选项 + 分级映射 + 单选确认 `review_mode` |
+| `strict` | **不询问** ⇒ 直接取 **`build_mode=subagent_dispatch`** + **`review_mode=thorough`**，按 2.2 的脚本写入 `runtime.build.review_mode` 进 Step 2.3。 |
 
 `review_mode` 按 2.2 分级映射派生并**弹单选确认**（推荐项 = 派生值）。推荐规则**只能说明，不能代选**。用户答复前不得预写 `build_mode`。
 
@@ -188,7 +182,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 > **全局 `tdd_mode` 仅作决策记录**：tasks Step 3 已把总策略写入 `workflow.tdd_mode`（单向同步，build **只写不读**）。每个 task 是否 TDD 仍由 plan 写在 `tasks.md` HTML 注释里；`/opsx:apply` / implementer 必须遵守注释，不得用 build 级开关覆盖。  
 > **刻意不做**：apply 循环内的「每任务 reviewer」——与「implementer 唯一动作是 `/opsx:apply`」冲突；需要更密审查时选 `thorough`，或事后在 verify 再审。
 
-若续跑且 `runtime.build.build_mode` / `runtime.build.batch_dispatch` 已存在 → **`normal` / `strict` 档**展示当前值、问是否沿用（沿用则跳过写入）；**`tweak` 档直接沿用**。`runtime.build.review_mode` 续跑时按 2.2 重新派生并弹单选确认。
+若续跑且 `runtime.build.build_mode` / `runtime.build.batch_dispatch` 已存在 → **`normal` / `strict` 档**展示当前值、问是否沿用（沿用则跳过写入）；**`tweak` 档直接沿用**。`runtime.build.review_mode` 续跑缺值时：`normal` 档按 2.2 重新派生并弹单选确认；`strict` 档直接补 `thorough`（档位固定值，不走 2.2 派生）。
 
 ### Step 3：Subagent Probe（仅 `build_mode=subagent_dispatch`）
 

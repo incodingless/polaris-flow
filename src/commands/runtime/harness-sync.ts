@@ -3,7 +3,7 @@
  * （core/hooks/harness-sync.ts），结构化结果经 emitHookResult 落终端。
  */
 import { runHarnessSync, type HarnessSyncConflictMode } from '../../core/hooks/harness-sync.js';
-import { emitHookResult } from './emit-result.js';
+import { emitHookResult } from './cli-emit-result.js';
 
 /** harness-sync */
 export async function harnessSyncCommand(

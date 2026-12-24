@@ -5,7 +5,7 @@
  */
 import { createChildTasks, finishChildTask } from '../../core/runtime/tasks/task-lifecycle.js';
 import { init, finalize } from '../../core/runtime/tasks/task-init.js';
-import { emitHookResult } from './emit-result.js';
+import { emitHookResult } from './cli-emit-result.js';
 
 export type TaskInitCommandOptions = {
   kind: string;

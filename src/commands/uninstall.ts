@@ -38,7 +38,7 @@ import {
   SUPERPOWERS_SKILL_REF,
   type FrameworkUninstallEvent,
   type GlobalPackageSpec,
-} from '../core/lifecycle/global-uninstall.js';
+} from '../core/lifecycle/uninstall.js';
 import { fileExists } from '../utils/file-system.js';
 import { bold, dim, green, yellow, red, cyan } from '../utils/color.js';
 import { resolveProjectLanguage, t, tf } from './i18n/index.js';
@@ -198,7 +198,7 @@ export async function uninstallCommand(options: UninstallOptions = {}): Promise<
     program,
     binNames,
     uninstallSuperpowers: uninstallCompanions,
-    removeProject: (projectPath) =>
+    removeProject: (projectPath: string) =>
       runRemove(projectPath, { targets: ['assets', 'deps'], yes: true }),
   });
   reportUninstallEvents(result.events, lang);

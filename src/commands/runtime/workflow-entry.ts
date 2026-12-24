@@ -2,7 +2,7 @@
  * `polaris workflow-entry` 命令：workflow.yaml 持锁 RMW。
  */
 import { runWorkflowEntry, type WorkflowEntryOp } from '../../core/hooks/workflow-entry.js';
-import { emitHookResult } from './emit-result.js';
+import { emitHookResult } from './cli-emit-result.js';
 
 export type WorkflowEntryCommandOptions = {
   /** 锁文件写者标识（写 op 必填；get-active-changes 只读，可省） */

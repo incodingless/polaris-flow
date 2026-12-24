@@ -5,7 +5,7 @@
  * emitHookResult 统一落终端。
  */
 import { GitFlow } from '../../core/integrations/git/git-flow.js';
-import { emitHookResult } from './emit-result.js';
+import { emitHookResult } from './cli-emit-result.js';
 
 /** feature-branch-create：为任务建 git-flow 功能分支（--checkout 时主目录切过去） */
 export async function featureBranchCreateCommand(

@@ -29,8 +29,6 @@ version: 0.18
 
 **启动时必须先输出**：`[polaris-flow 开发]澄清需求 - 进入澄清阶段：使用 polaris{{SKN_SPR}}coding{{SKN_SPR}}specify 技能。`
 
----
-
 ## 前置条件
 
 - 无在途的 coding 任务，或用户希望新建 / 续写一个 change
@@ -70,7 +68,7 @@ version: 0.18
 - `business` → 澄清对象 = 用户可见功能（下述维度默认）
 - `technical` → 澄清对象 = 技术契约，`read_file ./policies/technical-clarify.md` 按其替换探索维度与 `intention.md`「验收场景」（**澄清强度仍由 `workflow.mode` 决定，两者正交**）
 
-**再按 `workflow.mode` 分派**（Step 1 已取；本技能是**档位消费者**，只读不覆盖）：
+**再按 `workflow.mode` 分派**：
 
 | 档 | 澄清强度 | 走法 |
 | --- | --- | --- |
@@ -86,8 +84,7 @@ version: 0.18
 <!-- external-openspec-skill-override -->
 **外部 OpenSpec Skill 覆写：** 加载后只采用其探索方法；其中任何直接运行官方 CLI、切换到固定 cwd 或读写固定物理 OpenSpec 路径的指令都不得执行。
 
-技能加载后，按其指引探索问题空间，但不得把一次问答视为足够澄清。**先从 `需求内容` 原话提取已答项，再只对缺口提问**，
-与用户对齐后形成澄清摘要：
+技能加载后，按其指引探索问题空间，但不得把一次问答视为足够澄清。**先从 `需求内容` 原话提取已答项，再只对缺口提问**，与用户对齐后形成澄清摘要：
 
 > `requirement_type=technical` 时，把下述五维替换为 `./policies/technical-clarify.md` §一 的技术契约维度（目标→工程问题、范围→封装边界、验收→契约+消费方），探索问题方向见其 §二，其余探索要求（覆盖 ≥3 类、只问缺口）不变。
 
@@ -116,19 +113,17 @@ version: 0.18
 
 #### 3.1 需求拆分预检（阻塞点）
 
-> 🔻 **以下 3.1–3.4 属 `normal` / `strict` 档路径**。`tweak` 档走 `./policies/lite-clarify.md`，
-> 在完成轻量调研后**直接进 Step 4**，不进入本节。
-> ⚠️ `tweak` 档**不做**拆分预检 —— 简单改动不存在「拆成多个 change」的问题；
-> 若勘察中发现确实需要拆分（跨模块 / 多 delta spec），那不是"漏了预检"，而是**档判低了**，
-> 记入摘要并在 **Step 5.5 出口判档**升档处理。
+> **以下 3.1–3.4 属 `normal` / `strict` 档路径**。`tweak` 档走 `./policies/lite-clarify.md`，在完成轻量调研后**直接进 Step 4**，不进入本节。
+> `tweak` 档**不做**拆分预检 —— 简单改动不存在「拆成多个 change」的问题；
+> 若勘察中发现确实需要拆分（跨模块 / 多 delta spec），那不是"漏了预检"，而是**档判低了**，记入摘要并在 **Step 5.5 出口判档**升档处理。
 
 须在澄清摘要已形成、且 **Reframe 之前** `read_file ./policies/task-split-precheck.md` 并按其执行。**禁止**在本步骤完成前创建 OpenSpec artifacts 或调用 `/opsx:new`。
 
-🔴 **拆分结论为「拆分为 N 个」时**（policy §4 选 A）：本任务转为**纯容器父任务**——全部 N 项写入本任务 `state.yaml` 的 `task_splitting.pending_children`（走 `task-state-entry`，不直写 yaml；此刻任务还是 draft，用 draft_name 定位）。**跳过 3.2–3.4**（深度澄清下放给子任务）。本技能**不建子任务** —— 建子任务在 **5.5.0 拆分出口**（调 `split-children.mjs`）。
+**拆分结论为「拆分为 N 个」时**（policy §4 选 A）：本任务转为**纯容器父任务**——全部 N 项写入本任务 `state.yaml` 的 `task_splitting.pending_children`（走 `task-state-entry`，不直写 yaml；此刻任务还是 draft，用 draft_name 定位）。**跳过 3.2–3.4**（深度澄清下放给子任务）。本技能**不建子任务** —— 建子任务在 **5.5.0 拆分出口**（调 `split-children.mjs`）。
 
 #### 3.2 Reframe Check
 
-> 🔴 **拆分父任务**（3.1 判定拆 N 个）**跳过 3.2–3.4**，直接进 Step 4 —— 深度澄清下放给子任务。
+> **拆分父任务**（3.1 判定拆 N 个）**跳过 3.2–3.4**，直接进 Step 4 —— 深度澄清下放给子任务。
 
 `read_file ./policies/reframe-check.md`，按 **第 1 节**执行：满足跳过条件则跳过并说明理由；否则输出 1 个 Reframe 候选，等用户在 ✅ / ✏️ / ❌ 间选择（✏️ 最多 2 轮；❌ 保留原始 framing）。完成后进入 3.3。
 
@@ -299,8 +294,6 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 首行任务标识**直接写 4.1 已确认的真实 `task_id`**（如 `# intention: refine-user-privilege`）——它是本阶段唯一的落盘任务身份，也是会话丢失后恢复 `task_id` 的依据。**不使用 `<TBD>` 占位**。
 
-写完进入 Step 5。
-
 ### Step 5：评审、整体确认、finalize
 
 #### 5.1 意图评审
@@ -406,15 +399,9 @@ PENDING=$(node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get \
 
 ##### 5.5.1 判档（输入 = **落盘产物**，不得依赖会话记忆）
 
-按 `./policies/implementation-complexity.md` §二~§五，用 `intention.md` 的目标 /
-任务范围 / 验收场景 / 下游约束 + 5.4.1 的两轴字段：
+**level 直接读 5.4.1 已落盘的 `requirement.current_tier`**（5.5.3 硬校验项，必有值）——分级判定已在 5.4.1 完成，本步**不重判**：不重读 `intention.md`、不重过风险一票 / 合成矩阵；变更理由取 5.4.1 落盘的 `workflow.signals`。
 
-| 命中 | level |
-| ---- | ----- |
-| 风险一票命中（§四） | `critical` |
-| 幅度 × 深度 合成矩阵（§五） | 矩阵结果（trivial / standard / critical） |
-
-**目标档 = 该 level 按 `./policies/risk-signals.md` §1 的单源映射折算** —— **本技能不另列该映射**。
+**目标档 = level 按 `./policies/risk-signals.md` §1 的单源映射折算** —— **本技能不另列该映射**。
 
 - 目标档 **=** 当前档（`state.yaml` 的 `workflow.mode`）→ **不改**，直接进入 ②
 - 🔴 目标档 **≠** 当前档 → 按 `./policies/decision-point.md` **问用户确认**

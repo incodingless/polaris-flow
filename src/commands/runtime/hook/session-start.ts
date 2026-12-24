@@ -13,7 +13,7 @@
  * - `.polaris/.cache/runtime-env`（`KEY=value`，供 skill 兜底读取 `PLUGIN_ROOT` / `REPO_ROOT`）
  * - `.polaris/.cache/subagent-probe.json`（完整 probe 形快照，不塞进 additionalContext）
  */
-import { createHookIo, writeTtyLine } from '../../core/hooks/hook-io.js';
+import { createHookIo, writeTtyLine } from '../../../core/hooks/hook-io.js';
 import {
   appendClaudeEnvFile,
   formatSessionPathContext,
@@ -22,13 +22,10 @@ import {
   toSessionRuntimeEnv,
   writeSessionSubagentProbeCache,
   type SessionPathContextExtras,
-} from '../../core/hooks/session-start.js';
-import type { SubagentProbeSnapshot } from '../../core/platform/agent/scan-agents.js';
-import { hookDebug } from '../../core/hooks/debug-log.js';
-import type {
-  HostHookEventHandler,
-  HostHookEventResult,
-} from './hook/handler/host-hook-handler.js';
+} from '../../../core/hooks/session-start.js';
+import type { SubagentProbeSnapshot } from '../../../core/platform/agent/scan-agents.js';
+import { hookDebug } from '../../../core/hooks/debug-log.js';
+import type { HostHookEventHandler, HostHookEventResult } from './handler/host-hook-handler.js';
 
 /**
  * SessionStart：跑 core 检查，注入路径/能力，并扫描 agents 落盘缓存。

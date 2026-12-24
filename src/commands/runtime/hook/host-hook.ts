@@ -7,7 +7,7 @@ import {
   type HostHookEvent,
   type HostHookEventHandler,
 } from './handler/host-hook-handler.js';
-import { sessionStartEventHandler } from '../session-start.js';
+import { sessionStartEventHandler } from './session-start.js';
 
 /** 已注册的宿主事件实现（后续 PreToolUse 等在此追加） */
 const DEFAULT_EVENT_HANDLERS: HostHookEventHandler[] = [

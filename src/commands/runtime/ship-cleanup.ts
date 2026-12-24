@@ -8,7 +8,7 @@ import {
   parseWorkflowTaskKind,
   workflowTaskKindErrorMessage,
 } from '../../core/config/workflow-yaml-config.js';
-import { emitHookResult } from './emit-result.js';
+import { emitHookResult } from './cli-emit-result.js';
 
 /**
  * ship-cleanup。

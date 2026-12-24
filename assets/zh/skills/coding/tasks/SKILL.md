@@ -166,10 +166,14 @@ mv "$REPO_ROOT/.polaris/tasks/<task_id>/intention.md" \
 
 ### Step 3：TDD 策略（**按档**）
 
-🔻 **`tweak` 档：不询问** —— 按任务类型**自动标注**（沿用下表 A 的规则：新功能 / Bug 修复 / 含分支逻辑 →
-`<!-- TDD 任务 -->`；配置 / 重命名 / 文档 / 依赖升级 / 纯脚手架 → `<!-- 非 TDD 任务 -->`；无法判断 → **默认 TDD**），
-并把 `tdd_policy` 写为 **`prefer_tdd`**（**记录为"档位派生"，非用户选择**），随后**直接进 Step 4**。
-**不要**发起 decision-point 询问 —— 「只是选个强度」的询问一律改由档位派生。
+**先按 `workflow.mode` 分派**（本技能是**档位消费者**，只读不覆盖）：
+
+| 档 | 本步行为 |
+|---|---|
+| 🔻 **`tweak`** | **不发起询问** ⇒ 沿用下表 A 的规则，按任务类型**自动标注**），并把 `tdd_policy` 写为 **`prefer_tdd`**（**记录为"档位派生"，非用户选择**），随后**直接进 Step 4**。|
+| `normal` | 在加载 `writing-plans`、拆任务、覆写 `tasks.md` **之前**，必须按`./policies/decision-point.md` 暂停，询问本次 change 的 TDD 策略 |
+| `strict` |  **不发起询问** ⇒ 直接取 **`tdd_policy=prefer_tdd`**（**记录为"档位派生"，非用户选择**），随后**直接进 Step 4**。 |
+
 
 `normal` / `strict` 档：在加载 `writing-plans`、拆任务、覆写 `tasks.md` **之前**，必须按
 `./policies/decision-point.md` 暂停，询问本次 change 的 TDD 策略。

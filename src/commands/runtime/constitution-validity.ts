@@ -3,7 +3,7 @@
  * 结构化结果经 emitHookResult 落终端。
  */
 import { runConstitutionValidity } from '../../core/hooks/constitution-validity.js';
-import { emitHookResult } from './emit-result.js';
+import { emitHookResult } from './cli-emit-result.js';
 
 /** constitution-validity */
 export async function constitutionValidityCommand(projectPath?: string): Promise<void> {

@@ -7,7 +7,7 @@ import {
   type TaskStateEntryOp,
 } from '../../core/runtime/tasks/task-state-entry.js';
 import type { BlockStyle } from '../../core/runtime/tasks/phase-block.js';
-import { emitHookResult } from './emit-result.js';
+import { emitHookResult } from './cli-emit-result.js';
 
 export type TaskStateEntryCommandOptions = {
   repoRoot?: string;

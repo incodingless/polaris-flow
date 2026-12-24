@@ -4,7 +4,7 @@
  * stdout 输出一行 JSON（`TaskEntryPayload`）；参数 / 环境错误走 stderr + 非 0 退出码。
  */
 import { runTaskEntry } from '../../core/runtime/tasks/task-entry.js';
-import { emitHookResult } from './emit-result.js';
+import { emitHookResult } from './cli-emit-result.js';
 
 export type TaskEntryCommandOptions = {
   kind?: string;

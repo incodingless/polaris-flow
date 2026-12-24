@@ -2,7 +2,7 @@
  * tasks-lint 运行时命令包装：core/runtime/tasks/tasks-lint.ts 的结构化结果经 emitHookResult 落终端。
  */
 import { runTasksLint } from '../../core/runtime/tasks/tasks-lint.js';
-import { emitHookResult } from './emit-result.js';
+import { emitHookResult } from './cli-emit-result.js';
 
 /** tasks-lint */
 export async function tasksLintCommand(filePath: string): Promise<void> {
