@@ -69,23 +69,23 @@ RTID_EXIT=$?
 
 | 情形 | 动作 |
 |---|---|
-| 🔴 **上游已指定 `task_id`**（阶段出口的自动衔接交接） | **直接采用它** → 跳到 Step 4。**跳过下面的枚举与询问** |
+| **上游已指定 `task_id`**（阶段出口的自动衔接交接） | **直接采用它** → 跳到 Step 4。**跳过下面的枚举与询问** |
 | **零个**在途任务 | 进入 Step 2（新建） |
 | **多个**在途任务 | 按 `./policies/decision-point.md` 暂停：**A 继续其中 1 个**（列出候选选 1 个，记下 `task_id` → Step 4）/ **B 新建并行任务**（→ Step 2）/ **C 取消** |
 | **1 个**在途任务 | 按 `./policies/decision-point.md` 暂停：**A 继续该任务**（→ Step 4）/ **B 新建并行任务**（→ Step 2）/ **C 取消** |
 
-> 🔴 **「新建并行任务」不是无条件可用**：存在**draft 态**在途任务（`task_id` 以 `draft-` 开头 = 需求仍在澄清、尚未 finalize）时**禁止新建** —— 权威判定在 Step 3.2 的 `task-entry --create`（返回 `draft-in-flight`）。Step 1 只需把 draft 态的行**标注出来**，不自行阻断，也不因此**隐藏** B 选项（用户有权表达意图，由 3.2 给出权威理由）。
+> **「新建并行任务」不是无条件可用**：存在**draft 态**在途任务（`task_id` 以 `draft-` 开头 = 需求仍在澄清、尚未 finalize）时**禁止新建** —— 权威判定在 Step 3.2 的 `task-entry --create`（返回 `draft-in-flight`）。Step 1 只需把 draft 态的行**标注出来**，不自行阻断，也不因此**隐藏** B 选项（用户有权表达意图，由 3.2 给出权威理由）。
 
-候选呈现格式：逐行给 `中文(英文)`，中文取不到时只显英文；**draft 态行追加「（draft 态，未 finalize）」**；**子任务行（`parent_task_id` ≠ `none` 且非空）追加「（子任务，父：<parent_task_id>）」**；**拆分父任务行（`split_status=completed`）追加「（已拆分，等待子任务）」**；**依赖未完成的子任务行（`blocked_by` 非空）追加「（依赖未完成：<ids>）」**：
+候选呈现格式：逐行给 `中文(英文)`，中文取不到时只显英文；**draft 态行追加「（draft 态，未 finalize）」**；**子任务行（`parent_task_id` ≠ `none` 且非空）追加「（子任务，父：<parent_task_id>）」**；**拆分承接任务行（`split_status=completed`）追加「（拆分承接任务）」**；**依赖未完成的子任务行（`blocked_by` 非空）追加「（依赖未完成：<ids>）」**：
 
 ```markdown
 - <task_id> (工作流：严格(strict)，阶段：提案(plan)）
 - <child_id> (工作流：一般(normal)，阶段：指定(specify))（子任务，父：<parent_task_id>）
 - <child_id_2> (工作流：一般(normal)，阶段：指定(specify))（子任务，父：<parent_task_id>）（依赖未完成：<blocked_by 列表>）
-- <parent_id> (工作流：一般(normal)，阶段：指定(specify))（已拆分，等待子任务）
+- <root_id> (工作流：一般(normal)，阶段：指定(specify))（拆分承接任务）
 ```
 
-- ⚠️ **拆分父任务（`split_status=completed`）不转交 specify**：用户选它时，告知「这是已拆分的父任务，请选它的子任务继续」；**不得**为它重新走 clarify、**不得**推进阶段、**不得**归档它（归档由最后一个子任务 ship 触发）。
+- ⚠️ **拆分承接任务（`split_status=completed`）按 `skill` 正常转交**：承接模型下它就是 specify 4.4 选定的活动任务本身（无独立纯容器父任务）。`skill=specify` = 它的 specify 出口还没走完（兄弟子任务已建成、9.1 未推进）→ 正常转交 specify 续跑（断点定位见其恢复表；8.1 对已建子任务幂等跳过）；`skill` 已推进（如 `plan`）→ 常规路由。它不再有「不转交」的特殊情形 —— 收尾与普通任务同规：档案随自身 ship 归档，ship 时经 `finish-child` 从自己的拆分清单移除自己。
 - ⚠️ **`blocked_by` 非空的子任务不转交**：用户选它时，告知「它依赖的 <ids> 还没 ship，先完成 <ids>」并**停下等用户改选**；**不得**用「先做一半也行」为它开路 —— 依赖未完成就开工，业务项会建在被推翻的接口上。判据由 `workflow-entry` 算好（= `depends_on` ∩ 父任务未完成的 `task_splitting.pending_children`），**本技能不自己推导、也不缓存**：依赖项 ship 后 `finish-child` 会把它从父清单移除，下次读到的 `blocked_by` 自然为空。**上游已指定 `task_id` 时本条同样生效**（不因「上游指定」就跳过拦截），此时回落到 A/B/C 让用户改选。
 - ⚠️ 该行 `state_readable=false` 或 `phase` 为空 → **阻断**：把 `state_path` 交给用户人工确认，不得猜。
 - ⚠️ 该行 `skill` 为 `null` → **阻断**：没有可路由的技能，把 `phase` / `state_path` 交给用户。两种情形：
@@ -159,17 +159,10 @@ CREATE=$(node "$PLUGIN_ROOT/scripts/task-entry.mjs" --kind coding --as intake --
 CREATE_EXIT=$?
 ```
 
-- 🔴 **`--create` 必带**：它声明「本次调用就是要新建」，跳过按在途数量的恢复分发。
-  - 零个在途时带不带**等价**（都会走 `create`）；
-  - **有正式任务在途时**（用户选了「新建并行任务」）—— 不带就只会拿到 `handover` / `select`，**永远建不出任务**。
-  - ⚠️ 它**不放宽 draft 态**：`createTask` 内部先拦 `draft-*` 在途，见下表 `draft-in-flight`。
-  - ⚠️ 与 `--task-id` **互斥**（本步不带 `--task-id`，无需担心）。
-- 🔴 **`--requirement-type` 必带**（coding 建任务）：取值 = 性质判定（上方第 2 条）的成分扫描结论；
-  缺失时脚本 exit 3 拒绝建任务 —— **不得**省略后按缺省 `business` 兜底（判出 technical 却漏写，
-  specify 会按 business 澄清，性质判定全部白做）。返回 payload 的 `requirement_type` 即落盘值，3.3 状态行取它。
 - `CREATE_EXIT != 0` → **阻断**（按 H12）；stderr 写明原因（缺 `--mode` / 缺 `--requirement-type` / 非法档 / 环境问题）。
   - stderr 提示「项目未纳入 git 版本管理」时 → **提示用户先执行 `git init`** 完成初始化，再重试本步；**不得**继续建任务。
-- 🔴 **git-flow 可选（简单分支模式）**：项目未做 git-flow 初始化时**照常建任务**——建任务时已把分支模型快照落盘 state（`git.branch_mode`：`flow` = git-flow；`bare` = 简单分支模式，功能分支 `feature/<task_id>`、基于主干），**任务生命周期内冻结**：中途启用 / 失效 git-flow 都不改变在途任务的分支模型，新建任务才采用新模型。可用 `node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$REPO_ROOT"` 的 `gitflow_initialized` 字段识别当前模式；为 `false` 时告知用户一次「未启用 git-flow，本任务将走简单分支模式（建议执行 `git flow init`，可选；启用后获得多分支并行开发能力。交互式配置分支模型，Polaris 不代跑）」，**不阻断**。
+- **git-flow 可选（简单分支模式）**：项目未做 git-flow 初始化时**照常建任务**——建任务时已把分支模型快照落盘 state（`git.branch_mode`：`flow` = git-flow；`bare` = 简单分支模式，功能分支 `feature/<task_id>`、基于主干），**任务生命周期内冻结**：中途启用 / 失效 git-flow 都不改变在途任务的分支模型，新建任务才采用新模型。可用 `node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$REPO_ROOT"` 的 `gitflow_initialized` 字段识别当前模式；为 `false` 时告知用户一次「未启用 git-flow，本任务将走简单分支模式（建议执行 `git flow init`，可选；启用后获得多分支并行开发能力。交互式配置分支模型，Polaris 不代跑）」，**不阻断**。
+
 - 按返回的 `action` 分派：
 
 | `action` | 含义 | 动作 |
@@ -209,9 +202,9 @@ CREATE_EXIT=$?
 
 **同会话内加载** `polaris{{SKN_SPR}}coding{{SKN_SPR}}<目标技能>`（**不要求**用户再敲命令），并在交接中附上：
 
-1. 🔴 **`task_id`** —— **必给**：它是执行层的**唯一任务来源**（执行层不得自行查任务，见下）。
+1. **`task_id`** —— **必给**：它是执行层的**唯一任务来源**（执行层不得自行查任务，见下）。
    新建路径给的是 `draft_name`；正式 `task_id` 由 `specify` 在 `finalize` 时敲定，并由**下一次交接**沿用新值。
-2. 🔴 **`worktree_path`** —— 取自该行；**空 = 主仓**，非空 ⇒ 被转交技能读产物 / 跑命令一律以该 worktree 为仓库根。
+2. **`worktree_path`** —— 取自该行；**空 = 主仓**，非空 ⇒ 被转交技能读产物 / 跑命令一律以该 worktree 为仓库根。
 3. `需求内容`：用户首次输入的**原文**（不摘要、不改写）。可选。
 4. `附加上下文`：本次随输入带来的文件 / 目录 / 说明
 5. 显式告知被加载的技能：在自身流程开始前**先完整读取**上述材料；读取失败或内容与诉求明显无关 → 先回报用户再决定，**不得静默跳过**；后续产物以上下文为准绳，冲突时以用户提供的上下文优先

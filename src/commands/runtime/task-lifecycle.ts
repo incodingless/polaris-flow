@@ -53,9 +53,13 @@ export async function splitChildrenCommand(repoRoot: string, parentTaskId: strin
   );
 }
 
-/** 运行 finish-child */
-export async function finishChildCommand(repoRoot: string, childTaskId: string): Promise<void> {
-  const result = await finishChildTask(repoRoot, childTaskId);
+/** 运行 finish-child（mainRepoRoot = 主仓根，游标所在；缺省同 repoRoot） */
+export async function finishChildCommand(
+  repoRoot: string,
+  childTaskId: string,
+  mainRepoRoot?: string,
+): Promise<void> {
+  const result = await finishChildTask(repoRoot, childTaskId, mainRepoRoot);
   emitHookResult(
     'finish-child',
     {

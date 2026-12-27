@@ -23,7 +23,7 @@
 | H16 | **禁止**在任务执行期间修改 `.polaris/config.yaml` —— 它是项目级静态配置，应在任务开始前由人工配好，任务执行期**只读**。**唯一例外**：`coding:verify` 的命令确认点（Step 3 / Step 10）经用户**显式选择「固化到 config」**后写入 `test.commands.<slot>` + `test.source` + `test.confirmed_at`（worktree 模式写**主仓** config.yaml，是 coding 链路唯一的跨仓写）；用户选「仅本任务生效」时只写 state（`runtime.verify.*`），config 不得动。`test.timeout` / `flaky_policy` / `no_framework_policy` / `baseline` 等策略字段**无例外**，任何时候都只能人工改 | 所有 polaris-flow 技能（现实写侧来源 = `coding:verify`） | 立即停止 |
 
 > **编号约定**：Hard Stop 的 ID 一经退役即不复用，新条款另取新号（故本文自 H8 起编号）。
-> worktree 决策**不是**全局硬约束——由 `specify` 技能在其出口（Step 5.5 ②，判档之后、推进阶段之前）确定功能分支与隔离模式并落盘，不设独立的 worktree 技能；`plan` 及其后的技能只读取、不创建。
+> worktree 决策**不是**全局硬约束——由 `specify` 技能在其出口（Step 7.3，判档之后、推进阶段之前）确定功能分支与隔离模式并落盘，不设独立的 worktree 技能；`plan` 及其后的技能只读取、不创建。
 
 ## 自检话术（即将违规时必须先输出后停止）
 

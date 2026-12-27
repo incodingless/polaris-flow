@@ -341,7 +341,7 @@ async function syncReviewAgents(
 
 /**
  * 推导会话工作目录映射（`workDirs`）：对每个在途任务（全部 kind）独立取值——
- * 首选 state.yaml 顶层 `work_dir`（worktree-create / specify 5.5.2 写入的唯一真相）；
+ * 首选 state.yaml 顶层 `work_dir`（worktree-create / specify 5.5 写入的唯一真相）；
  * 为空（历史任务 / specify 未到 5.5.2）回退主仓 workflow.yaml 游标 `worktree_path`
  * 非空 → 该 worktree 根；仍空 → 主仓根。返回 `{ task_id: workDir }`；
  * 游标读取或解析失败 → 空 map（非致命，SessionStart 不因此失败）。

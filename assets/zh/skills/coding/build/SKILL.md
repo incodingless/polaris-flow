@@ -86,10 +86,15 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 | 档 | 本步行为 |
 |---|---|
 | 🔻 **`tweak`** | **不询问** ⇒ 直接取 **`build_mode=inline`** + **`review_mode=standard`**，按 2.1 / 2.2 的脚本写入 `runtime.build.build_mode` + `runtime.build.review_mode` 进 Step 3。 |
-| `normal` | 按 `./policies/decision-point.md` 分**两轮**询问： 2.1 询问 `build_mode`；2.2 展示选项 + 分级映射 + 单选确认 `review_mode` |
+| `normal` | 按 `./policies/decision-point.md` 分**两轮**询问（2.3 是否要问取决于 2.1 的答案，不得与 2.1 同轮发出）： 2.1 询问 `build_mode`；2.2 展示选项 + 分级映射 + 单选确认 `review_mode` |
 | `strict` | **不询问** ⇒ 直接取 **`build_mode=subagent_dispatch`** + **`review_mode=thorough`**，按 2.2 的脚本写入 `runtime.build.review_mode` 进 Step 2.3。 |
 
 `review_mode` 按 2.2 分级映射派生并**弹单选确认**（推荐项 = 派生值）。推荐规则**只能说明，不能代选**。用户答复前不得预写 `build_mode`。
+
+| 轮次 | 询问内容 | question 数 |
+|---|---|---|
+| 第 1 轮 | 2.1 `build_mode` | 1 |
+| 第 2 轮 | 2.2 `review_mode` + 2.3 `batch_dispatch`（仅 `build_mode=subagent_dispatch` 时带 2.3） | 2 或 1 |
 
 > **判断口径（本步 2.1 / 2.3 的阈值通用）**：`未完成顶层任务数` = tasks.md 中**实施任务组**（除最后一组 Documentation Sync 外）里尚未勾选 `[ ]` 的**顶层任务 `N.M`** 条数。不计子步骤（`N.M.k`）、不计组标题（`## N.`）、**不计 Documentation Sync 组**（收尾文档同步，不参与派发 / 分批决策）。
 

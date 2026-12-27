@@ -11,6 +11,7 @@ import { taskEntryCommand } from '../commands/runtime/task-entry.js';
 import { taskStateEntryCommand } from '../commands/runtime/task-state-entry.js';
 import { draftCreateCommand } from '../commands/runtime/draft-create.js';
 import { intentionValidateCommand } from '../commands/runtime/intention-validate.js';
+import { specifyBranchPrecheckCommand } from '../commands/runtime/specify-branch-precheck.js';
 import {
   finishChildCommand,
   splitChildrenCommand,
@@ -302,6 +303,19 @@ export function registerRuntimeCommands(program: Command): void {
     });
 
   program
+    .command('specify-branch-precheck')
+    .description(
+      'Specify 4.2 precheck: recorded-branch idempotency, branch model derive, main-checkout owner scan (JSON)',
+    )
+    .argument('<repo_root>', 'main repo root')
+    .requiredOption('--state-path <path>', 'draft (or finalized) task state.yaml absolute path')
+    .requiredOption('--task-id <id>', 'task id confirmed in specify 4.1')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string, options: { statePath: string; taskId: string }) => {
+      await specifyBranchPrecheckCommand(repoRoot, options);
+    });
+
+  program
     .command('split-children')
     .description('Specify: build formal child tasks from parent pending_children')
     .argument('<repo_root>', 'project root')
@@ -313,12 +327,15 @@ export function registerRuntimeCommands(program: Command): void {
 
   program
     .command('finish-child')
-    .description('Ship: remove self from parent pending_children, archive parent when last')
+    .description(
+      'Ship: remove self from splitting pending_children (carrier removes itself; parent archive is legacy defense)',
+    )
     .argument('<repo_root>', 'project root')
     .argument('<child_task_id>', 'child task id')
+    .argument('[main_repo]', 'main repo root (cursor location; defaults to repo_root)')
     .option(...PLATFORM_OPTION)
-    .action(async (repoRoot: string, childTaskId: string) => {
-      await finishChildCommand(repoRoot, childTaskId);
+    .action(async (repoRoot: string, childTaskId: string, mainRepo?: string) => {
+      await finishChildCommand(repoRoot, childTaskId, mainRepo);
     });
 
   program

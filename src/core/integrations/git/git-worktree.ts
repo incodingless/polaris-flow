@@ -151,12 +151,12 @@ export async function create(
       sets: [
         'git.worktree.created_by_polaris_flow=true',
         `git.worktree.path=${JSON.stringify(targetPath)}`,
-        `git.worktree.branch=${JSON.stringify(targetBranch)}`,
+        `git.branch=${JSON.stringify(targetBranch)}`,
         `git.worktree.origin_repo=${JSON.stringify(root)}`,
         'git.worktree.created_at=@now',
         'git.worktree.status=active',
-        // 隔离决策随建树一次落全（此前 git.isolation / worktree_decision 靠 specify 5.5.2 c
-        // 手工补写，写错 --repo-root 或漏跑时 worktree 内 state.yaml 拿不到隔离结论）。
+        // 隔离决策随建树一次落全（此前 git.isolation / worktree_decision 靠 specify 5.5
+        // 的工作目录分支手工补写，写错 --repo-root 或漏跑时 worktree 内 state.yaml 拿不到隔离结论）。
         // debug 通道在建树时任务 state 尚不存在，本块整体跳过，行为不变。
         'git.isolation=worktree',
         // 工作目录（供技能使用）：worktree 模式下即 worktree 根

@@ -104,16 +104,16 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 
 ### Step 3：确认代码已在功能分支上（只读，无交互）
 
-功能分支由 `specify` 出口（Step 5.5 ②）确定，本步只核对。**这是本阶段的交付边界**：代码在功能分支上即完成，不做任何 git-flow 操作，也不把功能分支合并进基线分支（git-flow 模式 = `develop`；简单分支模式 = 主干）——合并由用户自行完成：git-flow 项目跑 `git flow feature finish`；未启用 git-flow 的项目（简单分支模式）自行合并，**不给出具体命令**（本技能不做分支管理，避免见命令代跑）。
+功能分支由 `specify` 出口（Step 7.3）确定，本步只核对。**这是本阶段的交付边界**：代码在功能分支上即完成，不做任何 git-flow 操作，也不把功能分支合并进基线分支（git-flow 模式 = `develop`；简单分支模式 = 主干）——合并由用户自行完成：git-flow 项目跑 `git flow feature finish`；未启用 git-flow 的项目（简单分支模式）自行合并，**不给出具体命令**（本技能不做分支管理，避免见命令代跑）。
 
 | 隔离模式 | 核对命令 | 期望 |
 |---|---|---|
-| `worktree` | `git -C "$WORKTREE_PATH" branch --show-current` | = `git.worktree.branch` |
-| `branch` | `git -C "$MAIN_REPO" branch --show-current` | = `git.worktree.branch` |
+| `worktree` | `git -C "$WORKTREE_PATH" branch --show-current` | = `git.branch` |
+| `branch` | `git -C "$MAIN_REPO" branch --show-current` | = `git.branch` |
 
 `$WORKTREE_PATH` 取交接里的 `worktree_path`（worktree 模式下非空）。`$MAIN_REPO` = 主仓根：worktree 模式取 `git.worktree.origin_repo`，工作目录模式即 `$REPO_ROOT`。
 
-- 相符 ⇒ 输出 `[polaris-flow 开发]交付 - 代码已在功能分支 <git.worktree.branch> 上。`，进 Step 4
+- 相符 ⇒ 输出 `[polaris-flow 开发]交付 - 代码已在功能分支 <git.branch> 上。`，进 Step 4
 - 不相符（detached HEAD、被切到了别的分支）⇒ 阻断：展示实际分支，提示用户切回后重新进入本技能；**不得**代为切分支
 
 **分支模式判定**（供 Step 7 摘要的「后续」文案二选一；**按任务冻结的分支模型**）：
@@ -298,10 +298,10 @@ openspec archive "$task_id" --yes
 
 **必做**（含 `runtime.ship.archive=failed`：OpenSpec 目录仍在原位，仅清 polaris 游标与 tasks 档案）。
 
-**① 子任务收尾联动（拆分子任务才执行）**：`finish-child.mjs` 读本任务 `task_splitting.parent_task_id` —— `none` 则跳过；否则从父任务 `task_splitting.pending_children` 移除自己，父已无剩余子任务时归档父任务（`intention.md` 归档到 `.polaris/archive/<父id>/` + 复用 `ship-cleanup` 清父任务）。**必须先于 ②**（本任务的 `state.yaml` 此时仍在，`task_splitting.parent_task_id` 读得到）：
+**① 子任务收尾联动（拆分清单成员才执行）**：`finish-child.mjs` 读本任务 `task_splitting.parent_task_id` —— **有父**（普通子任务，父 = 拆分承接任务）：从父任务 `task_splitting.pending_children` 移除自己（父已无剩余成员时的归档兜底仅作存量纯容器防御，承接模型下不可达）；**无父且清单含自己**（拆分承接任务，specify 4.4 选定后由父 draft 转化）：从自己的清单移除自己，清单清空即拆分收尾完成，无独立归档动作（档案随本任务自身 ship 处理）；**无父且清单不含自己**（独立任务）：跳过。**必须先于 ②**（本任务的 `state.yaml` 此时仍在，`parent_task_id` / `pending_children` 读得到）：
 
 ```bash
-node "$PLUGIN_ROOT/scripts/finish-child.mjs" "$REPO_ROOT" "$task_id" || exit 1
+node "$PLUGIN_ROOT/scripts/finish-child.mjs" "$REPO_ROOT" "$task_id" "$MAIN_REPO" || exit 1
 ```
 
 **② 清理自己**：调用 `ship-cleanup.mjs`（删 `coding_tasks` 对应 entry + `rm -rf .polaris/tasks/<task_id>{,.snapshot}`）：
@@ -324,7 +324,7 @@ git -C "$MAIN_REPO" status --porcelain
 
 - ship lock 已获取并在流程结束时由 trap 释放
 - Step 2.5 已处理（已代提交 / 用户自行提交 / 选先放着 / 工作区已干净）
-- Step 3 已核对：代码在功能分支 `git.worktree.branch` 上
+- Step 3 已核对：代码在功能分支 `git.branch` 上
 - `runtime.ship.status=delivered` 已写入
 - 若 `git.isolation=worktree`：已完成 4.3（产物已合回、worktree 已移除、主目录已切到功能分支）
 - Step 5.5 已处理（补齐 done / 无需补齐 / 失败已记录）

@@ -15,7 +15,10 @@ import { runUpdate } from '../../src/commands/update.js';
 import { loadI18n } from '../../src/commands/i18n/index.js';
 import { readAssets } from '../../src/core/assets/manifest.js';
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
-import { readInstallState, saveInstallState } from '../../src/core/lifecycle/install/install-state.js';
+import {
+  readInstallState,
+  saveInstallState,
+} from '../../src/core/lifecycle/install/install-state.js';
 import { computeAssetFingerprints } from '../../src/core/lifecycle/update/fingerprint.js';
 import { fileExists } from '../../src/utils/file-system.js';
 
@@ -25,7 +28,7 @@ const { updatePolarisProgramMock, printVersionInfoMock } = vi.hoisted(() => ({
   printVersionInfoMock: vi.fn(),
 }));
 
-vi.mock('../../src/core/lifecycle/self-update.js', () => ({
+vi.mock('../../src/core/lifecycle/update/self-update.js', () => ({
   updatePolarisProgram: updatePolarisProgramMock,
   buildGlobalInstallInvocation: () => ({ command: 'npm', args: ['install', '-g', 'test'] }),
 }));
@@ -98,6 +101,20 @@ beforeAll(async () => {
   printVersionInfoMock.mockImplementation(async (log: (message: string) => void) => {
     log('  Polaris Flow v0.0.0-test');
     return { currentVersion: '0.0.0-test', latestVersion: null, hasUpdate: false, checked: false };
+  });
+});
+
+/**
+ * 金丝雀：`vi.mock` 指着不存在 / 漂移的路径时会**静默失效**——self-update 挪到
+ * `lifecycle/update/` 时发生过（8 个用例穿透真实网络全炸，失败点远离第一现场）。
+ * 本用例断言 mock 真正接管了联网模块导出，漂移当场红在装配层，不再伪装成下游断言失败。
+ */
+describe('vi.mock 金丝雀（防路径漂移静默失效）', () => {
+  it('联网模块（self-update / version 横幅）已被 mock 接管', async () => {
+    const selfUpdate = await import('../../src/core/lifecycle/update/self-update.js');
+    const version = await import('../../src/core/lifecycle/version.js');
+    expect(selfUpdate.updatePolarisProgram).toBe(updatePolarisProgramMock);
+    expect(version.printVersionInfo).toBe(printVersionInfoMock);
   });
 });
 

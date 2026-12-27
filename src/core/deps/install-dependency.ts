@@ -17,7 +17,10 @@ import { execFileSync } from 'child_process';
 import path from 'path';
 
 import { installOpenSpec } from '../integrations/openspec.js';
-import { installSuperpowersForPlatforms } from '../integrations/superpowers.js';
+import {
+  installSuperpowersForPlatforms,
+  superpowersInstalledPlatformIds,
+} from '../integrations/superpowers.js';
 import { installCodegraph } from '../integrations/codegraph.js';
 import {
   ensureBundledSkillsSource,
@@ -80,6 +83,12 @@ export type AcquireOptions = {
    * 是两件事。init 缺省 false：已装即视为就绪，只做项目侧初始化。
    */
   upgradeInstalled?: boolean;
+  /**
+   * 只对这些平台执行获取；缺省 = ctx.platforms 全部。
+   * init 按各平台安装计划过滤传入（已装且选 skip 的平台不再获取），修复
+   * 「任一平台要装就把其余平台也重装一遍」的重复安装。
+   */
+  targetPlatformIds?: string[];
 };
 
 /**
@@ -233,7 +242,10 @@ export async function acquireDependency(
 
   switch (installer) {
     case 'openspec': {
-      const platforms = ctx.platforms.filter((p) => p.openspecToolId);
+      const requested = options.targetPlatformIds;
+      const platforms = ctx.platforms.filter(
+        (p) => p.openspecToolId && (!requested || requested.includes(p.id)),
+      );
       const status = await installOpenSpec(
         ctx.projectPath,
         platforms,
@@ -255,10 +267,25 @@ export async function acquireDependency(
       return { status };
     }
     case 'superpowers': {
+      const requestedIds = options.targetPlatformIds ?? ctx.platforms.map((p) => p.id);
+      // init（缺省）对已装平台视为就绪，只补装缺失平台——与 openspec / codegraph
+      // 「CLI 已装即 ready」同语义；update（upgradeInstalled）不受影响，由外层版本
+      // 比较决定是否重拉。
+      const installedIds = options.upgradeInstalled
+        ? new Set<string>()
+        : await superpowersInstalledPlatformIds(ctx.projectPath, ctx.scope, ctx.platforms);
+      const skippedIds = requestedIds.filter((id) => installedIds.has(id));
+      const targetIds = requestedIds.filter((id) => !installedIds.has(id));
+      if (skippedIds.length > 0) {
+        console.warn(`    ↳ 已装平台跳过重装: ${skippedIds.join(', ')}`);
+      }
+      if (targetIds.length === 0) {
+        return { status: 'installed' };
+      }
       const result = await installSuperpowersForPlatforms(
         ctx.projectPath,
         ctx.scope,
-        ctx.platforms.map((p) => p.id),
+        targetIds,
         ctx.channel,
         true,
       );

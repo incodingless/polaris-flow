@@ -417,7 +417,16 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
     }
 
     log(`\n  ${blue('⏳')} ${bold(spec.label)}...`);
-    const outcome = await acquireDependency(spec, { projectPath, scope, platforms, channel });
+    // 按平台动作过滤获取目标：已装且选 skip 的平台不参与获取，
+    // 避免任一平台要装就对其余平台（含已明确 skip 的）重装一遍。
+    const targetPlatformIds = plans
+      .filter((plan) => isAcquireNeeded(spec, plan))
+      .map((plan) => plan.platform.id);
+    const outcome = await acquireDependency(
+      spec,
+      { projectPath, scope, platforms, channel },
+      { targetPlatformIds },
+    );
     acquireOutcomes[spec.id] = outcome;
     log(`  ${statusSymbol(outcome.status)}  ${spec.label} ${statusLabel(outcome.status, lang)}`);
 

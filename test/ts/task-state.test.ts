@@ -82,10 +82,10 @@ describe('task-state', () => {
     const gitState = state.git;
     expect(gitState?.isolation).toBe('worktree');
     expect(gitState?.branch_mode).toBe('');
+    expect(gitState?.branch).toBe('');
     expect(gitState?.worktree).toEqual({
       created_by_polaris_flow: false,
       path: '',
-      branch: '',
       origin_repo: '',
       created_at: '',
       status: '',

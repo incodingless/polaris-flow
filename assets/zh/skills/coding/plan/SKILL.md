@@ -14,7 +14,7 @@ version: 0.12
 - **禁止**跳过 `./policies/artifact-batch-generation.md`：须按 4.3 已选模式执行（`per_batch` → §3.1 逐批派发 `openspec-artifact-generate-agent` + §4 批内审查；`after_all` → §3.2 inline 生成、跳过 §4）；禁止硬编码四件套结构；禁止主代理自审冒充制品审查
 - **禁止**在 `workflow.artifact_review_mode=per_batch` 下由主代理撰写或改写四件套正文（含 §4.4 的修复动作）：一律派发 `openspec-artifact-generate-agent`
 - **禁止**把 5.3「是否跳过同行评审」交给 AI 自行判断：按 `workflow.mode` 查档位表，`strict` 档**不得**呈现跳过选项，`tweak` 档**不得**发起询问
-- **禁止**在本阶段创建 worktree 或功能分支——两者由 `specify` 出口（Step 5.5 ②）确定并落盘，本技能只读取；也**禁止**通过 `superpowers:using-git-worktrees` 创建 worktree
+- **禁止**在本阶段创建 worktree 或功能分支——两者由 `specify` 出口（Step 7.3 ②）确定并落盘，本技能只读取；也**禁止**通过 `superpowers:using-git-worktrees` 创建 worktree
 - **禁止**跳过 Step 4.3 用户询问：未经用户显式选择，禁止写入 `workflow.artifact_review_mode`、禁止进入 Step 4.4
 </HARD-GATE>
 
@@ -55,9 +55,9 @@ version: 0.12
 
 ### Step 2：定位工作位置（只读，无交互）
 
-功能分支与隔离模式已由 `specify` 出口（Step 5.5 ②）定好，本步只把它们读出来，供后续步骤决定命令在哪个目录执行：
+功能分支与隔离模式已由 `specify` 出口（Step 7.3 ②）定好，本步只把它们读出来，供后续步骤决定命令在哪个目录执行：
 
-**`$WORK_ROOT` 唯一来源 = state.yaml 顶层 `work_dir`**（worktree-create / specify 5.5.2 写入；worktree 模式 = worktree 根，工作目录模式 = 主仓根）。为空（历史任务 / specify 未到 5.5.2）时按下表回退推导，并与 `git.isolation` 交叉校验：
+**`$WORK_ROOT` 唯一来源 = state.yaml 顶层 `work_dir`**（worktree-create / specify 7.3 写入；worktree 模式 = worktree 根，工作目录模式 = 主仓根）。为空（历史任务 / specify 未到 7.3）时按下表回退推导，并与 `git.isolation` 交叉校验：
 
 | 隔离模式（`state.yaml: git.isolation`） | 回退推导的工作根 `$WORK_ROOT` | `intention.md` 暂存位置 |
 | ---- | ---- | ---- |
@@ -67,7 +67,7 @@ version: 0.12
 - 两者必须一致：`git.isolation=worktree` 但交接里的 `worktree_path` 为空（或反过来）⇒ 按 H12 阻断，回 `intake` 重新进入（游标条目是任务位置的唯一来源，**不要**靠猜）
 - **禁止**在本步创建 worktree / 建分支 / 切分支
 
-输出 `[polaris-flow 开发]提案 - 工作位置：<worktree：<path> | 工作目录：$REPO_ROOT>，分支 <git.worktree.branch>。`
+输出 `[polaris-flow 开发]提案 - 工作位置：<worktree：<path> | 工作目录：$REPO_ROOT>，分支 <git.branch>。`
 
 ### Step 3：定位并校验 `intention.md`
 
@@ -129,7 +129,7 @@ sed -n '/^## 结论/,/^## /p' "$INTENTION" | head -40
 
 1. **判定依据**：基于 `intention.md`（或 fallback 原始 prompt）与 `state.yaml` `requirement` 节点的分级三字段（`complexity_level` / `risk_level` / `current_tier`），核对下方信号表，**只列出实际命中的信号**（未命中不列）。
 
-   > 三字段由 `specify` Step 5.4.1 落盘（必有）；`none` / 缺失（老任务 / 非 specify 入口）→ 按 `standard` 兜底并标注。信号表唯一源：`./policies/risk-signals.md`。
+   > 三字段由 `specify` Step 6.4.1 落盘（必有）；`none` / 缺失（老任务 / 非 specify 入口）→ 按 `standard` 兜底并标注。信号表唯一源：`./policies/risk-signals.md`。
 
    **推荐 A（`per_batch`）— 每批生成后立即审查**，命中任一即倾向 A：
 

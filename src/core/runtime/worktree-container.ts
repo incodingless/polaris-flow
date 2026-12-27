@@ -24,7 +24,7 @@ export type WorktreeContainerResult = {
  *
  * 容器在项目内，不忽略的话 `git status` 会一直报一个未跟踪目录，技能里的
  * 「工作区是否干净」检查与 `git add -A` 都会被它干扰。写 exclude 而不是 `.gitignore`：
- * 它是仓库本地配置，不产生需要提交的改动（coding 链路的提交点只有 specify 5.5.2 与 ship 2.5）。
+ * 它是仓库本地配置，不产生需要提交的改动（coding 链路的提交点只有 patch 修复收尾与 ship 2.5）。
  * 非 git 仓库（rev-parse 失败）时跳过 —— 没有仓库就没有状态可干扰。
  * @param projectPath 项目路径
  */

@@ -175,8 +175,6 @@ mv "$REPO_ROOT/.polaris/tasks/<task_id>/intention.md" \
 | `strict` |  **不发起询问** ⇒ 直接取 **`tdd_policy=prefer_tdd`**（**记录为"档位派生"，非用户选择**），随后**直接进 Step 4**。 |
 
 
-`normal` / `strict` 档：在加载 `writing-plans`、拆任务、覆写 `tasks.md` **之前**，必须按
-`./policies/decision-point.md` 暂停，询问本次 change 的 TDD 策略。
 **推荐只能说明，不能代选。** 选定前禁止进入 Step 4。
 
 向用户说明：TDD 决定的是 **tasks.md 里每条顶层任务的子步骤形态**（TDD=用例清单 + 5 步 / 非 TDD=3 步），不是 build 阶段再选的全局开关；build 将严格按标注执行。

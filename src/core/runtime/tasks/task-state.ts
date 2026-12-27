@@ -118,10 +118,10 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
       isolation: 'worktree',
       branch_mode: '',
       main_branch: '',
+      branch: '',
       worktree: {
         created_by_polaris_flow: false,
         path: '',
-        branch: '',
         origin_repo: '',
         created_at: '',
         status: '',

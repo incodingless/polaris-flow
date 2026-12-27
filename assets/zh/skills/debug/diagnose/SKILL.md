@@ -236,7 +236,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --kind debug --task-id "$issue_id" \
   --set git.worktree.created_by_polaris_flow=true \
   --set git.worktree.path="$target_path" \
-  --set git.worktree.branch="$target_branch" \
+  --set git.branch="$target_branch" \
   --set git.worktree.origin_repo="$REPO_ROOT" \
   --set git.worktree.status=active \
   --set runtime.plan.worktree_decision=created

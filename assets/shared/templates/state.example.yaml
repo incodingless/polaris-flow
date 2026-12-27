@@ -164,6 +164,8 @@ git:
   branch_mode: ""
   # 主干分支名（flow = gitflow.branch.master 配置值；bare = 探测到的 main / master；未探测到留空）
   main_branch: ""
+  # 工作分支
+  branch: ""
 
   # 工作树信息
   worktree:
@@ -171,8 +173,6 @@ git:
     created_by_polaris_flow: false
     # 工作树路径
     path: ""
-    # 工作树分支
-    branch: ""
     # 工作树源仓库
     origin_repo: ""
     # 工作树状态

@@ -113,4 +113,57 @@ describe('finishChildTask', () => {
     );
     expect(archived).toBe('拆分决策');
   });
+
+  it('承接任务（无父、清单含自己）→ 从自己清单移除自己，无归档动作', async () => {
+    const root = await tmpRepo();
+    const carrier = createDefaultTaskState({ change_id: 'r', phase: 'ship' });
+    carrier.task_splitting!.split_status = 'completed';
+    carrier.task_splitting!.pending_children = [{ task_id: 'r' }, { task_id: 'c2' }];
+    await saveTaskState(root, 'r', carrier);
+
+    const result = await finishChildTask(root, 'r');
+    expect(result.exitCode).toBe(0);
+    expect(result.archived_parent).toBe(false);
+    expect(result.message).toContain('承接任务收尾');
+
+    const reloaded = await loadTaskState(root, 'r');
+    expect(reloaded?.task_splitting?.pending_children?.map((c) => c.task_id)).toEqual(['c2']);
+  });
+
+  it('父 state 在 worktree（游标 worktree_path 回退）→ 兄弟 ship 正常收缩父清单', async () => {
+    const mainRoot = await tmpRepo();
+    const wtRoot = await mkdtemp(path.join(os.tmpdir(), 'polaris-finish-child-wt-'));
+
+    // 父（承接任务）state 只存在于它的 worktree 里
+    const parent = createDefaultTaskState({ change_id: 'p', phase: 'specify' });
+    parent.task_splitting!.split_status = 'completed';
+    parent.task_splitting!.pending_children = [
+      { task_id: 'p' },
+      { task_id: 'c1' },
+      { task_id: 'c2' },
+    ];
+    await saveTaskState(wtRoot, 'p', parent);
+
+    // 游标在主仓，p 条目带 worktree_path
+    await runWorkflowEntry({
+      op: 'append-active',
+      skill: 'specify',
+      kind: 'coding',
+      repoRoot: mainRoot,
+      taskId: 'p',
+      worktreePath: wtRoot,
+      startedAt: new Date().toISOString(),
+    });
+
+    const c1 = createDefaultTaskState({ change_id: 'c1', phase: 'ship' });
+    c1.task_splitting!.parent_task_id = 'p';
+    await saveTaskState(mainRoot, 'c1', c1);
+
+    const result = await finishChildTask(mainRoot, 'c1', mainRoot);
+    expect(result.exitCode).toBe(0);
+    expect(result.message).toContain('还剩 2');
+
+    const reloaded = await loadTaskState(wtRoot, 'p');
+    expect(reloaded?.task_splitting?.pending_children?.map((c) => c.task_id)).toEqual(['p', 'c2']);
+  });
 });

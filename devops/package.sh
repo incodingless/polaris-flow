@@ -28,9 +28,12 @@
 #   bundle-deps.mjs 把运行时依赖闭包打进 tgz（bundledDependencies），install.sh 检测到
 #   components/polaris-flow-*.tgz 时改走本地 tgz + `--offline` 安装，config.ini 的
 #   POLARIS_NPM_REGISTRY 留空且不写 ~/.npmrc——安装全程不访问 npm registry。
+#   打包机侧同样优先离线：闭包物化默认吃 npm 本地缓存（--offline），bundle 产物回填
+#   vendor 缓存（<name>-<ver>.bundled.tgz），缓存齐全时打包全程不联网。
 #   产物：releases/pre/pre-<version>-<YYYYMMDD>/（预发布介质，与正式发版包分目录）。
-#   ⚠️ codegraph 平台二进制是 optionalDependencies 且单平台 ~300MB，只打打包机当前平台；
-#      异平台机器上 codegraph 装不上，init 按 recommended 级降级（不失败）。
+#   ⚠️ codegraph 平台二进制是 optionalDependencies 且单平台 ~300MB，打打包机当前平台；
+#      bundle-deps.mjs 另恒补 win32-x64（Windows 离线安装的真实缺口）；其余平台机器上
+#      codegraph 装不上，init 按 recommended 级降级（不失败）。
 #
 # ⚠️ 与 `src/core/deps/registry.ts` 的依赖登记表保持同步：
 #   - `github-copy` 类依赖（附带技能）：把源放进 devops/vendor/bundled-skills/<id>/ 即可，
@@ -40,7 +43,9 @@
 #   - `npx-skills` 类依赖（superpowers）：tgz 由源码目录 tar 出来，preseed 解包成目录供 installSource 消费
 #
 # 组件来源（本地 vendor 优先，避免频繁打包反复从 GitHub/npm 拉取）：
-#   devops/vendor/components/*.tgz   三包 tgz 缓存（唯一持久形态）
+#   devops/vendor/components/<name>-<ver>.tgz          官方 tgz（bundle-deps 的输入）
+#   devops/vendor/components/<name>-<ver>.bundled.tgz  bundle 化产物（自包含，复制即装；
+#                                                      full-offline 打包优先复用，命中即零联网）
 #   devops/vendor/superpowers/       superpowers 源码构建中间态（仅在缓存未命中时 clone，不入包）
 #   devops/vendor/bundled-skills/    附带技能（图表工具），缺则由 init 从 GitHub 补齐
 #   ⚠️ 三者都**不提交 git**（.gitignore: `devops/vendor/*`）：它们是后备副本，
@@ -82,7 +87,6 @@ SUPERPOWERS_REF=""
 REGISTRY="${NPM_REGISTRY:-$DEFAULT_REGISTRY}"
 # 默认输出目录在参数解析后按模式计算（releases/release-… 或 releases/pre/pre-…），`--out` 可显式覆盖
 pkg_version="$(node -p "require('./package.json').version" 2>/dev/null || echo unknown)"
-build_date="$(date +%Y%m%d%H%M%S)"
 OUT_DIR=""
 DO_ZIP=false
 REFRESH=false
@@ -97,6 +101,30 @@ COMPONENTS_VENDOR="$VENDOR_DIR/components"
 info() { echo "==> $*"; }
 warn() { echo "warn: $*" >&2; }
 die() { echo "error: $*" >&2; exit 1; }
+
+# Registry 可达性预检：任何 HTTP 响应（401/404 也算）= 可达；连不上/超时 → 6 秒内快速失败。
+# 放在每个联网 npm 步骤前调用（首次探测后记忆结果）。为什么要预检而不是靠 npm 自己报错：
+# 黑洞网络下 npm 的重试退避极长（单请求可达 25 分钟，闭包几十个依赖会挂数小时），
+# 表现为「脚本一直未完成」而不是一条明确的失败信息。
+REGISTRY_OK=""
+require_registry() {
+  [ "$REGISTRY_OK" = true ] && return 0
+  info "预检 registry 可达性: $REGISTRY"
+  if node -e '
+    const t = setTimeout(() => process.exit(1), 6000);
+    fetch(process.argv[1])
+      .then(() => { clearTimeout(t); process.exit(0); })
+      .catch(() => { clearTimeout(t); process.exit(1); });
+  ' "$REGISTRY"; then
+    REGISTRY_OK=true
+  else
+    die "registry 不可达（6s 连接超时）: ${REGISTRY}
+处理：
+  - 在可达该 registry 的内网环境执行；
+  - 或换公网源：--registry https://registry.npmjs.org/
+    （--full-offline 产物不受影响：config.ini 恒留空，安装不访问任何 registry）"
+  fi
+}
 
 usage() {
   cat <<'EOF'
@@ -132,6 +160,12 @@ while [ $# -gt 0 ]; do
     *) die "未知参数: $1（--help 查看用法）" ;;
   esac
 done
+
+# 文件名时间戳 = 组包时刻：
+# 1. 在主流程（构建之后）取值——--full-offline 构建可达数十分钟，脚本启动时取值会让目录名
+#    落后于打包完成时的当前时间；
+# 2. 显式钉住东八区——CI / launchd 等环境可能给子进程继承 TZ=UTC，文件名会偏离打包者时钟 8 小时。
+build_date="$(TZ=Asia/Shanghai date +%Y%m%d%H%M%S)"
 
 # 默认输出目录按模式区分：纯离线包是测试验证用预发布介质，走 releases/pre/pre-…；
 # Nexus 辅助模式是正式发版介质，维持 releases/release-…。--out 显式指定时不套用默认。
@@ -223,7 +257,13 @@ latest_cached_version() {
 pack_cli() {
   local pkg="$1" pinned="$2" shortname="$3"
   local version="$pinned"
+  # 版本优先级与 superpowers 一致：钉值 > 缓存最高版本 > 联网 latest —— 缓存命中即不联网
   if [ -z "$version" ]; then
+    version="$(latest_cached_version "$shortname")"
+    [ -n "$version" ] && info "用缓存版本 ${shortname}@${version}（--${shortname} <ver> 可钉其它版本）" >&2
+  fi
+  if [ -z "$version" ]; then
+    require_registry
     version="$(npm view "$pkg" version --registry "$REGISTRY" 2>/dev/null)" \
       || die "无法解析 $pkg 的 latest 版本（registry: ${REGISTRY}）"
   fi
@@ -231,6 +271,7 @@ pack_cli() {
   if [ -f "$cached" ] && [ "$REFRESH" != true ]; then
     info "复用缓存 ${shortname}-${version}.tgz" >&2
   else
+    require_registry
     info "npm pack ${pkg}@${version} ..." >&2
     mkdir -p "$COMPONENTS_VENDOR"
     local packed
@@ -241,15 +282,23 @@ pack_cli() {
   echo "$version"
 }
 
-# 纯离线模式：把官方 tgz 的运行时依赖闭包打进包内（devops/bundle-deps.mjs），
-# 产物落到 OUT_DIR/components/（同名替换官方 tgz）。非离线模式则是原样拷入。
+# 纯离线模式：优先复用缓存的 bundle 产物（<name>-<ver>.bundled.tgz，自包含，复制即装——
+# 命中即零联网）；未命中才调 bundle-deps 物化闭包（内部默认 --offline，npm 本地缓存兜底，
+# 不访问 registry），产物回填 vendor 缓存使下一次打包完全离线。非离线模式原样拷入官方 tgz。
 place_component_tgz() {
   local shortname="$1" version="$2"
   local base="$COMPONENTS_VENDOR/${shortname}-${version}.tgz"
+  local bundled="$COMPONENTS_VENDOR/${shortname}-${version}.bundled.tgz"
   local dest="$OUT_DIR/components/${shortname}-${version}.tgz"
   if [ "$FULL_OFFLINE" = true ]; then
-    node "$ROOT/devops/bundle-deps.mjs" "$base" --out "$dest" --registry "$REGISTRY" \
-      || die "bundle 化 ${shortname} 失败"
+    if [ -f "$bundled" ]; then
+      info "复用缓存 ${shortname}-${version}.bundled.tgz"
+      cp "$bundled" "$dest"
+    else
+      node "$ROOT/devops/bundle-deps.mjs" "$base" --out "$dest" --registry "$REGISTRY" \
+        || die "bundle 化 ${shortname} 失败"
+      cp "$dest" "$bundled"
+    fi
   else
     cp "$base" "$dest"
   fi
@@ -363,13 +412,21 @@ fi
 # Nexus 辅助模式不打本体——install.sh 从 Nexus 装；纯离线模式必须把本体带进包，
 # install.sh 检测到 components/polaris-flow-*.tgz 才会走本地安装。
 if [ "$FULL_OFFLINE" = true ]; then
-  info "npm pack polaris-flow（本仓库构建产物）..."
-  mkdir -p "$COMPONENTS_VENDOR"
-  packed="$(npm pack --ignore-scripts --pack-destination "$COMPONENTS_VENDOR" 2>/dev/null | tail -1)"
-  [ -n "$packed" ] || die "npm pack 本仓库失败（--ignore-scripts 不触发 prepare，请确认 dist 已构建）"
-  node "$ROOT/devops/bundle-deps.mjs" "$COMPONENTS_VENDOR/$packed" \
-    --out "$OUT_DIR/components/$packed" --registry "$REGISTRY" \
-    || die "bundle 化 polaris-flow 失败"
+  local_bundled="$COMPONENTS_VENDOR/polaris-flow-${pkg_version}.bundled.tgz"
+  if [ -f "$local_bundled" ]; then
+    info "复用缓存 polaris-flow-${pkg_version}.bundled.tgz"
+    mkdir -p "$OUT_DIR/components"
+    cp "$local_bundled" "$OUT_DIR/components/polaris-flow-${pkg_version}.tgz"
+  else
+    info "npm pack polaris-flow（本仓库构建产物）..."
+    mkdir -p "$COMPONENTS_VENDOR"
+    packed="$(npm pack --ignore-scripts --pack-destination "$COMPONENTS_VENDOR" 2>/dev/null | tail -1)"
+    [ -n "$packed" ] || die "npm pack 本仓库失败（--ignore-scripts 不触发 prepare，请确认 dist 已构建）"
+    node "$ROOT/devops/bundle-deps.mjs" "$COMPONENTS_VENDOR/$packed" \
+      --out "$OUT_DIR/components/$packed" --registry "$REGISTRY" \
+      || die "bundle 化 polaris-flow 失败"
+    cp "$OUT_DIR/components/$packed" "$local_bundled"
+  fi
 fi
 
 # --- 2/3. openspec / codegraph tarball（纯离线模式下 bundle 化后落位） ---
@@ -408,6 +465,7 @@ EOF
 # pkg_version 已在脚本头部读取（同时用于默认输出目录名），此处直接复用
 MANIFEST="$OUT_DIR/bundle-manifest.json" \
 PKG_VERSION="$pkg_version" \
+BUILD_DATE="$build_date" \
 OPENSPEC_VERSION="$openspec_version" \
 CODEGRAPH_VERSION="$codegraph_version" \
 SUPERPOWERS_VERSION="$superpowers_version" \
@@ -426,7 +484,9 @@ if (bundled) {
   components["polaris-flow"] = { version: process.env.PKG_VERSION, type: "tgz-bundled" };
 }
 const m = {
-  generated: new Date().toISOString(),
+  // 与输出目录名同一时刻、同一时区（+08:00，build_date 钉东八区）——此前用 UTC ISO 会
+  // 与文件名差 8 小时，对照核对版本时像「时间不符」
+  generated: `${process.env.BUILD_DATE.slice(0, 4)}-${process.env.BUILD_DATE.slice(4, 6)}-${process.env.BUILD_DATE.slice(6, 8)}T${process.env.BUILD_DATE.slice(8, 10)}:${process.env.BUILD_DATE.slice(10, 12)}:${process.env.BUILD_DATE.slice(12, 14)}+08:00`,
   mode: bundled ? "full-offline" : "nexus-assisted",
   "polaris-flow": process.env.PKG_VERSION,
   components,
@@ -519,7 +579,7 @@ echo "  components/superpowers@${superpowers_version}（tgz）"
 echo "  components/openspec@${openspec_version}（${npm_tgz_type}）"
 echo "  components/codegraph@${codegraph_version}（${npm_tgz_type}）"
 if [ "$FULL_OFFLINE" = true ]; then
-  warn "codegraph 二进制只含当前平台（$(node -p 'process.platform')-$(node -p 'process.arch')），异平台安装时 init 会降级跳过"
+  warn "codegraph 二进制含当前平台（$(node -p 'process.platform')-$(node -p 'process.arch')）+ win32-x64（Windows 离线安装用）；其余平台安装时 init 会降级跳过"
 fi
 if [ "$DO_ZIP" = true ]; then
   echo "  ${OUT_DIR}.zip"

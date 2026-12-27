@@ -16,7 +16,6 @@ export type TaskTriageState = {
 export type TaskWorktreeState = {
   created_by_polaris_flow?: boolean;
   path?: string;
-  branch?: string;
   origin_repo?: string;
   created_at?: string;
   status?: string;
@@ -291,13 +290,15 @@ export type TaskWorkflowState = {
  * 任务中途启用 / 失效 git-flow 均不改变在途任务的分支模型（裁定 2026-12-22）。
  */
 export type TaskGitState = {
-  /** 隔离模式：worktree（工作树）| branch（分支）；worktree 模式由 worktree-create 落盘，工作目录模式由 specify 5.5.2 c 落盘 */
+  /** 隔离模式：worktree（工作树）| branch（分支）；worktree 模式由 worktree-create 落盘，工作目录模式由 specify 5.3/5.5 落盘 */
   isolation?: 'worktree' | 'branch';
   /** 分支模型：`flow` = 已启用 git-flow（功能分支起点 develop）；`bare` = 简单分支模式（起点为主干）；'' = 未探测 */
   branch_mode?: 'flow' | 'bare' | '';
   /** 主干分支名（flow = `gitflow.branch.master` 配置值；bare = 探测到的 main / master）；未探测到为空串 */
   main_branch?: string;
-  /** 工作树信息（worktree-create / specify 5.5 写入） */
+  /** 工作分支（本任务的功能分支名，4.2 / worktree-create 落盘）；未确定为空串 */
+  branch?: string;
+  /** 工作树信息（worktree-create 落盘） */
   worktree?: TaskWorktreeState;
 };
 
@@ -310,7 +311,7 @@ export interface TaskState {
   worktree_dir?: string;
   /**
    * 工作目录（供技能使用）：worktree 模式 = `<worktree-dir>/<task_id>`（worktree-create 写入）；
-   * 工作目录模式 = `<main-repo-root>`（specify 5.5.2 写入）。
+   * 工作目录模式 = `<main-repo-root>`（specify 5.5 写入）。
    */
   work_dir?: string;
 

@@ -86,17 +86,17 @@ describe('worktree create', () => {
         'utf-8',
       ),
     ) as {
-      git?: { isolation?: string; worktree?: Record<string, unknown> };
+      git?: { isolation?: string; branch?: string; worktree?: Record<string, unknown> };
       work_dir?: string;
       runtime?: { plan?: { worktree_decision?: string } };
     };
     expect(state.git?.worktree).toMatchObject({
       created_by_polaris_flow: true,
       path: payload.target_path,
-      branch: 'feature/fix-login-bug',
       origin_repo: main,
       status: 'active',
     });
+    expect(state.git?.branch).toBe('feature/fix-login-bug');
     expect(typeof state.git?.worktree?.created_at).toBe('string');
     // 隔离决策随建树一次落全：worktree 模式下 isolation / work_dir / 决策三项都由本命令单点写入
     expect(state.git?.isolation).toBe('worktree');
@@ -137,7 +137,7 @@ describe('worktree create', () => {
     git(main, ['config', 'gitflow.prefix.feature', 'feat/']);
     expect(GitFlow.for(main).featureBranchName('task-x')).toBe('feat/task-x');
 
-    // specify 5.5.2 显式传 --branch（state 记录的 worktree.branch 字面量）⇒ 与存量分支对上
+    // specify 5.5.2 显式传 --branch（state 记录的 git.branch 字面量）⇒ 与存量分支对上
     const result = await create('task-x', main, 'feature/task-x');
     expect(result.exitCode).toBe(0);
     expect(result.payload?.target_branch).toBe('feature/task-x');

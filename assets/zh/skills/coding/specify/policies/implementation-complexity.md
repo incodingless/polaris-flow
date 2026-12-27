@@ -1,6 +1,6 @@
 # 实现复杂度两轴判定（coding 族）
 
-> **这是 `specify`（阶段 1：澄清）的私有细则**，`specify` 是其唯一调用方（调用位置 = 它的 Step 5.4.1 分级初判；判档结论经 `current_tier` 供 Step 5.5.1 折算 `workflow.mode`）。
+> **这是 `specify`（阶段 1：澄清）的私有细则**，`specify` 是其唯一调用方（调用位置 = 它的 Step 6.4.1 分级初判；判档结论经 `current_tier` 供 Step 7.2 折算 `workflow.mode`）。
 > ⚠️ **本文随 `specify` 安装**（落在 `coding/specify/policies/`），**不再被注入其他技能**——别处写 `./policies/implementation-complexity.md` 是坏引用。
 > **为什么私有不放顶层**：本模型只服务 coding 族的判档，放顶层 `policies/` 会被注入 debug / prd / prototype / testing 等无关族，属污染。
 > **为什么另立文件**：`risk-signals` 是「实现侧事实信号清单」，没有「从需求推演实现复杂度」的两轴结构——只判到幅度（单字段），判不到深度（落在哪），于是「改核心结算模块的一个字段」被当成「简单功能优化」误判 normal。
@@ -63,7 +63,7 @@
 
 | 判定点 | 判什么 | 判据来源 |
 |---|---|---|
-| `specify` Step 5.4.1（分级初判） | **幅度 × 深度 + 风险一票** | 本文件 §二~§五（唯一调用方；结论经 `current_tier` 供 Step 5.5.1 折算 `workflow.mode`） |
+| `specify` Step 6.4.1（分级初判） | **幅度 × 深度 + 风险一票** | 本文件 §二~§五（唯一调用方；结论经 `current_tier` 供 Step 7.2 折算 `workflow.mode`） |
 | `intake` Step 2（入口粗判） | 只判幅度轴（深度未知） | `intake/policies/entry-tiering.md`（与本文件 §二/§四 同源） |
 | `verify` Step 9（复核） | 真实 diff 复核深度 + 风险 | `verify/policies/complexity-review.md`（与本文件 §三/§四 同源） |
 

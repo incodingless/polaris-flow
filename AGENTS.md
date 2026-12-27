@@ -149,3 +149,11 @@ skill 优化时只写中文版本（`assets/zh/skills/`）；英文版（`assets
 - `gate`（阶段性检查/阻塞点）→ 根据语境用“协议”“阶段”“检查”“阻塞点”等，如 `debug gate` → “异常调试协议”
 - 修饰词性质的 `proactive/active` → “主动式”，如 `proactive context compression` → “主动式上下文压缩”，不写作“主动压缩门”
 - 英文版保持原术语（如 Debug Gate），仅中文版需要遵循本规范
+
+## 代码检索规则
+
+本项目已建立 CodeGraph 代码知识图谱（.codegraph/）。
+
+- 凡是涉及代码探索的任务（查找符号定义、调用链、影响面分析、理解模块结构、跨文件定位），必须优先调用 codegraph 的 MCP 工具（如 codegraph_explore），而不是先用 grep/glob/逐个读文件。
+- 仅当 codegraph 返回为空、索引缺失或工具不可用时，才回退到常规文件检索，并提示我运行 codegraph sync 更新索引。
+- 精确读取某个已知文件的具体内容时，可直接读文件，无需走图谱。

@@ -15,7 +15,11 @@ import {
 } from '../../src/core/deps/install-dependency.js';
 import { requireDependency, type DependencySpec } from '../../src/core/deps/registry.js';
 import { installOpenSpec } from '../../src/core/integrations/openspec.js';
-import { installSuperpowersForPlatforms } from '../../src/core/integrations/superpowers.js';
+import {
+  installSuperpowersForPlatforms,
+  superpowersInstalledPlatformIds,
+} from '../../src/core/integrations/superpowers.js';
+import { PLATFORMS } from '../../src/core/platform/platforms.js';
 import { installCodegraph } from '../../src/core/integrations/codegraph.js';
 import { ensureBundledSkillsSource } from '../../src/core/integrations/bundled-skills.js';
 import { resolveVersion } from '../../src/core/deps/github.js';
@@ -40,7 +44,11 @@ vi.mock('../../src/core/integrations/openspec.js', async (importOriginal) => {
 vi.mock('../../src/core/integrations/superpowers.js', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('../../src/core/integrations/superpowers.js')>();
-  return { ...actual, installSuperpowersForPlatforms: vi.fn() };
+  return {
+    ...actual,
+    installSuperpowersForPlatforms: vi.fn(),
+    superpowersInstalledPlatformIds: vi.fn(),
+  };
 });
 
 vi.mock('../../src/core/integrations/codegraph.js', async (importOriginal) => {
@@ -96,6 +104,7 @@ beforeEach(() => {
     version: 'npx-latest',
     method: 'npx',
   });
+  vi.mocked(superpowersInstalledPlatformIds).mockResolvedValue(new Set());
   vi.mocked(installCodegraph).mockResolvedValue('installed');
   vi.mocked(ensureBundledSkillsSource).mockResolvedValue({ missing: [], errors: {} });
 });
@@ -133,16 +142,44 @@ describe('acquireDependency 的 channel 贯穿', () => {
 
   it('superpowers：channel 原样传给安装器', async () => {
     const spec = requireDependency('superpowers');
+    const platforms = PLATFORMS.filter((p) => p.id === 'trae-cn');
 
-    await acquireDependency(spec, makeCtx());
+    await acquireDependency(spec, makeCtx({ platforms }));
 
     expect(installSuperpowersForPlatforms).toHaveBeenCalledWith(
       '/tmp/polaris-project',
       'project',
-      [],
+      ['trae-cn'],
       CHANNEL,
       true,
     );
+  });
+
+  it('superpowers：已装平台被过滤，只装缺失平台', async () => {
+    const spec = requireDependency('superpowers');
+    const platforms = PLATFORMS.filter((p) => p.id === 'trae-cn' || p.id === 'cursor');
+    vi.mocked(superpowersInstalledPlatformIds).mockResolvedValue(new Set(['trae-cn']));
+
+    await acquireDependency(spec, makeCtx({ platforms }));
+
+    expect(installSuperpowersForPlatforms).toHaveBeenCalledWith(
+      '/tmp/polaris-project',
+      'project',
+      ['cursor'],
+      CHANNEL,
+      true,
+    );
+  });
+
+  it('superpowers：全部已装时不调用安装器，直接报告 installed', async () => {
+    const spec = requireDependency('superpowers');
+    const platforms = PLATFORMS.filter((p) => p.id === 'cursor');
+    vi.mocked(superpowersInstalledPlatformIds).mockResolvedValue(new Set(['cursor']));
+
+    const outcome = await acquireDependency(spec, makeCtx({ platforms }));
+
+    expect(outcome).toEqual({ status: 'installed' });
+    expect(installSuperpowersForPlatforms).not.toHaveBeenCalled();
   });
 
   it('github-copy：本地目录未配置时走在线拉取，仍拿到同一份 channel', async () => {

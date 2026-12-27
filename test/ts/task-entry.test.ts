@@ -146,10 +146,10 @@ describe('task-entry · create', () => {
       isolation: 'worktree',
       branch_mode: 'flow',
       main_branch: 'main',
+      branch: '',
       worktree: {
         created_by_polaris_flow: false,
         path: '',
-        branch: '',
         origin_repo: '',
         status: '',
         created_at: '',
@@ -238,10 +238,10 @@ describe('task-entry · create', () => {
       isolation: 'worktree',
       branch_mode: 'bare',
       main_branch: '',
+      branch: '',
       worktree: {
         created_by_polaris_flow: false,
         path: '',
-        branch: '',
         origin_repo: '',
         status: '',
         created_at: '',

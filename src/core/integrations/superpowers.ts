@@ -15,7 +15,8 @@ import {
 } from '../deps/registry.js';
 import type { InstallChannelConfig } from '../deps/channels.js';
 import { getBaseDir } from '../platform/detect.js';
-import { PLATFORMS } from '../platform/platforms.js';
+import { PLATFORMS, getPlatformSkillsDir, type Platform } from '../platform/platforms.js';
+import { probeInSkillsDir } from '../deps/probe.js';
 import { printCommandErrorDetails } from '../../utils/command-error.js';
 import { execFileSync } from 'child_process';
 import { fileExists } from '../../utils/file-system.js';
@@ -184,6 +185,27 @@ async function installSuperpowersViaNpx(
     printCommandErrorDetails(error);
     return { status: 'failed', version: 'failed', method: 'npx' };
   }
+}
+
+/**
+ * 探测各平台 skills 目录是否已落盘 superpowers 特征技能。
+ * 判据复用 registry 的 skill-markers probe，与 hasSkills / buildInstallPlans 同一口径；
+ * 返回已装平台 id 集合，供获取阶段「已装即就绪」判定，避免重复拉取。
+ */
+export async function superpowersInstalledPlatformIds(
+  projectPath: string,
+  scope: InstallScope,
+  platforms: Platform[],
+): Promise<Set<string>> {
+  const probe = requireDependency('superpowers').probe;
+  const installed = new Set<string>();
+  for (const platform of platforms) {
+    const skillsDir = getPlatformSkillsDir(platform, scope, projectPath);
+    if (await probeInSkillsDir(probe, skillsDir)) {
+      installed.add(platform.id);
+    }
+  }
+  return installed;
 }
 
 /**

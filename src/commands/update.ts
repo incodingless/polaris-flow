@@ -46,6 +46,7 @@ import {
   type PlatformAssetFingerprints,
 } from '../core/lifecycle/install/install-state.js';
 import { computeAssetFingerprints } from '../core/lifecycle/update/fingerprint.js';
+import { resolveDepUpdateAction } from '../core/lifecycle/update/dep-version.js';
 import { resolveInstallChannelConfig, type InstallChannelConfig } from '../core/deps/channels.js';
 import { pruneOwnedFiles, type PrunableKind } from '../core/lifecycle/update/prune.js';
 import {
@@ -57,7 +58,6 @@ import type { InstallScope } from '../core/domain/types.js';
 import { loadPolarisConfig, type Languages } from '../core/config/project-config.js';
 import { DEFAULT_LANGUAGE } from '../core/domain/languages.js';
 import { resolveLinkedWorktreeMainRepo } from '../utils/git-run.js';
-import { isConcreteVersion, compareVersions } from '../core/domain/version.js';
 
 const OPENSPEC_PACKAGE = dependencyPackageName(requireDependency('openspec'));
 
@@ -585,33 +585,4 @@ export async function runUpdate(
 
 export async function updateCommand(projectPath: string, options: UpdateOptions): Promise<void> {
   await runUpdate(projectPath, options);
-}
-
-/** 单个依赖的更新决策 */
-export type DepUpdateAction =
-  | { kind: 'skip'; reason: 'up-to-date' | 'unreachable'; version: string | null }
-  | { kind: 'install'; version: string | null };
-
-function resolveDepUpdateAction(
-  installed: string | null,
-  latest: string | null,
-  force: boolean,
-): DepUpdateAction {
-  if (force) {
-    return { kind: 'install', version: latest };
-  }
-
-  if (latest === null || !isConcreteVersion(latest)) {
-    return { kind: 'skip', reason: 'unreachable', version: installed };
-  }
-
-  if (
-    installed !== null &&
-    isConcreteVersion(installed) &&
-    compareVersions(latest, installed) <= 0
-  ) {
-    return { kind: 'skip', reason: 'up-to-date', version: installed };
-  }
-
-  return { kind: 'install', version: latest };
 }

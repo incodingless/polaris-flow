@@ -118,7 +118,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set --repo-root "$REPO_ROOT" --
 ```
 输出：`[polaris-flow 开发]验证: 任务ID=<task_id> ; worktree=<path|main>`
 
-**分级读入**：读 `state.yaml` `requirement` 节点的 `complexity_level` / `risk_level` / `current_tier`（`specify` Step 5.4.1 初判值），供 Step 9 复核与 Step 13/14 的触发判定使用。
+**分级读入**：读 `state.yaml` `requirement` 节点的 `complexity_level` / `risk_level` / `current_tier`（`specify` Step 6.4.1 初判值），供 Step 9 复核与 Step 13/14 的触发判定使用。
 
 - 字段缺失（老任务 / 非 specify 入口）→ 按 `standard` 兜底并在报告中标注「无初判，按默认档」
 - 本步**只读不判**；复核统一在 Step 9
@@ -366,7 +366,7 @@ CI=true <test.commands.unit>
 
 - 粒度取**用例级**，不取文件级
 - 采集时机：**verify 首次执行时采集一次、落盘缓存**，后续复用，不每次重跑 base
-- ⚠️ **polaris 未记录 base commit**（`state.yaml` 的 `git.worktree` 段无 `base_commit`）→ 第 3 序需用 git 推导（`merge-base(<git.worktree.branch>, 主仓库当前分支)` 或 `@{upstream}`），**推导可行但脆弱** —— 这正是把人工确认（第 2 序）排在它前面的理由
+- ⚠️ **polaris 未记录 base commit**（`state.yaml` 的 `git.worktree` 段无 `base_commit`）→ 第 3 序需用 git 推导（`merge-base(<git.branch>, 主仓库当前分支)` 或 `@{upstream}`），**推导可行但脆弱** —— 这正是把人工确认（第 2 序）排在它前面的理由
 
 ### Step 8：覆盖率打分 + 强度补强
 
@@ -513,7 +513,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 - `runtime.verify.verify_mode` —— **强度的唯一读取来源**；`workflow.verify_mode` 为全局快照，两者**成对写入**（本步定档 / Step 17 落盘，均须同步）
 - `requirement.risk_level` / `requirement.current_tier` —— 复核后的最终档，Step 13 / 14 直接消费
-- `workflow.signals` —— 复核命中的深度档 / 风险项 / glob 片段（JSON 数组字面量；无命中写 `[]`），**覆盖** specify 5.4.1 的初判值
+- `workflow.signals` —— 复核命中的深度档 / 风险项 / glob 片段（JSON 数组字面量；无命中写 `[]`），**覆盖** specify 6.4.1 的初判值
 
 > **覆盖**：agent 或用户仍可随时按 decision-point 改为 `light|full`。
 

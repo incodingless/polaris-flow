@@ -118,12 +118,12 @@ export type WorkflowDispatchRow = {
   skill_label: string;
   /** `state.yaml` 顶层 `parent_task_id`（拆分子任务反向指向父任务）；无则为空串 */
   parent_task_id: string;
-  /** `state.yaml` 顶层 `split_status`（`completed` = 拆分父任务已拆完、等待子任务完成）；无则为空串 */
+  /** `state.yaml` 顶层 `split_status`（`completed` = 承接任务已建完全部兄弟子任务、等待拆分清单清空）；无则为空串 */
   split_status: string;
   /** `state.yaml` 顶层 `depends_on`（拆分出的子任务才有；非子任务为空数组） */
   depends_on: string[];
   /**
-   * **未完成**的前置依赖 = `depends_on` ∩ 父任务 `pending_children`。
+   * **未完成**的前置依赖 = `depends_on` ∩ 清单持有任务（承接任务）的 `pending_children`。
    * 非空 ⇒ 该子任务的前置还没 ship，调用方（`intake`）必须标注并**禁止转交**；空 ⇒ 可开工。
    */
   blocked_by: string[];
@@ -336,14 +336,13 @@ export async function sortByUpdatedAt(
 /**
  * 子任务的**未完成**前置依赖。
  *
- * 判据唯一出处 = `finish-child`：子任务 ship 时把自己从父任务 `pending_children` 移除，
- * 所以「还留在父清单里」⇔ 未 ship ⇔ 未完成。不新增任何完成标记字段（避免两处真相）。
+ * 判据唯一出处 = `finish-child`：拆分成员 ship 时把自己从清单移除（承接任务从自己的清单、
+ * 其余子任务从承接任务的清单），所以「还留在清单里」⇔ 未 ship ⇔ 未完成。
+ * 不新增任何完成标记字段（避免两处真相）。
  *
- * 父任务读不到（无父 / 已被最后一个子任务触发归档）→ 一律视为无阻断：
- * 父归档意味着 `pending_children` 已空，此时不可能还有未完成的前置。
- *
- * 拆分父任务是**纯容器、不建 worktree**（`specify` 5.5.0 直接退出），故其 state 恒在主仓，
- * `resolveTaskStatePath` 传空 worktree 路径即可。
+ * 承接任务（父）的 state 可能随 worktree 模式落在 worktree 内（纯容器旧模型恒在主仓，
+ * 承接模型下它是真任务、8.3 可选 worktree）：先试主仓路径，失败再查游标取其
+ * `worktree_path` 重读；仍读不到 → 一律视为无阻断（任务已归档 ⇒ 清单已清空）。
  */
 async function computeBlockedBy(
   repoRoot: string,
@@ -354,9 +353,18 @@ async function computeBlockedBy(
   if (!parentTaskId || parentTaskId === 'none' || dependsOn.length === 0) {
     return [];
   }
-  const parentState = await loadTaskStateFromFile(
+  let parentState = await loadTaskStateFromFile(
     resolveTaskStatePath(repoRoot, kind, parentTaskId, ''),
   );
+  if (!parentState) {
+    const wfState = await loadWorkflowState(repoRoot);
+    const parentEntry = getTaskList(wfState, kind).find((e) => e.task_id === parentTaskId);
+    if (parentEntry) {
+      parentState = await loadTaskStateFromFile(
+        resolveTaskStatePath(repoRoot, kind, parentTaskId, parentEntry.worktree_path),
+      );
+    }
+  }
   if (!parentState) {
     return [];
   }
