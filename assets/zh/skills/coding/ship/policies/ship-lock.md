@@ -19,7 +19,7 @@ ship 是 polaris-flow 中唯一会**写主仓共享资源**的阶段（`workflow
 
 ### 0.1 解析 main_repo_root 与 change_id
 
-`change_id` 即本技能从 `intake` 交接拿到的 `task_id`（见 SKILL.md「输入：接收 intake 交接」；`worktree_path` 一并取，空=主仓，用于解析 `main_repo_root`）。无 `task_id` 时阻断（本技能须经 `intake` 进入），**不获取锁**。
+`change_id` 即本技能从 `intake` 交接拿到的 `task_id`（见 SKILL.md「输入：接收 intake 交接」；`work_dir` 一并取，为空回退 `worktree_path` 非空 → worktree 根，否则主仓根）。无 `task_id` 时阻断（本技能须经 `intake` 进入），**不获取锁**。
 
 ### 0.2 检测既有锁
 

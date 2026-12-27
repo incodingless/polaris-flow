@@ -63,7 +63,7 @@ version: 0.12
 - 设计评审（只读，若有）：`openspec/changes/<task_id>/reviews/design-review-report.md`
 - **主产物（覆写）**：`openspec/changes/<task_id>/tasks.md`
 - 计划主审报告：`openspec/changes/<task_id>/reviews/tasks-review-report.md`（由 Step 7 落盘）
-- Outside Voice 报告（若运行）：`openspec/changes/<task_id>/reviews/openspec-review-report.md`
+- Outside Voice 报告（若运行）：`openspec/changes/<task_id>/reviews/tasks-ov-review-report.md`
 - workflow 游标：`.polaris/workflow.yaml`（写入走 `scripts/workflow-entry.mjs`）
 - 运行态：`.polaris/tasks/<task_id>/state.yaml`
 
@@ -101,7 +101,7 @@ version: 0.12
 
 | 情形 | 动作 |
 | ---- | ---- |
-| 有 | **采纳**；`worktree_path` 一并取（空 = 主仓；非空 ⇒ 后续读产物 / 跑命令一律以该 worktree 为仓库根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
+| 有 | **采纳**；`work_dir` 一并取（**工作目录唯一值**：非空 ⇒ 后续读产物 / 跑命令一律以它为仓库根；为空回退交接 `worktree_path` 非空 → worktree 根，否则主仓根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
 | 没有 | **阻断**：告知「本技能须经 `intake` 进入，请从入口技能（`tweak` / `normal` / `strict`）重新开始」。|
 
 **入口校验**（失败 → 阻断；**「适用档」列必看** —— 本技能的每一项校验都带档位条件）：
@@ -377,7 +377,7 @@ LINT_EXIT=$?
    - `task_description`:
      ```text
      Change: <task_id>
-     workDir: <$WORK_DIRS 按 task_id 查得的实值；查不到按交接 worktree_path 推导（= state.yaml `work_dir`；为空回退：启用 worktree → worktree 根，否则主仓根）>
+     workDir: <$WORK_DIRS 按 task_id 查得的实值；查不到按交接 `work_dir` 推导（= state.yaml `work_dir`；为空回退：启用 worktree → worktree 根，否则主仓根）>
      tdd_policy: <prefer_tdd|require_tdd|prefer_direct>
      ```
    - `materials`（**类 B / 类 A 锚定**：按 subagent-dispatch「路径锚定规则」，OpenSpec 文档锚 `$WORK_ROOT`、skill 标准文档锚本 skill 安装根，主代理把实值代入，每项须为可直接读取的最终绝对路径——subagent 端不做任何拼接）：
@@ -386,16 +386,16 @@ LINT_EXIT=$?
      3. `<skillRoot>/references/test-review-methodology.md`
      4. `<skillRoot>/references/test-case-checklist.md`
      5. `<skillRoot>/templates/review-report-template.md`
-     6. `<worktreeDir>/openspec/changes/<task_id>/tasks.md`
-     7. `<worktreeDir>/openspec/changes/<task_id>/proposal.md`
-     8. `<worktreeDir>/openspec/changes/<task_id>/design.md`
-     9. `<worktreeDir>/openspec/changes/<task_id>/specs/**/*.md`（每个非空文件）
-     10. 若有（`runtime.design.status=completed`）：`<worktreeDir>/openspec/changes/<task_id>/detailed-design.md`
-     11. 若有：`<worktreeDir>/openspec/changes/<task_id>/reviews/design-review-report.md`
-     12. 若有：`<worktreeDir>/openspec/changes/<task_id>/*-design.md`（专项设计；排除四件套 `design.md`）
-     13. 若有：`<worktreeDir>/openspec/changes/<task_id>/intention.md`（**`normal` / `strict` 档**：只读参考，冲突以四件套 + `detailed-design` 若有为准）
+     6. `<workDir>/openspec/changes/<task_id>/tasks.md`
+     7. `<workDir>/openspec/changes/<task_id>/proposal.md`
+     8. `<workDir>/openspec/changes/<task_id>/design.md`
+     9. `<workDir>/openspec/changes/<task_id>/specs/**/*.md`（每个非空文件）
+     10. 若有（`runtime.design.status=completed`）：`<workDir>/openspec/changes/<task_id>/detailed-design.md`
+     11. 若有：`<workDir>/openspec/changes/<task_id>/reviews/design-review-report.md`
+     12. 若有：`<workDir>/openspec/changes/<task_id>/*-design.md`（专项设计；排除四件套 `design.md`）
+     13. 若有：`<workDir>/openspec/changes/<task_id>/intention.md`（**`normal` / `strict` 档**：只读参考，冲突以四件套 + `detailed-design` 若有为准）
    - `constraints`:
-     - `output_path: <worktreeDir>/openspec/changes/<task_id>/reviews/tasks-review-report.md`（由 `tasks-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+     - `output_path: <workDir>/openspec/changes/<task_id>/reviews/tasks-review-report.md`（由 `tasks-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
      - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件
    - `language`: 跟随主会话语言
 
@@ -420,15 +420,15 @@ LINT_EXIT=$?
    调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
-   - `task_description`: 填充后的 `prompts/main-review-summary.tmpl.md`（`Change` / `workDir` / `Stage` / `PrimaryReport` + 主审 findings 五类摘录；`workDir` 按 task_id 从 `$WORK_DIRS` 查表填充，查不到按交接 worktree_path 推导。摘录从刚落盘的 `reviews/tasks-review-report.md` 提取，**不含**用户对 findings 的采纳决策。`PrimaryReport` 填锚定后的最终路径 `<worktreeDir>/openspec/changes/<task_id>/reviews/tasks-review-report.md`）
+   - `task_description`: 填充后的 `prompts/main-review-summary.tmpl.md`（`Change` / `workDir` / `Stage` / `PrimaryReport` + 主审 findings 五类摘录；`workDir` 按 task_id 从 `$WORK_DIRS` 查表填充，查不到按交接 `work_dir` 推导（为空回退 worktree_path）。摘录从刚落盘的 `reviews/tasks-review-report.md` 提取，**不含**用户对 findings 的采纳决策。`PrimaryReport` 填锚定后的最终路径 `<workDir>/openspec/changes/<task_id>/reviews/tasks-review-report.md`）
    - `materials`（构造时锚定，每项为可直接读取的最终路径）:
-     1. `<worktreeDir>/openspec/changes/<task_id>/proposal.md`
-     2. `<worktreeDir>/openspec/changes/<task_id>/design.md`
-     3. `<worktreeDir>/openspec/changes/<task_id>/specs/**/*.md`（每个非空文件）
-     4. `<worktreeDir>/openspec/changes/<task_id>/tasks.md`
-     5. 若有（`runtime.design.status=completed`）：`<worktreeDir>/openspec/changes/<task_id>/detailed-design.md`
+     1. `<workDir>/openspec/changes/<task_id>/proposal.md`
+     2. `<workDir>/openspec/changes/<task_id>/design.md`
+     3. `<workDir>/openspec/changes/<task_id>/specs/**/*.md`（每个非空文件）
+     4. `<workDir>/openspec/changes/<task_id>/tasks.md`
+     5. 若有（`runtime.design.status=completed`）：`<workDir>/openspec/changes/<task_id>/detailed-design.md`
    - `constraints`:
-     - `output_path: <worktreeDir>/openspec/changes/<task_id>/reviews/openspec-review-report.md`（由 `openspec-ov-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+     - `output_path: <workDir>/openspec/changes/<task_id>/reviews/tasks-ov-review-report.md`（由 `openspec-ov-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
      - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件；挑战标准在 `openspec-ov-review-agent` 定义内（frontmatter 已载入）
    - `language`: 跟随主会话语言
 
@@ -488,7 +488,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set runtime.tasks.review_report=openspec/changes/<task_id>/reviews/tasks-review-report.md \
   --set runtime.tasks.plan_review_status=<completed|skipped:<reason>> \
   --set "runtime.tasks.outside_voice=<ran|skipped:<reason>>" \
-  --set runtime.tasks.outside_voice_report=openspec/changes/<task_id>/reviews/openspec-review-report.md
+  --set runtime.tasks.outside_voice_report=openspec/changes/<task_id>/reviews/tasks-ov-review-report.md
 ```
 
 - ⚠️ `outside_voice` 与 `outside_voice_report` **成对写入**（与 plan Step 6 / design Step 5 同构）：`outside_voice=ran` 时 report 必须为实际报告路径，不得留空。
@@ -530,7 +530,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 ## 上下文压缩恢复
 
 重载：`task_id`、`workflow.mode`、`runtime.tasks.tdd_policy`、`runtime.tasks.review_rounds`（`normal` / `strict` 档）、`detailed-design.md`（`strict` 档若有）、
-当前 `tasks.md`、`reviews/tasks-review-report.md`（`normal` / `strict` 档）、`reviews/openspec-review-report.md`（若有）、本 skill 停在哪一步。
+当前 `tasks.md`、`reviews/tasks-review-report.md`（`normal` / `strict` 档）、`reviews/tasks-ov-review-report.md`（若有）、本 skill 停在哪一步。
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 **Step 2.0 未迁入**（`tweak` 档）→ 先补齐目录与 `intention.md` 迁入，再读依据
 - 停在 **Step 3 未选定**（`normal` / `strict` 档）→ 先完成 TDD 策略再写 tasks；`tweak` 档沿用档位派生值，不询问

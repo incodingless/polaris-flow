@@ -535,6 +535,7 @@ describe('runWorkflowEntry', () => {
     expect(row?.mode_label).toBe('');
     expect(row?.skill).toBeNull();
     expect(row?.skill_label).toBe('');
+    expect(row?.work_dir).toBe('');
   });
 
   it('--format full：worktree 任务从 worktree 内读 state.yaml（主仓副本已改名）', async () => {
@@ -554,7 +555,7 @@ describe('runWorkflowEntry', () => {
       wtRepo,
       'coding',
       'c-wt',
-      { 'state.yaml': 'workflow:\n  phase: plan\n  mode: normal\n' },
+      { 'state.yaml': `workflow:\n  phase: plan\n  mode: normal\nwork_dir: ${wtRepo}\n` },
       Date.now(),
     );
 
@@ -571,6 +572,8 @@ describe('runWorkflowEntry', () => {
     expect(row.state_path).toBe(path.join(wtRepo, '.polaris', 'tasks', 'c-wt', 'state.yaml'));
     expect(row.phase).toBe('plan');
     expect(row.state_readable).toBe(true);
+    // 工作根唯一真相 = state.yaml 顶层 work_dir（worktree 模式 = worktree 根）
+    expect(row.work_dir).toBe(wtRepo);
     // 关键：游标在 specify，但真实阶段在 state.yaml（plan）→ 应按真实阶段派给 plan 技能
     expect(row.skill).toBe('plan');
   });

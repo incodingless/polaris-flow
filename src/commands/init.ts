@@ -372,7 +372,7 @@ export async function runInit(rawPath: string, options: InitPromptOptions): Prom
   }
 
   const baseDir = getBaseDir(scope, projectPath);
-  const plans = await buildInstallPlans(baseDir, platforms, scope, options, lang);
+  const plans = await buildInstallPlans(baseDir, projectPath, platforms, scope, options, lang);
   const installSources: InstallSourceEntry[] = [];
   const platformResults: InitPlatformResult[] = [];
   /** platformId → 本次落盘的 agent 文件名；写进 install-state 供后续 `update --prune` 判定归属 */

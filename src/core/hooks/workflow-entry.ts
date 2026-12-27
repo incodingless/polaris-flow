@@ -102,6 +102,11 @@ export type WorkflowDispatchRow = {
   task_id: string;
   /** 通用 locator：空 = 任务在主仓；非空 = 任务目录在 worktree 内 */
   worktree_path: string;
+  /**
+   * **工作根（唯一真相）** = 该任务 state.yaml 顶层 `work_dir`（worktree-create / specify 5.5 写入）。
+   * 为空（历史任务 / specify 尚未落定）→ 调用方（`intake`）按 `worktree_path` 回退：非空 → worktree 根，否则主仓根。
+   */
+  work_dir: string;
   /** 该任务 state.yaml 的绝对路径（读端定位结果，便于排查"读不到"） */
   state_path: string;
   /** `state.yaml` 的顶层 `phase`（语义 = 接下来要执行的阶段）；读不到时为空串 */
@@ -404,6 +409,8 @@ export async function buildDispatchRow(
   return {
     task_id: taskId,
     worktree_path: worktreePath ?? '',
+    // 工作根唯一真相：state.yaml 顶层 `work_dir`（读不到 state 时为空串，由调用方回退推导）
+    work_dir: String(state?.work_dir ?? ''),
     state_path: statePath,
     phase,
     phase_label: phaseLabel(kind, phase),

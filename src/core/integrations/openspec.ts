@@ -42,6 +42,8 @@ const ALL_OPENSPEC_WORKFLOWS = [
   'bulk-archive',
   'verify',
   'onboard',
+  // openspec 2.4+ 新增；缺了会在 init 输出里提示 "1 more workflow is available"
+  'update',
 ] as const;
 
 /** 返回 OpenSpec CLI 对某 toolId 写入的原生 context 目录（如 trae → `.trae`） */
@@ -52,6 +54,11 @@ function getOpenSpecNativeContextDir(toolId: string): string {
 /**
  * 构造 `openspec init` 调用参数。
  * `toolIds` 仅为 CLI `--tools` 值，不决定 polaris 平台落盘目录。
+ *
+ * `--scope project` 为固定值：openspec 2.4+ 缺省把 skills 装到 `~/.agents/skills/`
+ * （机器级共享，polaris 迁移 / 探测 / 清理体系的盲区）；显式声明 project 后 skills
+ * 落到 `[path]`（project→项目内、global→主目录）的平台原生目录，迁移逻辑得以恢复。
+ * 旧版 CLI 不认该参数时由 installOpenSpec 降级重试。
  */
 function buildOpenSpecInitInvocation(
   projectPath: string,
@@ -59,9 +66,13 @@ function buildOpenSpecInitInvocation(
   scope: InstallScope,
   homeDir = os.homedir(),
   includeProfileFlag = true,
+  includeScopeFlag = true,
 ): { command: string; args: string[] } {
   const targetPath = scope === 'global' ? homeDir : projectPath;
   const args = ['init', targetPath, '--tools', toolIds.join(',')];
+  if (includeScopeFlag) {
+    args.push('--scope', 'project');
+  }
   if (includeProfileFlag) {
     args.push('--profile', 'custom');
   }
@@ -404,35 +415,40 @@ async function installOpenSpec(
 
     configBackup = writeAllWorkflowsToDefaultConfig();
 
-    const invocation = buildOpenSpecInitInvocation(projectPath, toolIds, scope);
-    try {
-      execFileSync(invocation.command, invocation.args, {
-        cwd: projectPath,
-        env: openspecEnv.env,
-        stdio: ['inherit', 'inherit', 'pipe'],
-        timeout: 120_000,
-        shell: process.platform === 'win32',
-      });
-    } catch (firstError) {
-      const stderrText = (firstError as { stderr?: Buffer }).stderr?.toString() ?? '';
-      if (stderrText.includes('unknown option') && stderrText.includes('--profile')) {
-        console.warn('    OpenSpec does not support --profile flag, retrying without it...');
-        const fallbackInvocation = buildOpenSpecInitInvocation(
-          projectPath,
-          toolIds,
-          scope,
-          os.homedir(),
-          false,
-        );
-        execFileSync(fallbackInvocation.command, fallbackInvocation.args, {
+    // 旧版 CLI 可能不认 --scope / --profile：commander 一次只报第一个 unknown option，
+    // 按 stderr 逐级降级重试，直到成功、无可降级参数（抛回）或非参数错误（抛回）
+    let includeScope = true;
+    let includeProfile = true;
+    for (;;) {
+      const invocation = buildOpenSpecInitInvocation(
+        projectPath,
+        toolIds,
+        scope,
+        os.homedir(),
+        includeProfile,
+        includeScope,
+      );
+      try {
+        execFileSync(invocation.command, invocation.args, {
           cwd: projectPath,
           env: openspecEnv.env,
-          stdio: 'inherit',
+          stdio: ['inherit', 'inherit', 'pipe'],
           timeout: 120_000,
           shell: process.platform === 'win32',
         });
-      } else {
-        throw firstError;
+        break;
+      } catch (error) {
+        const stderrText = (error as { stderr?: Buffer }).stderr?.toString() ?? '';
+        if (!stderrText.includes('unknown option')) throw error;
+        if (includeScope && stderrText.includes('--scope')) {
+          includeScope = false;
+          console.warn('    OpenSpec does not support --scope flag, retrying without it...');
+        } else if (includeProfile && stderrText.includes('--profile')) {
+          includeProfile = false;
+          console.warn('    OpenSpec does not support --profile flag, retrying without it...');
+        } else {
+          throw error;
+        }
       }
     }
 

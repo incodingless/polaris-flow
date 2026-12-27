@@ -20,7 +20,8 @@ import { checkbox, select } from '@inquirer/prompts';
 import { t } from './i18n/index.js';
 import type { Languages } from '../core/config/project-config.js';
 import type { ChannelComponentId } from '../core/deps/channels.js';
-import { hasSkills } from '../core/platform/detect.js';
+import { hasSkills, openspecInstalledAnywhere } from '../core/platform/detect.js';
+import { hasCodegraphProjectIndex } from '../core/integrations/codegraph.js';
 import { DEPENDENCIES } from '../core/deps/registry.js';
 import { PLATFORMS, getPlatformSkillsDir, type Platform } from '../core/platform/platforms.js';
 import { MAIN_BRANCH_CHOICES, type MainBranch } from '../core/integrations/git/git-init.js';
@@ -235,9 +236,12 @@ export async function selectPlatforms(
  *
  * 交互只覆盖非 `optional` 依赖：少一个可选工具不该在 init 时拦人。
  * `--yes` / `--overwrite` 等非交互路径仍对全部依赖生效。
+ *
+ * @param projectPath 项目根目录（codegraph 的项目级索引判据用，与 scope 无关）
  */
 export async function buildInstallPlans(
   baseDir: string,
+  projectPath: string,
   platforms: Platform[],
   scope: InstallScope,
   options: InitPromptOptions,
@@ -245,13 +249,20 @@ export async function buildInstallPlans(
 ): Promise<PlatformPlan[]> {
   const plans: PlatformPlan[] = [];
   const promptable = DEPENDENCIES.filter((dep) => dep.requiredness !== 'optional');
+  // 项目级兜底判据：openspec / codegraph 的落盘产物不在（或不只在）当前平台 skills 目录
+  // ——openspec 技能可能装在其他平台目录或根下 openspec/，codegraph 的产物是项目 .codegraph
+  // 索引——单查 skills 目录会漏检并无声重装，这里按组件真实产物兜底查一次
+  const projectLevelPresence: Partial<Record<string, boolean>> = {
+    openspec: await openspecInstalledAnywhere(baseDir, scope),
+    codegraph: hasCodegraphProjectIndex(projectPath),
+  };
 
   for (const platform of platforms) {
     const skillsBaseDir = getPlatformSkillsDir(platform, scope, baseDir);
 
     const presence: Record<string, boolean> = {};
     for (const dep of DEPENDENCIES) {
-      presence[dep.id] = await hasSkills(skillsBaseDir, dep.id);
+      presence[dep.id] = projectLevelPresence[dep.id] || (await hasSkills(skillsBaseDir, dep.id));
     }
 
     const actions: Record<string, ComponentAction> = {};

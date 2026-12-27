@@ -65,7 +65,7 @@ RTID_EXIT=$?
 ```
 
 - `RTID_EXIT != 0` → **阻断**，按 stderr 处理。
-- 每行含：`task_id` / `worktree_path` / `state_path` / `phase` / `phase_label` / `mode` / `mode_label` / `skill` / `skill_label` / `parent_task_id` / `split_status` / `depends_on` / `blocked_by` / `state_readable`。
+- 每行含：`task_id` / `worktree_path` / `work_dir` / `state_path` / `phase` / `phase_label` / `mode` / `mode_label` / `skill` / `skill_label` / `parent_task_id` / `split_status` / `depends_on` / `blocked_by` / `state_readable`。
 
 | 情形 | 动作 |
 |---|---|
@@ -204,7 +204,7 @@ CREATE_EXIT=$?
 
 1. **`task_id`** —— **必给**：它是执行层的**唯一任务来源**（执行层不得自行查任务，见下）。
    新建路径给的是 `draft_name`；正式 `task_id` 由 `specify` 在 `finalize` 时敲定，并由**下一次交接**沿用新值。
-2. **`worktree_path`** —— 取自该行；**空 = 主仓**，非空 ⇒ 被转交技能读产物 / 跑命令一律以该 worktree 为仓库根。
+2. **`work_dir`** —— **工作目录唯一值**：取自该行的 `work_dir`（= 该任务 state.yaml 顶层 `work_dir`，由 worktree-create / specify 5.5 写入）。为空（历史任务 / specify 尚未落定）时按该行回退：`worktree_path` 非空 → worktree 根；否则主仓根目录。被转交技能后续读产物 / 跑命令一律以该值为工作根。
 3. `需求内容`：用户首次输入的**原文**（不摘要、不改写）。可选。
 4. `附加上下文`：本次随输入带来的文件 / 目录 / 说明
 5. 显式告知被加载的技能：在自身流程开始前**先完整读取**上述材料；读取失败或内容与诉求明显无关 → 先回报用户再决定，**不得静默跳过**；后续产物以上下文为准绳，冲突时以用户提供的上下文优先

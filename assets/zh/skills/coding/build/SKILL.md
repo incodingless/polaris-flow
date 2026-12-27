@@ -56,7 +56,7 @@ version: 0.9
 
 | 情形 | 动作 |
 | ---- | ---- |
-| 有 | **采纳**；`worktree_path` 一并取（空 = 主仓；非空 ⇒ 后续读产物 / 跑命令一律以该 worktree 为仓库根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
+| 有 | **采纳**；`work_dir` 一并取（**工作目录唯一值**：非空 ⇒ 后续读产物 / 跑命令一律以它为仓库根；为空回退交接 `worktree_path` 非空 → worktree 根，否则主仓根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
 | 没有 | **阻断**：告知「本技能须经 `intake` 进入，请从入口技能（`tweak` / `normal` / `strict`）重新开始」。|
 
 > 续跑：入口校验通过后**不得**重跑 Step 2 的模式询问原样 —— `runtime.build.build_mode` /
@@ -69,7 +69,7 @@ version: 0.9
 |------|------|
 | plan 已完成 | `state.yaml` 中 `runtime.tasks.status=completed`（或用户明示接受续跑且 `tasks.md` 已是可执行细计划） |
 | tasks 可执行 | `openspec/changes/<task_id>/tasks.md` 非空，且含至少一个 `- [ ]` 或（续跑时）未完成项可定位 |
-| 工作目录 | 若 `worktree_path` 非空 → 后续 apply / 读 tasks **以该 worktree 为仓库根**；否则用主仓 |
+| 工作目录 | `work_dir` 非空 → 后续 apply / 读 tasks **以它为仓库根**（= state.yaml 顶层 `work_dir`）；为空 ⇒ 用主仓 |
 
 通过后更新 `state.yaml`：`workflow.phase: build`，`runtime.build.status: in_progress`。
 
@@ -77,7 +77,7 @@ version: 0.9
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --phase build
 ```
-输出：`[polaris-flow 开发]构建: task_id=<task_id> ; worktree=<path|main>`
+输出：`[polaris-flow 开发]构建: task_id=<task_id> ; work_dir=<工作根实值>`
 
 ### Step 2：选择执行方式
 
@@ -460,7 +460,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ## 上下文压缩恢复
 
-重载：`task_id`、`worktree_path`、`runtime.build.build_mode` / `runtime.build.batch_dispatch` / `runtime.build.review_mode`、`runtime.build.current_batch`（分批游标，空=从头或已全批结束）、当前 `tasks.md` 勾选进度、apply 上次 pause 原因（若有）、`policies/response-posture.md`（回复姿态随上下文中断丢失，必须重读）、本 skill 停在哪一步。  
+重载：`task_id`、`work_dir`、`runtime.build.build_mode` / `runtime.build.batch_dispatch` / `runtime.build.review_mode`、`runtime.build.current_batch`（分批游标，空=从头或已全批结束）、当前 `tasks.md` 勾选进度、apply 上次 pause 原因（若有）、`policies/response-posture.md`（回复姿态随上下文中断丢失，必须重读）、本 skill 停在哪一步。  
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 apply pause → 从 Step 4 续，勿重选模式（除非用户要求）  
 - 停在 Step 5 审查未完成 → 从 Step 5 续  

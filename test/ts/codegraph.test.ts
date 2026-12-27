@@ -15,7 +15,10 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 
-import { installCodegraph } from '../../src/core/integrations/codegraph.js';
+import {
+  installCodegraph,
+  hasCodegraphProjectIndex,
+} from '../../src/core/integrations/codegraph.js';
 
 const {
   execFileSyncMock,
@@ -144,5 +147,38 @@ describe('installCodegraph 的 CLI 获取语义', () => {
     await expect(installCodegraph(projectPath, 'project', CHANNEL, true, false)).resolves.toBe(
       'failed',
     );
+  });
+});
+
+describe('hasCodegraphProjectIndex', () => {
+  let projectPath: string;
+
+  beforeEach(async () => {
+    projectPath = await fs.mkdtemp(path.join(os.tmpdir(), 'polaris-codegraph-probe-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(projectPath, { recursive: true, force: true });
+  });
+
+  it('无 .codegraph 目录返回 false', () => {
+    expect(hasCodegraphProjectIndex(projectPath)).toBe(false);
+  });
+
+  it('.codegraph 内有实际索引文件返回 true', async () => {
+    await fs.mkdir(path.join(projectPath, '.codegraph'), { recursive: true });
+    await fs.writeFile(path.join(projectPath, '.codegraph', 'codegraph.db'), '', 'utf-8');
+    expect(hasCodegraphProjectIndex(projectPath)).toBe(true);
+  });
+
+  it('.codegraph 内只有 .gitignore 视为空索引返回 false', async () => {
+    await fs.mkdir(path.join(projectPath, '.codegraph'), { recursive: true });
+    await fs.writeFile(path.join(projectPath, '.codegraph', '.gitignore'), '*', 'utf-8');
+    expect(hasCodegraphProjectIndex(projectPath)).toBe(false);
+  });
+
+  it('.codegraph 是普通文件（非目录）返回 false', async () => {
+    await fs.writeFile(path.join(projectPath, '.codegraph'), '', 'utf-8');
+    expect(hasCodegraphProjectIndex(projectPath)).toBe(false);
   });
 });

@@ -51,7 +51,7 @@ version: 0.14
 
 ## Metrics 存储约定
 
-- 目录：`.polaris/metrics/`（**当前工作目录**的 `.polaris/`——若在 worktree 内即 worktree 的 metrics；ship 合回主仓）
+- 目录：`$WORK_DIR/.polaris/metrics/`（**工作根** = state.yaml 顶层 `work_dir`——worktree 模式即 worktree 内的 metrics，工作目录模式即主仓；ship 合回主仓）
 - 文件名：`<timestamp>-metrics.json`，每次 verify 写一个新文件，**不覆盖**历史，`<timestamp>`格式：`date -u +%Y%m%d-%H%M%S`（UTC）
 - JSON 顶层**必含** `task_id`
 - **禁止**写到 `.polaris/metrics.json`（单文件形式）——会破坏按时间戳叠加语义
@@ -96,7 +96,7 @@ version: 0.14
 
 | 情形 | 动作 |
 | ---- | ---- |
-| 有 | **采纳**；`worktree_path` 一并取（空 = 主仓；非空 ⇒ 后续读产物 / 跑命令一律以该 worktree 为仓库根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
+| 有 | **采纳**；`work_dir` 一并取（**工作目录唯一值**：非空 ⇒ 后续读产物 / 跑命令一律以它为仓库根；为空回退交接 `worktree_path` 非空 → worktree 根，否则主仓根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
 | 没有 | **阻断**：告知「本技能须经 `intake` 进入，请从入口技能（`tweak` / `normal` / `strict`）重新开始」。|
 
 > **中断续跑**：`runtime.verify.status=in_progress` 时从中断点续跑，**不得**判成「零匹配」。
@@ -108,7 +108,7 @@ version: 0.14
 | build 已完成 | `state.yaml` 中 `runtime.build.status=completed`（或用户明示接受续跑） |
 | tasks 已勾完 | `openspec/changes/<task_id>/tasks.md` 中不存在 `- [ ]` |
 | 四件套 + 深度设计 | `proposal.md` / `design.md` / `tasks.md` 非空，`specs/` 至少一非空文件；`detailed-design.md` 存在（**或 `runtime.design.status=skipped`，此时缺失合法**） |
-| 工作目录 | 若 `worktree_path` 非空 → 后续读产物 / 跑命令 **以该 worktree 为仓库根**；否则用主仓 |
+| 工作目录 | `work_dir` 非空 → 后续读产物 / 跑命令 **以它为仓库根**（= state.yaml 顶层 `work_dir`）；为空 ⇒ 用主仓 |
 
 通过后更新 `state.yaml`：`workflow.phase: verify`，`runtime.verify.status: in_progress`，`runtime.verify.blocked: false`（本轮重新判定）。
 
@@ -116,7 +116,7 @@ version: 0.14
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --phase verify
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --set runtime.verify.blocked=false
 ```
-输出：`[polaris-flow 开发]验证: 任务ID=<task_id> ; worktree=<path|main>`
+输出：`[polaris-flow 开发]验证: 任务ID=<task_id> ; work_dir=<工作根实值>`
 
 **分级读入**：读 `state.yaml` `requirement` 节点的 `complexity_level` / `risk_level` / `current_tier`（`specify` Step 6.4.1 初判值），供 Step 9 复核与 Step 13/14 的触发判定使用。
 
@@ -739,7 +739,7 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 
 #### 15.4 派独立 subagent
 
-**工作区根**：记 `$WORK_ROOT` = `$WORK_DIRS` 按 task_id 查得的实值（SessionStart 注入的 JSON map，首选 state.yaml `work_dir`；查不到 → intake 交接 `worktree_path` 非空取 worktree 根，否则主仓根）。本步 materials 与 `output_path` 中的 openspec 路径一律按 subagent-dispatch「路径锚定规则」**类 B** 锚定到 `$WORK_ROOT`（每项为可直接读取的最终绝对路径，subagent 端不做任何拼接），并在 `task_description` 中带 `workDir: <$WORK_ROOT 实值>`。
+**工作区根**：记 `$WORK_ROOT` = `$WORK_DIRS` 按 task_id 查得的实值（SessionStart 注入的 JSON map，首选 state.yaml `work_dir`；查不到 → intake 交接 `work_dir`，为空回退 `worktree_path` 非空取 worktree 根，否则主仓根）。本步 materials 与 `output_path` 中的 openspec 路径一律按 subagent-dispatch「路径锚定规则」**类 B** 锚定到 `$WORK_ROOT`（每项为可直接读取的最终绝对路径，subagent 端不做任何拼接），并在 `task_description` 中带 `workDir: <$WORK_ROOT 实值>`。
 
 调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch`，传入：
 
@@ -992,7 +992,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ## 上下文压缩恢复
 
-重载：`task_id`、`worktree_path`、**`requirement` 节点分级三字段 `complexity_level` / `risk_level` / `current_tier`**、`verify.*`（status / verify_mode / score_level / blocked / build_command / test_command / **test_source** / test_result / test_slots / semantics_review / risk_escalation_reason）、最新 metrics 文件、本 skill 停在哪一步、失败项清单（若有）、`test.*` 配置（`.polaris/config.yaml`，执行期只读）、`policies/response-posture.md`（回复姿态随上下文丢失，必须重读）。
+重载：`task_id`、`work_dir`、**`requirement` 节点分级三字段 `complexity_level` / `risk_level` / `current_tier`**、`verify.*`（status / verify_mode / score_level / blocked / build_command / test_command / **test_source** / test_result / test_slots / semantics_review / risk_escalation_reason）、最新 metrics 文件、本 skill 停在哪一步、失败项清单（若有）、`test.*` 配置（`.polaris/config.yaml`，执行期只读）、`policies/response-posture.md`（回复姿态随上下文丢失，必须重读）。
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 Step 3 命令确认 → 从该回路续；`test.commands.build` / `commands.unit` **有值则直接读、勿重新探测**（否则会把用户否定的答案再探一遍）；「固化到 config / 仅本任务」的去向已选过则不重复问，未选则从去向选择续
 - 停在 Step 4 编译闸门 → 重跑闸门命令；**勿从 `workflow.verify_mode` 读强度**（唯一来源是 `runtime.verify.verify_mode`）

@@ -51,10 +51,10 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 
 | 情形 | 动作 |
 | ---- | ---- |
-| 有 | **采纳**；`worktree_path` 一并取（空 = 主仓；非空 ⇒ 后续读产物 / 跑命令一律以该 worktree 为仓库根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
+| 有 | **采纳**；`work_dir` 一并取（**工作目录唯一值**：后续读 state / 产物一律以它为工作根；为空回退交接 `worktree_path` 非空 → worktree 根，否则主仓根）。`worktree_path` 同时保留备查（Step 4 合回用，权威值以 state `git.worktree.*` 为准）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
 | 没有 | **阻断**：告知「本技能须经 `intake` 进入，请从入口技能（`tweak` / `normal` / `strict`）重新开始」。|
 
-读 `.polaris/tasks/<task_id>/state.yaml`（若 `worktree_path` 非空 → 从 **worktree 内**同路径读）：
+读 `$WORK_DIR/.polaris/tasks/<task_id>/state.yaml`（`$WORK_DIR` = 交接 `work_dir`，即 state.yaml 顶层 `work_dir`；为空回退主仓 `$REPO_ROOT`）：
 
 | 检查 | 条件 | 失败动作 |
 |------|------|----------|
@@ -111,7 +111,7 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 | `worktree` | `git -C "$WORKTREE_PATH" branch --show-current` | = `git.branch` |
 | `branch` | `git -C "$MAIN_REPO" branch --show-current` | = `git.branch` |
 
-`$WORKTREE_PATH` 取交接里的 `worktree_path`（worktree 模式下非空）。`$MAIN_REPO` = 主仓根：worktree 模式取 `git.worktree.origin_repo`，工作目录模式即 `$REPO_ROOT`。
+`$WORKTREE_PATH` = state `git.worktree.path`（与交接 `worktree_path` 同值；worktree 模式下非空）。`$MAIN_REPO` = 主仓根：worktree 模式取 `git.worktree.origin_repo`，工作目录模式即 `$REPO_ROOT`。
 
 - 相符 ⇒ 输出 `[polaris-flow 开发]交付 - 代码已在功能分支 <git.branch> 上。`，进 Step 4
 - 不相符（detached HEAD、被切到了别的分支）⇒ 阻断：展示实际分支，提示用户切回后重新进入本技能；**不得**代为切分支
@@ -334,7 +334,7 @@ git -C "$MAIN_REPO" status --porcelain
 
 ## 上下文压缩恢复
 
-重载：`task_id`、`worktree_path`、`verify.*`（status / blocked / overall_score）、`ship.*`、`git.worktree.*`、本 skill 停在哪一步。
+重载：`task_id`、`work_dir`、`verify.*`（status / blocked / overall_score）、`ship.*`、`git.worktree.*`、本 skill 停在哪一步。
 
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 Step 1 → 重新获取 lock（注意 stale）

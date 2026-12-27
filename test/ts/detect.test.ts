@@ -1,12 +1,16 @@
 /**
- * hasSkills / detectPlatforms 组件探测单测。
+ * hasSkills / openspecInstalledAnywhere / detectPlatforms 组件探测单测。
  */
 import path from 'path';
 import os from 'os';
 import { mkdir, rm, writeFile } from 'fs/promises';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 
-import { detectPlatforms, hasSkills } from '../../src/core/platform/detect.js';
+import {
+  detectPlatforms,
+  hasSkills,
+  openspecInstalledAnywhere,
+} from '../../src/core/platform/detect.js';
 
 describe('hasSkills', () => {
   const projectRoot = path.join(process.cwd(), '.tmp-detect-test');
@@ -43,6 +47,52 @@ describe('hasSkills', () => {
     const legacy = path.join(projectRoot, '.legacy', 'skills');
     await mkdir(path.join(legacy, 'polaris-flow'), { recursive: true });
     expect(await hasSkills(legacy, 'polaris')).toBe(true);
+  });
+});
+
+describe('openspecInstalledAnywhere', () => {
+  const projectRoot = path.join(process.cwd(), '.tmp-detect-openspec-test');
+
+  beforeEach(async () => {
+    await rm(projectRoot, { recursive: true, force: true });
+    await mkdir(projectRoot, { recursive: true });
+  });
+
+  afterEach(async () => {
+    await rm(projectRoot, { recursive: true, force: true });
+  });
+
+  it('空安装根返回 false', async () => {
+    expect(await openspecInstalledAnywhere(projectRoot, 'project')).toBe(false);
+  });
+
+  it('技能装在任一平台目录即返回 true（跨平台兜底，防漏检无声重跑 init）', async () => {
+    const traeSkills = path.join(projectRoot, '.trae', 'skills');
+    await mkdir(path.join(traeSkills, 'openspec-propose'), { recursive: true });
+    expect(await openspecInstalledAnywhere(projectRoot, 'project')).toBe(true);
+  });
+
+  it('根下 openspec/ 数据目录（原生 init 产物）返回 true', async () => {
+    await mkdir(path.join(projectRoot, 'openspec'), { recursive: true });
+    expect(await openspecInstalledAnywhere(projectRoot, 'project')).toBe(true);
+  });
+
+  it('非 openspec- 前缀的技能不误判', async () => {
+    const claudeSkills = path.join(projectRoot, '.claude', 'skills');
+    await mkdir(path.join(claudeSkills, 'polaris'), { recursive: true });
+    expect(await openspecInstalledAnywhere(projectRoot, 'project')).toBe(false);
+  });
+
+  it('global scope 探测主目录下任一平台 skills 目录', async () => {
+    const spy = vi.spyOn(os, 'homedir').mockReturnValue(projectRoot);
+    try {
+      await mkdir(path.join(projectRoot, '.qoder', 'skills', 'openspec-verify'), {
+        recursive: true,
+      });
+      expect(await openspecInstalledAnywhere(projectRoot, 'global')).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

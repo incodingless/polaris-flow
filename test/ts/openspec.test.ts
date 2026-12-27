@@ -71,7 +71,42 @@ describe('openspec CLI install', () => {
   it('buildOpenSpecInitInvocation 使用 openspecToolId，不使用 platform id', () => {
     const invocation = buildOpenSpecInitInvocation('/proj', ['trae'], 'project');
     expect(invocation.command).toBe('openspec');
-    expect(invocation.args).toEqual(['init', '/proj', '--tools', 'trae', '--profile', 'custom']);
+    expect(invocation.args).toEqual([
+      'init',
+      '/proj',
+      '--tools',
+      'trae',
+      '--scope',
+      'project',
+      '--profile',
+      'custom',
+    ]);
+  });
+
+  it('global scope 时 target 为主目录，仍固定 --scope project（防 skills 落 ~/.agents/skills）', () => {
+    const invocation = buildOpenSpecInitInvocation('/proj', ['trae'], 'global', '/fake/home');
+    expect(invocation.args).toEqual([
+      'init',
+      '/fake/home',
+      '--tools',
+      'trae',
+      '--scope',
+      'project',
+      '--profile',
+      'custom',
+    ]);
+  });
+
+  it('两个 flag 均关闭时全部省略（旧版 CLI 全降级路径）', () => {
+    const invocation = buildOpenSpecInitInvocation(
+      '/proj',
+      ['trae'],
+      'project',
+      '/fake/home',
+      false,
+      false,
+    );
+    expect(invocation.args).toEqual(['init', '/proj', '--tools', 'trae']);
   });
 });
 

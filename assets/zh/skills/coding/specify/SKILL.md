@@ -50,7 +50,7 @@ version: 0.19
 
 | 情形 | 动作 |
 | ---- | ---- |
-| 有 | **采纳**；`worktree_path` 一并取（空 = 主仓；非空 ⇒ 后续读产物 / 跑命令一律以该 worktree 为仓库根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
+| 有 | **采纳**；`work_dir` 一并取（**工作目录唯一值**：非空 ⇒ 后续读产物一律以它为工作根；为空 = 新建任务，工作位置在 5.5 才落定，属正常；历史任务为空回退交接 `worktree_path` 非空 → worktree 根，否则主仓根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
 | 没有 | **阻断**：告知「本技能须经 `intake` 进入，请从入口技能（`tweak` / `normal` / `strict`）重新开始」。|
 
  **不覆盖它、不判断升降档** —— 升 / 降档只在本技能**出口**发生（见 Step 7.2）。
@@ -177,7 +177,7 @@ version: 0.19
 
 > 本步一次做完**任务身份落盘**与**全部 git 工作**（分支 + 工作位置），此后 Step 6–9 只剩内容与流程动作。
 > 5.1 finalize 之后正式目录已存在，本技能一律用 `--task-id "$task_id"` 定位 state，**不再有 draft `--state-path` 特例**。
-> 🔴 **`$TASK_ROOT`** = 本任务 state / 产物的仓库根：进本步时取值——交接或游标的 `worktree_path` 非空 ⇒ 取之（恢复续跑），否则 `$REPO_ROOT`；5.5 建 worktree 后更新为 `$target_path`（state 已随建树搬进 worktree）。**Step 6–9 的所有任务 state / 产物读写一律以 `$TASK_ROOT` 为仓库根**。
+> 🔴 **`$TASK_ROOT`** = 本任务 state / 产物的仓库根：进本步时取值——交接 `work_dir` 非空 ⇒ 取之；为空按交接 `worktree_path` 回退（历史任务：非空 ⇒ worktree 根，否则 `$REPO_ROOT`）；5.5 建 worktree 后更新为 `$target_path`（state 已随建树搬进 worktree）。**Step 6–9 的所有任务 state / 产物读写一律以 `$TASK_ROOT` 为仓库根**。
 > 承接模型下 `task_id` = 4.4 选定的活动任务名；无「拆分父任务跳过分支」分支（承接项要产出代码）。
 
 #### 5.1 建立正式任务
@@ -302,7 +302,7 @@ node "$PLUGIN_ROOT/scripts/workflow-entry.mjs" update-active --kind coding --ski
 TASK_ROOT="$target_path"
 ```
 
-**工作目录模式（`git.isolation=branch`）**（state 仍在主仓；`git.isolation` 已随 5.3 落盘，这里不重复）：
+**分支模式（`git.isolation=branch`）**（state 仍在主仓；`git.isolation` 已随 5.3 落盘，这里不重复）：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
@@ -480,7 +480,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 
 重载：`draft_name`（仅 5.1 前有意义：`.polaris/tasks/` 下的 `draft-*`）、`intention.md` 是否已落盘及其**首行的 `task_id`**、
 `state.yaml`（`workflow.phase` + `requirement` 节点的分级三字段 `complexity_level` / `risk_level` / `current_tier` + `git.branch` / `git.isolation` / `git.worktree.status`）、
-该任务在游标里的 `task_id` / `worktree_path`（**`worktree_path` 即恢复续跑的 `$TASK_ROOT`**；5.5 建 worktree 后 state / 产物都在里面）、本技能停在哪个 Step、
+该任务在游标里的 `task_id` / `worktree_path` 与 state 顶层 `work_dir`（**`work_dir` 即恢复续跑的 `$TASK_ROOT`**；为空回退游标 `worktree_path`；5.5 建 worktree 后 state / 产物都在里面）、本技能停在哪个 Step、
 以及 `policies/response-posture.md`（回复姿态随上下文丢失，必须重读，否则后续回复失去约束）。
 
 - **名称的恢复**：`task_id` 从游标 / 正式目录名读（5.1 已落盘），与 `intention.md` 首行（6.1 后）交叉校验；两者皆缺 → 回 **4.1 / 4.4** 重新确认名称
@@ -489,7 +489,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 - 停在 **轻量调研中途（`tweak` 档）** → 先读 `workflow.mode` 确认确为 `tweak`；L2 六项摘要已在则从确认续，否则重做 L1 现状勘察（`./policies/lite-clarify.md`）
 - 停在 **4.2（拆分预检）/ 4.3（拆分落地）/ 4.4（确定活动任务）** → `pending_children` 已有值 = 拆分裁决已落盘，**勿重问**，缺什么补什么（4.4 未选定 → 补选定）；未裁决 → 重跑预检（输入 = Step 3 澄清成果，落盘产物为准）
 - 停在 **Step 5** → 5.1 finalize：draft 目录已改名 = 已完成，跳过（**勿重跑**，重跑会撞 `FINAL_EXIT=1`）；随后重跑 `specify-branch-precheck.mjs`，按 `phase` 路由续做：`recorded-exists` 进 **5.3** 幂等门（`git.worktree.status` 有值 = 工作位置已定，直接进 6.1）；`recorded-missing` 按 `recommended_checkout` 补 **5.4** 再走 **5.5**（不问用户）；`recorded-other` / `first-run` 从 **a** 继续
-- 停在 **5.1 之后、6.1 之前** → 从 **6.1** 续（intention 未写则写；`$TASK_ROOT` 按游标 `worktree_path` 取）
+- 停在 **5.1 之后、6.1 之前** → 从 **6.1** 续（intention 未写则写；`$TASK_ROOT` 按 state `work_dir` 取，为空回退游标 `worktree_path`）
 - 停在 **7.1（分级初判）** → 三个字段已有值则直接用，**勿重判**；只缺部分字段则补齐缺失项（`requirement.current_tier` 须与两轴取高一致）
 - 停在 **8 / 9（阶段未推进）** → 补执行出口：`pending_children` 非空（拆分承接任务）先跑 **8.1**（`split-children` 幂等：已建目录 `existing` 跳过）；再核对**判档**结论是否已落盘（`workflow.mode` 是否已是目标档；`set` 幂等，未落则补写 **7.2**）；再核对**工作位置**——`git.worktree.status` 有值（`active` / `main`）= 已完成，跳过；没有值时分支早已在 5.4 就绪，**不重建分支**：`git.isolation=worktree` ⇒ 补跑 **5.5**（`worktree-create` 幂等陷阱见 5.5 的失败提示；worktree 已建成 = 隔离决策已随建树落盘）；`git.isolation=branch` ⇒ 补跑 5.5 的工作目录字段写入。最后跑 `complete-phase`（9.1）
-- 恢复依据是**落盘产物**（游标 `task_id` / `worktree_path` + intention 首行），不依赖会话记忆
+- 恢复依据是**落盘产物**（state `work_dir` / 游标 `task_id` / `worktree_path` + intention 首行），不依赖会话记忆

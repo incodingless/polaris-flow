@@ -211,6 +211,33 @@ describe('polaris uninstall（框架级卸载）', () => {
     expect(existsSync(homeDir)).toBe(false);
   });
 
+  it('superpowers 卸载带 npx --yes / skills -y / timeout（防 sudo 无缓存时挂死）', async () => {
+    vi.mocked(confirm)
+      .mockResolvedValueOnce(true) // 伴随软件询问：是
+      .mockResolvedValueOnce(true); // 总确认
+    vi.mocked(checkbox).mockResolvedValue([]);
+
+    await uninstallCommand({});
+
+    const calls = vi.mocked(execFileSync).mock.calls as unknown as [
+      string,
+      string[],
+      Record<string, unknown>?,
+    ][];
+    const npxSkillsCall = calls.find(
+      ([, args]) => args.includes('skills') && args.includes('remove'),
+    );
+    expect(npxSkillsCall).toBeDefined();
+    const [, args, opts] = npxSkillsCall!;
+    // `--yes` 给 npx（跳过 "Ok to proceed?"），`-g` 对称安装侧 `skills add -g`，
+    // `-y` 给 skills CLI（跳过删除确认）
+    expect(args).toContain('--yes');
+    expect(args).toContain('-g');
+    expect(args).toContain('-y');
+    expect(args).toContain('obra/superpowers');
+    expect(opts?.timeout).toBe(300_000);
+  });
+
   it('非交互终端 → 直接报错退出，不进入交互', async () => {
     Object.defineProperty(process.stdin, 'isTTY', { value: false, configurable: true });
 

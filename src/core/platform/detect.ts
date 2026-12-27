@@ -80,6 +80,29 @@ export async function hasSkills(skillsDir: string, component: string): Promise<b
 }
 
 /**
+ * 跨平台兜底探测 openspec 是否已在本安装根初始化过：
+ * 任一平台 skills 目录已有 openspec-* 技能（probe 复用 registry 的 openspec 声明，
+ * 其 `cli` 支在 skills-dir 探测里恒 false），或根下已有 `openspec/` 数据目录（原生 init 产物）。
+ *
+ * init 的 presence 判据用它补足单平台盲区：openspec init 是安装根级一次性动作，
+ * 技能落在 A 平台、这次选 B 平台时单查 B 的 skills 目录会漏检并无声重跑 openspec init。
+ */
+export async function openspecInstalledAnywhere(
+  baseDir: string,
+  scope: InstallScope,
+): Promise<boolean> {
+  const spec = findDependency('openspec');
+  if (spec) {
+    for (const platform of PLATFORMS) {
+      if (await probeInSkillsDir(spec.probe, getPlatformSkillsDir(platform, scope, baseDir))) {
+        return true;
+      }
+    }
+  }
+  return fileExists(path.join(baseDir, 'openspec'));
+}
+
+/**
  * 已装 polaris 的平台：detected ∩ 该平台 skills 目录下确实装了 polaris。
  * update / remove / doctor 共用的单点口径（scope 参数化，global 时根目录为主目录）。
  */

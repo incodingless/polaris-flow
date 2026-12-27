@@ -428,9 +428,19 @@ export async function executeFrameworkUninstall(params: {
   // 2.1 superpowers：非 npm 包，走 skills CLI 官方卸载入口（失败给手动指引，不阻断）
   if (uninstallSuperpowers) {
     const command = getNodeToolExecutable('npx');
-    const args = ['skills', 'remove', SUPERPOWERS_SKILL_REF];
+    // 与安装侧（integrations/superpowers.ts）同构：`--yes` 给 npx——跳过
+    // "Ok to proceed? (y)" 确认（sudo 下 HOME=/root 无 npx 缓存，缺它会挂死）；
+    // `-g` 对称安装侧的 `skills add -g`——remove 缺省从 cwd 项目 scope 找技能，
+    // 全局卸载必须声明 global 才能删到 home 下平台目录里的技能；末尾 `-y`
+    // 给 skills CLI——跳过删除确认（skills remove --help: "Skip confirmation prompts"）。
+    // timeout 与安装侧同值：npx 首次运行需下载 skills 包本体，无超时会无限等待。
+    const args = ['--yes', 'skills', 'remove', SUPERPOWERS_SKILL_REF, '-g', '-y'];
     try {
-      execFileSync(command, args, { stdio: 'inherit', shell: process.platform === 'win32' });
+      execFileSync(command, args, {
+        stdio: 'inherit',
+        timeout: 300_000,
+        shell: process.platform === 'win32',
+      });
     } catch (err) {
       events.push({
         kind: 'superpowers-failed',
