@@ -237,6 +237,33 @@ export function listLocalBranches(root: string, prefix = ''): string[] {
 }
 
 /**
+ * 列出已被**链接 worktree** 检出的本地分支名（`branch refs/heads/x` → `x`）。
+ * 主仓自身是 `git worktree list` 的首个条目（git 固定顺序），其检出分支不计入
+ * —— 主仓当前分支必须仍可作为「在当前分支开发」的候选。git 异常返回空数组。
+ */
+export function listLinkedWorktreeBranches(root: string): string[] {
+  let text: string;
+  try {
+    text = git(root, ['worktree', 'list', '--porcelain']);
+  } catch {
+    return [];
+  }
+  const branches: string[] = [];
+  let blockIndex = 0;
+  for (const line of text.split('\n')) {
+    if (line.startsWith('worktree ')) {
+      blockIndex += 1;
+      continue;
+    }
+    if (blockIndex > 1 && line.startsWith('branch refs/heads/')) {
+      const name = line.slice('branch refs/heads/'.length).trim();
+      if (name.length > 0) branches.push(name);
+    }
+  }
+  return branches;
+}
+
+/**
  * 探测主干分支名：优先 origin/HEAD，否则本地 main / master。
  */
 export function resolveMainBranch(root: string): string | null {

@@ -110,7 +110,7 @@ export function registerRuntimeCommands(program: Command): void {
     .option(...PLATFORM_OPTION)
     .option(
       '--set <kv...>',
-      'update-active: worktree-path=...',
+      'update-active: worktree-path=... | branch=...',
       (val, prev: string[]) => {
         prev.push(val);
         return prev;

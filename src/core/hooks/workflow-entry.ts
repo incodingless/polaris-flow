@@ -61,6 +61,8 @@ export type WorkflowEntryArgs = {
   from?: string;
   to?: string;
   setWorktreePath?: string;
+  /** update-active：写入条目 `branch`（任务占用的工作分支；specify 5.4 落盘） */
+  setBranch?: string;
   /** debug 族通道：bugfix | hotfix（append-active 时写入 entry） */
   channel?: string;
   /**
@@ -137,7 +139,7 @@ export type WorkflowDispatchRow = {
 };
 
 type VerifySpec = {
-  kind: 'has_tid' | 'no_tid' | 'entry_worktree';
+  kind: 'has_tid' | 'no_tid' | 'entry_worktree' | 'entry_branch';
   val: string;
   taskKind: WorkflowTaskKind;
 };
@@ -194,6 +196,7 @@ export function applyWorkflowOp(
       }
       list.push({
         task_id: args.taskId,
+        branch: '',
         worktree_path: args.worktreePath ?? '',
         // 缺省取当前时间（与 task-entry create 的 `startedAt ?? new Date()` 同约定），调用方无需再拼 `$(date -u …)`
         started_at: args.startedAt ?? localIso(),
@@ -216,14 +219,14 @@ export function applyWorkflowOp(
       }
       const cur = list[idx];
       const newWt = args.setWorktreePath ?? cur.worktree_path;
-      list[idx] = { ...cur, worktree_path: newWt };
+      const newBranch = args.setBranch ?? cur.branch;
+      list[idx] = { ...cur, branch: newBranch, worktree_path: newWt };
       return {
         state: setTaskList(state, taskKind, list),
-        verify: {
-          kind: 'entry_worktree',
-          val: `${args.whereTaskId}|${newWt}`,
-          taskKind,
-        },
+        verify:
+          args.setBranch !== undefined
+            ? { kind: 'entry_branch', val: `${args.whereTaskId}|${newBranch}`, taskKind }
+            : { kind: 'entry_worktree', val: `${args.whereTaskId}|${newWt}`, taskKind },
       };
     }
     case 'rename-active': {
@@ -282,6 +285,11 @@ export async function verifyWorkflowFile(repoRoot: string, spec: VerifySpec): Pr
       const [tid, wantWt] = spec.val.split('|');
       const hit = list.find((e) => e.task_id === tid);
       return Boolean(hit && hit.worktree_path === wantWt);
+    }
+    case 'entry_branch': {
+      const [tid, wantBranch] = spec.val.split('|');
+      const hit = list.find((e) => e.task_id === tid);
+      return Boolean(hit && hit.branch === wantBranch);
     }
     default:
       return false;
@@ -573,6 +581,7 @@ export function makeTaskEntry(
 ): WorkflowTaskEntry {
   return {
     task_id: partial.task_id,
+    branch: partial.branch ?? '',
     worktree_path: partial.worktree_path ?? '',
     started_at: partial.started_at ?? '',
     channel: partial.channel ?? '',

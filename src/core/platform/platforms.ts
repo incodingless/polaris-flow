@@ -97,8 +97,8 @@ export interface Platform {
    */
   compressionAction: CompressionAction;
   hooksConfigFile: string;
-  /** Hook 配置写入格式 */
-  hookFormat?: 'claude-code' | 'trae' | 'trae-cn';
+  /** Hook 配置写入格式（决定 hooks.ts 的落盘 schema：claude-code 分组嵌套 / trae 分组嵌套 / cursor 原生扁平） */
+  hookFormat?: 'claude-code' | 'trae' | 'cursor';
   /**
    * 本机是否已安装该平台的探测路径。
    * 相对路径相对用户主目录（如 `.claude`）；绝对路径原样使用。
@@ -273,9 +273,13 @@ export const PLATFORMS: Platform[] = [
       ide: '输入 /summarize',
       cli: '输入 /summarize',
     },
-    /** project/global 实际文件由 hooks.ts 按 scope 选择 settings.local.json / settings.json */
-    hooksConfigFile: 'settings.local.json',
-    hookFormat: 'claude-code',
+    /**
+     * Cursor 只从原生 hooks 文件读 hooks（`.cursor/hooks.json` 项目级 / `~/.cursor/hooks.json` 用户级；
+     * Claude 兼容导入仅认 `.claude/settings*.json`，`.cursor/settings.local.json` 不是 Cursor 的 hooks 位置）。
+     * project/global 落盘路径由 hooks.ts 按 baseDir（平台 context 根）拼接。
+     */
+    hooksConfigFile: 'hooks.json',
+    hookFormat: 'cursor',
     detectionPaths: ['.cursor'],
     openspecToolId: 'cursor',
   },

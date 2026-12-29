@@ -1,7 +1,9 @@
 /**
  * Polaris hooks 安装：按平台写入/合并宿主 hooks 配置。
  * trae-cn → `~/.trae-cn/hooks.json`；trae → context 下 `hooks.json`；
- * Claude/Cursor → settings*.json 的 hooks 字段。
+ * cursor → context 下 `hooks.json`（Cursor 原生扁平格式：`{version, hooks:{sessionStart:[{command}]}}`，
+ * Cursor 不读 `.cursor/settings.local.json`，Claude 兼容导入只认 `.claude/settings*.json`）；
+ * Claude → settings*.json 的 hooks 字段。
  * 落盘前将 command 改写为项目相对路径（不依赖 CLAUDE_PLUGIN_ROOT）。
  */
 import type { InstallScope } from '../domain/types.js';
@@ -23,9 +25,9 @@ export function getHooksJsonSrc(): string {
 /**
  * 解析宿主 hooks 配置落盘路径。
  * trae-cn：用户目录 `~/.trae-cn/hooks.json`（与安装 scope 无关）。
- * trae：平台 context 下的 `hooks.json`。
+ * trae / cursor：平台 context 下的 `hooks.json`（cursor 为原生扁平格式）。
  * 其余 claude-code：project→settings.local.json，global→settings.json。
- * @param baseDir 平台 context 根（如 project/.claude）；trae-cn 不使用该目录
+ * @param baseDir 平台 context 根（如 project/.claude、global 时 cursor/trae 为 `~/.cursor`、`~/.trae`）；trae-cn 不使用该目录
  * @param homeDir 用户主目录，测试可注入，默认 `os.homedir()`
  */
 export function resolveHooksConfigPath(
@@ -37,7 +39,11 @@ export function resolveHooksConfigPath(
   if (platform.id === 'trae-cn') {
     return path.join(homeDir, platform.globalContextDir, platform.hooksConfigFile || 'hooks.json');
   }
-  if (platform.id === 'trae' || platform.hookFormat === 'trae') {
+  if (
+    platform.id === 'trae' ||
+    platform.hookFormat === 'trae' ||
+    platform.hookFormat === 'cursor'
+  ) {
     return path.join(baseDir, platform.hooksConfigFile || 'hooks.json');
   }
   const fileName = scope === 'project' ? 'settings.local.json' : 'settings.json';
@@ -119,7 +125,7 @@ export function rewriteHooksCommandsForPlatform(
 /**
  * 按平台安装 Polaris hooks。
  * - 目标不存在：写入模板（command 已按平台改写）
- * - overwrite：Trae 整文件覆盖；settings 仅替换 hooks 字段
+ * - overwrite：Trae / Cursor 整文件覆盖；settings 仅替换 hooks 字段
  * - 非 overwrite：按事件/matcher/command 合并
  */
 export async function installPolarisHooksForPlatform(
@@ -153,6 +159,7 @@ export async function installPolarisHooksForPlatform(
   const destPath = resolveHooksConfigPath(baseDir, platform, scope, homeDir);
   const isStandaloneHooksFile = platform.id === 'trae';
   const isTraeCnGlobalHooks = platform.id === 'trae-cn';
+  const isCursorNativeHooks = platform.hookFormat === 'cursor';
 
   try {
     const template = await readJsonObjectOrEmpty(templatePath);
@@ -163,6 +170,11 @@ export async function installPolarisHooksForPlatform(
 
     if (isTraeCnGlobalHooks) {
       await writeTraeCnHooksFile(destPath, templateHooks);
+      return { installed: true };
+    }
+
+    if (isCursorNativeHooks) {
+      await writeCursorNativeHooks(destPath, toCursorNativeHooks(templateHooks), overwrite);
       return { installed: true };
     }
 
@@ -227,6 +239,105 @@ async function writeTraeCnHooksFile(
     existing.version = 1;
   }
   await writeJsonPretty(destPath, existing);
+}
+
+/**
+ * Claude Code 事件名 → Cursor 原生事件名。
+ * 映射表来自 Cursor 官方「Third Party Hooks」文档的 Hook Step Mapping；
+ * 未登记的事件名原样保留。
+ */
+const CURSOR_EVENT_NAMES: Record<string, string> = {
+  SessionStart: 'sessionStart',
+  SessionEnd: 'sessionEnd',
+  PreToolUse: 'preToolUse',
+  PostToolUse: 'postToolUse',
+  UserPromptSubmit: 'beforeSubmitPrompt',
+  Stop: 'stop',
+  SubagentStop: 'subagentStop',
+  PreCompact: 'preCompact',
+};
+
+/**
+ * 将 Claude 分组格式（`{matcher, hooks:[…]}`）转换为 Cursor 原生扁平条目（`{type?, command, …}`）。
+ * 分组级 `matcher` 是 Claude 的 source 过滤（如 SessionStart 的 `startup|resume`），
+ * Cursor 原生条目没有该语义，丢弃；模板中每条 hook 自身的字段（type/command）原样保留。
+ */
+function toCursorNativeHooks(
+  claudeHooks: Record<string, Array<Record<string, unknown>>>,
+): Record<string, Array<Record<string, unknown>>> {
+  const out: Record<string, Array<Record<string, unknown>>> = {};
+  for (const [event, groups] of Object.entries(claudeHooks)) {
+    const nativeEvent = CURSOR_EVENT_NAMES[event] ?? event;
+    const entries = groups.flatMap((group) =>
+      Array.isArray(group.hooks)
+        ? (group.hooks as Array<Record<string, unknown>>).map((hook) => ({ ...hook }))
+        : [],
+    );
+    if (entries.length > 0) {
+      out[nativeEvent] = entries;
+    }
+  }
+  return out;
+}
+
+/**
+ * 合并 Cursor 原生 hooks 事件表：先剔除**所有**事件中的 Polaris 托管条目，
+ * 再把 incoming 条目按 command 去重追加。与 Claude 分组版的 mergeHooksMaps 同语义。
+ */
+function mergeCursorNativeHooks(
+  existing: Record<string, Array<Record<string, unknown>>>,
+  incoming: Record<string, Array<Record<string, unknown>>>,
+): Record<string, Array<Record<string, unknown>>> {
+  const result: Record<string, Array<Record<string, unknown>>> = {};
+
+  for (const [event, entries] of Object.entries(existing)) {
+    const cleaned = entries.filter((entry) => !isManagedHookCommand(entry.command));
+    if (cleaned.length > 0) {
+      result[event] = cleaned;
+    }
+  }
+
+  for (const [event, incomingEntries] of Object.entries(incoming)) {
+    const current = result[event] ?? [];
+    const commands = new Set(current.map((entry) => String(entry.command ?? '')));
+    for (const entry of incomingEntries) {
+      const command = String(entry.command ?? '');
+      if (!commands.has(command)) {
+        current.push(entry);
+        commands.add(command);
+      }
+    }
+    if (current.length > 0) {
+      result[event] = current;
+    }
+  }
+
+  return result;
+}
+
+/**
+ * 写入 Cursor 原生 hooks.json（`{version: 1, hooks: {sessionStart: [{command}]}}`）。
+ * - 目标不存在或 overwrite：整文件按模板写入（overwrite 会清掉用户自有事件，与 trae 整文件覆盖语义一致）
+ * - 否则合并：保留用户事件与自有配置键，缺失 version 补 1
+ */
+async function writeCursorNativeHooks(
+  destPath: string,
+  nativeHooks: Record<string, Array<Record<string, unknown>>>,
+  overwrite: boolean,
+): Promise<void> {
+  if (!(await fileExists(destPath)) || overwrite) {
+    await writeJsonPretty(destPath, { version: 1, hooks: nativeHooks });
+    return;
+  }
+  const existing = await readJsonObjectOrEmpty(destPath);
+  const next: Record<string, unknown> = {
+    ...existing,
+    hooks: mergeCursorNativeHooks(asHooksMap(existing.hooks), nativeHooks),
+  };
+  if (existing.version === undefined) {
+    next.version = 1;
+  }
+  await writeJsonPretty(destPath, next);
 }
 
 /** 从分组中剔除 Polaris 已管 hooks；组内 hooks 清空且原有 hooks 非空则去掉该组 */
@@ -352,6 +463,25 @@ export async function removePolarisHooksForPlatform(
   try {
     const existing = await readJsonObjectOrEmpty(destPath);
     const existingHooks = asHooksMap(existing.hooks);
+
+    if (platform.hookFormat === 'cursor') {
+      // Cursor 原生扁平条目（事件 → [{command}]）：直接按 command 剔除托管条目
+      let removedNative = 0;
+      const nextNativeHooks: Record<string, Array<Record<string, unknown>>> = {};
+      for (const [event, entries] of Object.entries(existingHooks)) {
+        const cleaned = entries.filter((entry) => {
+          const managed = isManagedHookCommand(entry.command);
+          if (managed) removedNative += 1;
+          return !managed;
+        });
+        if (cleaned.length > 0) {
+          nextNativeHooks[event] = cleaned;
+        }
+      }
+      existing.hooks = nextNativeHooks;
+      await writeJsonPretty(destPath, existing);
+      return { removed: removedNative };
+    }
 
     let removed = 0;
     for (const groups of Object.values(existingHooks)) {

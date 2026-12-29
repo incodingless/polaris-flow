@@ -24,18 +24,23 @@ export type WorkflowEntryCommandOptions = {
 };
 
 /**
- * 解析 --set worktree-path=y。
+ * 解析 --set worktree-path=y / branch=x。
  * 返回值化：非法 key 不再用 process.exitCode 控制流，由调用方决定退出码与输出。
  */
-function parseSets(sets: string[] | undefined): { setWorktreePath?: string; error?: string } {
-  const out: { setWorktreePath?: string; error?: string } = {};
+function parseSets(sets: string[] | undefined): {
+  setWorktreePath?: string;
+  setBranch?: string;
+  error?: string;
+} {
+  const out: { setWorktreePath?: string; setBranch?: string; error?: string } = {};
   for (const raw of sets ?? []) {
     const eq = raw.indexOf('=');
     if (eq < 0) continue;
     const k = raw.slice(0, eq).replace(/-/g, '_');
     const v = raw.slice(eq + 1);
     if (k === 'worktree_path') out.setWorktreePath = v;
-    else return { error: `--set 不支持的 key: ${k}（只支持 worktree-path）` };
+    else if (k === 'branch') out.setBranch = v;
+    else return { error: `--set 不支持的 key: ${k}（只支持 worktree-path / branch）` };
   }
   return out;
 }
@@ -65,6 +70,7 @@ export async function workflowEntryCommand(
     from: options.from,
     to: options.to,
     setWorktreePath: sets.setWorktreePath,
+    setBranch: sets.setBranch,
     channel: options.channel,
     format: options.format,
     phase: options.phase,

@@ -1,6 +1,7 @@
 /**
  * specify 5.2 分支准备的前置检查（branch-precheck）：把 Step 5 幂等表 + a 表的机械判定脚本化，
- * 技能提示词只保留「采用 / 新建」「worktree / 工作目录」的用户决策（decision-point）与按 payload 布尔的路由。
+ * 技能提示词只保留「采用清单分支 / 新建」「worktree / 工作目录」的用户决策（decision-point）
+ * 与按 payload 路由。
  *
  * 判定流水（顺序固定，短路优先）：
  * 1. 幂等分类：state 的工作分支 `git.branch`（recorded）末段 == `task_id` 即视为
@@ -10,16 +11,24 @@
  *    环境校验——不再建分支，环境校验没有意义）。
  * 3. 分支模型推导：`git.branch_mode` 快照冻结（缺省回落 live 探测并标注未冻结）；
  *    flow 且 git-flow 失效 → H12 阻断；BASE 按模式推导（bare 用 state 主干快照 → live 回落）。
- * 4. 主目录占用扫描：遍历游标 coding 在途任务（排除本任务），比对各自 state 记录的
- *    工作分支（`git.branch`）与当前分支；state 读不到或分支未记录的行不判定占用，标入
- *    `ambiguous` 供用户知情。
+ * 4. 主目录占用扫描：遍历游标 coding 在途任务（排除本任务），占用判据两级——游标条目
+ *    `branch` 字段（首选，specify 5.4 落盘，无需读任务 state）→ 缺失回落该任务 state 的
+ *    `git.branch`；与当前分支相等的行断言占用（owner），两处都读不到的行标入 `ambiguous`。
+ * 5. 可采用分支清单（`adoptable_branches`）：全部本地分支 − 基线/生产分支 − 被占用分支
+ *    − 已被链接 worktree 检出的分支。技能按「清单非空 → 单选；清单空 → 静默默认新建」路由。
  *
  * exitCode：0 = 正常（含被占用——占用是分支决策的输入，不是错误）；
  * 2 = H12 阻断（git-flow 失效 / 基线分支缺失）；3 = 参数 / 环境错误。
  */
 import path from 'path';
 
-import { readGitFlowConfig, refExists, snapshot } from '../integrations/git/git-branch-model.js';
+import {
+  listLinkedWorktreeBranches,
+  listLocalBranches,
+  readGitFlowConfig,
+  refExists,
+  snapshot,
+} from '../integrations/git/git-branch-model.js';
 import {
   getTaskList,
   loadWorkflowState,
@@ -42,10 +51,6 @@ export type BranchPrecheckPayload = {
   branch_exists: boolean;
   /** 主目录当前分支 */
   cur: string;
-  /** 主目录在基线 / 生产分支上（新建分支的常规起点） */
-  cur_on_baseline: boolean;
-  /** 主目录已在 feature 前缀分支上（a 表第 3 行：单选采用或新建） */
-  cur_is_feature: boolean;
   /** 分支模型：flow = git-flow；bare = 简单分支模式 */
   mode: 'flow' | 'bare';
   /** true = 用了 state 冻结快照；false = 存量任务缺省，回落 live 探测 */
@@ -54,10 +59,17 @@ export type BranchPrecheckPayload = {
   base: string;
   /** feature 前缀（bare 固定 feature/） */
   prefix: string;
-  /** 主目录占用者 task_id（空串 = 未被占用） */
+  /** 主目录占用者 task_id（空串 = 未被占用）。占用判据：游标 `branch` 字段或该任务 state
+   *  的 `git.branch` 与 cur 相等 */
   owner: string;
-  /** 无法断言占用的在途任务行（state 读不到 / 分支未记录），标给用户知情 */
+  /** 无法断言占用的在途任务行（游标 branch 为空且 state 读不到 / 分支未记录），标给用户知情 */
   ambiguous: Array<{ task_id: string; state_path: string }>;
+  /**
+   * **可采用分支清单**：全部本地分支 − 基线/生产分支 − 被占用分支 − 已被链接 worktree
+   * 检出的分支（字母序，来自 `git branch`）。主仓当前分支合格时在清单内；
+   * 技能按「清单非空 → decision-point 单选；清单空 → 静默默认新建」路由。
+   */
+  adoptable_branches: string[];
   /** 仅 recorded-missing 有值：true = 补建时带 --checkout；false = 只建不切。
    *  5.3 已定工作位置（git.isolation）时以它为准 —— worktree 模式绝不切主目录；
    *  未定（isolation 空）回落占用判定（未占用才 checkout）。 */
@@ -87,8 +99,17 @@ function recordedBranchOf(state: Awaited<ReturnType<typeof loadTaskStateFromFile
   return (state?.git?.branch ?? '').trim();
 }
 
+/** 本地分支名列举；git 异常按空清单处理（调用方已有 snapshot 兜底，不在此抛错） */
+function listLocalBranchesSafe(repoRoot: string): string[] {
+  try {
+    return listLocalBranches(repoRoot);
+  } catch {
+    return [];
+  }
+}
+
 /**
- * 执行 4.2 前置检查；返回结构化结果（不 process.exit）。
+ * 执行 5.2 前置检查；返回结构化结果（不 process.exit）。
  */
 export async function runSpecifyBranchPrecheck(
   args: BranchPrecheckArgs,
@@ -114,7 +135,7 @@ export async function runSpecifyBranchPrecheck(
   const recorded = recordedBranchOf(state);
   const ownRecorded = recorded.length > 0 && lastSegment(recorded) === taskId;
 
-  // 幂等短路：本任务分支已确定且已建成 → 直接进 4.3，不推导分支模型、不校验 git-flow 环境
+  // 幂等短路：本任务分支已确定且已建成 → 直接进 5.3，不推导分支模型、不校验 git-flow 环境
   if (ownRecorded && refExists(repoRoot, `refs/heads/${recorded}`)) {
     return {
       exitCode: 0,
@@ -123,14 +144,13 @@ export async function runSpecifyBranchPrecheck(
         recorded_branch: recorded,
         branch_exists: true,
         cur: snapshot(repoRoot).current_branch,
-        cur_on_baseline: false,
-        cur_is_feature: false,
         mode: 'bare',
         mode_frozen: false,
         base: '',
         prefix: '',
         owner: '',
         ambiguous: [],
+        adoptable_branches: [],
         recommended_checkout: null,
       },
     };
@@ -142,7 +162,7 @@ export async function runSpecifyBranchPrecheck(
       ? 'recorded-other'
       : 'first-run';
 
-  // a-0 取值与推导：分支模型快照冻结 → git-flow 失效阻断 → BASE / 前缀 → 占用扫描
+  // a-0 取值与推导：分支模型快照冻结 → git-flow 失效阻断 → BASE / 前缀 → 占用扫描 → 可采用清单
   const ws = snapshot(repoRoot);
   const cur = ws.current_branch;
   const recordedMode = (state.git?.branch_mode ?? '').trim();
@@ -180,11 +200,10 @@ export async function runSpecifyBranchPrecheck(
   const prefix = mode === 'flow' ? (ws.feature_prefix ?? 'feature/') : 'feature/';
   const flowConfig = mode === 'flow' ? readGitFlowConfig(repoRoot) : null;
   const production = mode === 'flow' ? (flowConfig?.master ?? '') : base;
-  const curOnBaseline =
-    cur.length > 0 && (cur === base || (production !== '' && cur === production));
-  const curIsFeature = cur.length > 0 && cur.startsWith(prefix);
 
-  // 占用扫描：游标 coding 全量在途任务，逐行读其 state 的工作分支（git.branch）与 cur 比对
+  // 占用扫描：游标 coding 全量在途任务（排除本任务）。占用判据两级：游标条目 `branch`
+  // 字段首选（specify 5.4 落盘，无需读任务 state）→ 缺失回落该任务 state 的 `git.branch`。
+  // 同时收集「被占用分支」集合，供可采用清单过滤。
   const kind = parseWorkflowTaskKind('coding');
   if (!kind) {
     return { exitCode: 3, message: '内部错误：kind=coding 未登记（WORKFLOW_TASK_KINDS 缺失）' };
@@ -192,10 +211,19 @@ export async function runSpecifyBranchPrecheck(
   const wfState = await loadWorkflowState(repoRoot);
   let owner = '';
   const ambiguous: Array<{ task_id: string; state_path: string }> = [];
+  const occupied = new Set<string>();
   for (const entry of getTaskList(wfState, kind)) {
     if (entry.task_id.length === 0) continue;
     const rowStatePath = resolveTaskStatePath(repoRoot, kind, entry.task_id, entry.worktree_path);
     if (rowStatePath === statePath || entry.task_id === taskId) continue;
+    const entryBranch = (entry.branch ?? '').trim();
+    if (entryBranch.length > 0) {
+      occupied.add(entryBranch);
+      if (entryBranch === cur) {
+        owner = entry.task_id;
+      }
+      continue;
+    }
     const rowState = await loadTaskStateFromFile(rowStatePath);
     const rowBranch = recordedBranchOf(rowState);
     if (!rowState || rowBranch.length === 0) {
@@ -203,10 +231,18 @@ export async function runSpecifyBranchPrecheck(
       ambiguous.push({ task_id: entry.task_id, state_path: rowStatePath });
       continue;
     }
+    occupied.add(rowBranch);
     if (rowBranch === cur) {
       owner = entry.task_id;
     }
   }
+
+  // 可采用分支清单：本地分支 − 基线/生产 − 被占用 − 已被链接 worktree 检出
+  const excludedBase = new Set([base, production].filter((b) => b.length > 0));
+  const worktreeBranches = new Set(listLinkedWorktreeBranches(repoRoot));
+  const adoptableBranches = listLocalBranchesSafe(repoRoot).filter(
+    (b) => !excludedBase.has(b) && !occupied.has(b) && !worktreeBranches.has(b),
+  );
 
   return {
     exitCode: 0,
@@ -215,14 +251,13 @@ export async function runSpecifyBranchPrecheck(
       recorded_branch: recorded,
       branch_exists: recorded.length > 0 ? refExists(repoRoot, `refs/heads/${recorded}`) : false,
       cur,
-      cur_on_baseline: curOnBaseline,
-      cur_is_feature: curIsFeature,
       mode,
       mode_frozen: modeFrozen,
       base,
       prefix,
       owner,
       ambiguous,
+      adoptable_branches: adoptableBranches,
       recommended_checkout:
         phase === 'recorded-missing'
           ? (state.git?.isolation ?? '').trim() === 'worktree'

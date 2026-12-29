@@ -133,11 +133,44 @@ describe('applyWorkflowOp', () => {
       startedAt: '2026-01-01T00:00:00Z',
     });
     expect(Object.keys(r.state.coding_tasks[0]).sort()).toEqual([
+      'branch',
       'channel',
       'started_at',
       'task_id',
       'worktree_path',
     ]);
+  });
+
+  it('update-active 可写 branch（entry_branch 校验）；不带 --set branch 时保留原值', () => {
+    const c = emptyWorkflowState();
+    let r = applyWorkflowOp(c, {
+      op: 'append-active',
+      skill: 't',
+      kind: 'coding',
+      taskId: 'draft-1',
+      startedAt: '2026-01-01T00:00:00Z',
+    });
+    expect(r.state.coding_tasks[0].branch).toBe('');
+
+    r = applyWorkflowOp(r.state, {
+      op: 'update-active',
+      skill: 't',
+      kind: 'coding',
+      whereTaskId: 'draft-1',
+      setBranch: 'feature/demo-task',
+    });
+    expect(r.state.coding_tasks[0].branch).toBe('feature/demo-task');
+    expect(r.verify.kind).toBe('entry_branch');
+
+    r = applyWorkflowOp(r.state, {
+      op: 'update-active',
+      skill: 't',
+      kind: 'coding',
+      whereTaskId: 'draft-1',
+      setWorktreePath: '/tmp/wt/draft-1',
+    });
+    expect(r.state.coding_tasks[0].branch).toBe('feature/demo-task');
+    expect(r.verify.kind).toBe('entry_worktree');
   });
 
   it('缺 kind 抛错；异种列表互不干扰', () => {
@@ -223,6 +256,29 @@ describe('runWorkflowEntry', () => {
     ]);
     // 历史遗留的 phase 键即使写进文件，也不会被读出来（normalize 忽略）
     expect('phase' in state.coding_tasks[0]).toBe(false);
+  });
+
+  it('normalize 保留条目 branch 字段；历史条目缺省空串', async () => {
+    const repo = await tmpRepo();
+    const wfPath = path.join(repo, '.polaris', 'workflow.yaml');
+    await writeFile(
+      wfPath,
+      [
+        'coding_tasks:',
+        '  - task_id: t-branch',
+        '    branch: feature/legacy-1',
+        '    worktree_path: ""',
+        '    started_at: 2026-12-29T00:00:00Z',
+        '  - task_id: t-nobranch',
+        '    worktree_path: ""',
+        '    started_at: 2026-12-29T00:00:00Z',
+        '',
+      ].join('\n'),
+      'utf-8',
+    );
+    const state = await loadWorkflowState(repo);
+    expect(state.coding_tasks[0].branch).toBe('feature/legacy-1');
+    expect(state.coding_tasks[1].branch).toBe('');
   });
 
   it('append-active 幂等：重复注册同一 task_id 不产生重复条目，也不改动已有条目', async () => {

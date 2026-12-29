@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}specify
 description: "把用户需求经澄清与确认后落地为 intention.md。当用户要求澄清需求、理清「要做什么」、把一句话需求展开成结构化需求文档时使用。不要用于：生成提案四件套（走 plan）、写实施计划（走 tasks）、写代码（走 build）。"
-version: 0.19
+version: 0.20
 ---
 # Polaris 工作流 - 阶段1：澄清
 
@@ -220,28 +220,22 @@ PRECHECK_EXIT的值，非 0 → 按 stderr 阻断：exit 2 = H12（git-flow 失�
 | `recorded-other` | state 记录了其它分支（采用了当前分支，**或** 4.4 改过名） | 把 `recorded_branch` 告知用户，按首次执行走 **a → 5.3 → 5.4 → 5.5**（结果覆盖写入）。改名前建的旧分支**不删**（本技能不做分支管理），由用户自行处理 |
 | `first-run` | 首次到达 | 走 **a → 5.3 → 5.4 → 5.5** |
 
-**占用护栏（`owner` 非空时，先于 a 的动作约束）**：
-
-| 原动作 | 放行 | 理由 |
-| ---- | ---- | ---- |
-| 采用当前分支 | ❌ **禁止** | 两个任务共用一个分支，产物混淆 |
-| 新建分支并切换（`--checkout`） | ❌ **禁止** | 会把主目录从 `owner` 的分支切走，它的工作区被破坏 |
-| 新建分支、不切换 | ✅ 放行 | 只建分支、不动主目录 |
+**占用护栏（`owner` 非空 ⇒ 主目录是在途任务 `<owner>` 的现场）**：
 
 - `tweak` 档固定工作目录模式 ⇒ **按 H12 阻断**：告知用户「主目录当前被在途任务 `<owner>` 占用（分支 `<cur>`），tweak 档必须用工作目录模式、无法并行」，请用户**自行** `git switch <base>` 让出主目录，或等该任务收尾后重试。🔴 **本技能不代用户切分支、不 stash、不代为提交 `owner` 的改动** —— 那是另一个任务的现场（与 ship「不做分支管理」同一口径）。
-- `normal` / `strict` ⇒ **只建分支、不切换**；用不用 worktree 由 **5.3 一次定死**（主目录被占用时固定 worktree）。
-- 边界（不在本步管）：占用任务尚未到分支准备（它的 `git.branch` 还没写）时判据覆盖不到它 —— 该行记在 `ambiguous` 里知情展示；那种情况下主目录在 `<base>`，用户自己在主目录的未提交改动属用户自己的事，git 会在切换时自行拒绝或带走，Polaris 不代管。
+- `normal` / `strict` ⇒ **不发起 a 的分支清单**：采用任何既有分支都要动主目录（占用护栏禁止切走它），**不问**，默认**新建** `<prefix><task_id>`（只建分支、不切换），随后进 **5.3**（主目录被占用 ⇒ 固定 worktree）。
+- 边界（不在本步管）：占用任务既无游标 `branch` 又读不到 state（该行在 `ambiguous` 里知情展示）时判据覆盖不到它 —— 那种情况下主目录在 `<base>`，用户自己在主目录的未提交改动属用户自己的事，git 会在切换时自行拒绝或带走，Polaris 不代管。
 
-**a. 确定功能分支**（判定 = 脚本 payload 布尔，按序命中；动作 = 用户决策，走 decision-point）
+**a. 确定功能分支**（判定 = 脚本 payload，按序命中；动作 = 用户决策，走 decision-point）
 
-判定所需取值（`cur` / `cur_on_baseline` / `cur_is_feature` / `owner` / `mode` / `base` / `prefix`）已在脚本 payload 一次给齐，本步不重复取值。
+判定所需取值（`cur` / `owner` / `mode` / `base` / `prefix` / `adoptable_branches`）已在脚本 payload 一次给齐，本步不重复取值。
+`adoptable_branches` = 全部本地分支 − 基线/生产分支 − 被占用分支（游标 coding 条目 `branch` 字段，缺失回落该任务 state 的 `git.branch`）− 已被链接 worktree 检出的分支；当前分支合格时在清单内。
 
 | 判定（按序命中） | 动作 |
 | ---- | ---- |
-| `cur_on_baseline=true` | **新建**功能分支（`<prefix><task_id>`），起点 `<base>`。按 `./policies/decision-point.md` 问一次「将基于 `<base>` 创建 `<prefix><task_id>` 作为本任务分支」，确认后才建 |
-| `owner` 非空（主目录被占用，占用护栏已生效） | **强制新建**：不提供「采用当前分支」选项，创建前同样问一次确认 |
-| `cur_is_feature=true` | 按 `./policies/decision-point.md` **单选询问**（选项一并给出，供用户单选）：① **在当前分支开发**——采用 `<cur>`；② **新建** `<prefix><task_id>`（建议）——新建功能分支。用户选 ① ⇒ 采用 `<cur>`；选 ② ⇒ 新建。选「当前分支开发」即视为确认采用，不再追问 |
-| 其余分支（`hotfix/*` 等） | 按 `./policies/decision-point.md` 问：「主目录当前在 `<cur>`，本任务是否采用它作为功能分支？」—— 是 ⇒ **采用** `<cur>`；否 ⇒ **新建**（否掉「采用」即视为确认新建，不再问） |
+| `owner` 非空（占用护栏已生效） | **不问**：默认**新建** `<prefix><task_id>`（基于 `<base>`），只建分支不切换，直接进 **5.3** |
+| `adoptable_branches` 非空 | 按 `./policies/decision-point.md` **单选**：列出清单分支（`cur` 在清单内标注「当前分支」）+「**新建** `<prefix><task_id>`（建议）」。选清单分支 `<X>` ⇒ **采用** `<X>`（`X` = `cur` 不动 git；`X` ≠ `cur` 由 5.4 把主目录切到 `<X>`）；选「新建」⇒ 新建 |
+| `adoptable_branches` 为空 | **不问**：默认**新建** `<prefix><task_id>`（基于 `<base>`），直接进 **5.3**（新建分支 · 主目录未被占用 ⇒ 5.3 照常问工作位置） |
 
 #### 5.3 确定工作位置（阻塞点 · 决策一次定死）
 
@@ -264,11 +258,16 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
   --set "git.branch=<功能分支名>"
+
+# 游标条目同步落 branch（= 5.2 占用判据的数据源；与 state 的 git.branch 同值）
+node "$PLUGIN_ROOT/scripts/workflow-entry.mjs" update-active --kind coding --skill specify \
+  --repo-root "$REPO_ROOT" --where-task-id "$task_id" --set "branch=<功能分支名>"
 ```
 
 | `git.isolation` | 情形 | git 动作 |
 | ---- | ---- | -------- |
 | `branch` | 采用当前分支 | 不动 git |
+| `branch` | 采用其它既有分支 `<X>` | `node "$PLUGIN_ROOT/scripts/git-branch-checkout.mjs" <X> "$REPO_ROOT"`（主目录切到 `<X>`） |
 | `branch` | 新建 | `node "$PLUGIN_ROOT/scripts/feature-branch-create.mjs" "$task_id" "$REPO_ROOT" --checkout`（建分支并切过去） |
 | `worktree` | 新建 | `node "$PLUGIN_ROOT/scripts/feature-branch-create.mjs" "$task_id" "$REPO_ROOT"`（只建分支、**不切换** —— worktree 由 5.5 检出它，主目录不动） |
 
@@ -276,6 +275,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   - 「分支已存在」⇒ **回 4.1 重新选名**（同名分支已被占用；此刻改名零成本 —— 正是本步紧跟 4.1 的原因），
     **不得**改用其它分支名或起点
   - 其它（找不到起点 `<base>` / 切换被拒）⇒ 按 H12 阻断，同样**不得**改用其它分支名或起点
+- `git-branch-checkout` 非 0 退出（工作区脏 / 切换被拒）⇒ 按 H12 阻断，**不得**改用其它分支；
+  请用户先自行处理未提交改动（本技能不代 stash / 不代提交）后重试
 
 #### 5.5 落定工作位置（执行 5.3 的决策）
 

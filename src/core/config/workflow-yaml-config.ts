@@ -22,10 +22,17 @@ import {
  *
  * **刻意不含 `phase`**：阶段（"下一步该谁接手"）的唯一存放处是任务的
  * `.polaris/tasks/<id>/state.yaml`（字段 `phase`），读取位置由本条的 `worktree_path` 决定
- * —— 空 = 主仓；非空 = worktree 内副本。条目只回答「有哪些在途任务」+「任务在哪」。
+ * —— 空 = 主仓；非空 = worktree 内副本。条目只回答「有哪些在途任务」+「任务在哪」
+ * +「在哪个分支」。
  */
 export type WorkflowTaskEntry = {
   task_id: string;
+  /**
+   * 任务占用的工作分支：主仓模式 = 当前分支；worktree 模式 = 该 worktree 检出的分支。
+   * specify 5.4 经 `update-active --set branch` 落盘；此前（分支未定）为空串。
+   * 供 branch-precheck 判定「分支上是否存在进行中的任务」（无需读各任务 state.yaml）。
+   */
+  branch: string;
   /** 任务工作树绝对路径；空表示任务仍在主仓（state.yaml 也就读主仓） */
   worktree_path: string;
   started_at: string;
@@ -87,6 +94,7 @@ export function emptyWorkflowState(): WorkflowState {
 function normalizeTaskEntry(raw: Record<string, unknown>): WorkflowTaskEntry {
   return {
     task_id: String(raw.task_id ?? ''),
+    branch: String(raw.branch ?? ''),
     worktree_path: String(raw.worktree_path ?? ''),
     started_at: String(raw.started_at ?? ''),
     channel: String(raw.channel ?? ''),

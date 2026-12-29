@@ -1,5 +1,14 @@
 # Changelog
 
+## What's Changed [0.22.0] - 2026-12-29
+
+> 最后更新时间：2026-12-29 13:25
+
+### 修改
+
+- **修复 cursor 平台 hooks 注册落错位置（`.cursor/settings.local.json` → Cursor 原生 `.cursor/hooks.json`），SessionStart 在 cursor 会话从未触发的根因收口**: 原按 claude-code 格式把 SessionStart 注册写进 `.cursor/settings.local.json`——该文件不在 Cursor 读取 hooks 的任何位置清单里（官方文档：Cursor 原生 hooks 只读项目级 `.cursor/hooks.json` 与用户级 `~/.cursor/hooks.json`；其 Claude 兼容导入也只认 `.claude/settings*.json`），导致多平台安装下 cursor 会话的 SessionStart **从不触发**：无注入，`.polaris/.cache/runtime-env` 与 `subagent-probe.json` 永远停留在最后一个有效触发宿主（如 trae-cn）写入的值，cursor 内 subagent / ask 工具等按平台探测全部取错平台 id（probe 报「SessionStart 注入的 trae-cn 与当前会话不一致，缓存未命中」）。现 cursor 平台 `hookFormat` 改 `'cursor'`、`hooksConfigFile` 保持 `'hooks.json'`（`hookFormat` 枚举去死成员 `'trae-cn'`、加 `'cursor'`），安装期把 Claude 分组模板经新增 `toCursorNativeHooks()` 转为 Cursor 原生扁平格式——事件名按官方 Hook Step Mapping 换为小驼峰（`SessionStart→sessionStart` / `UserPromptSubmit→beforeSubmitPrompt` / `Stop→stop` 等），丢弃分组级 `matcher`（Claude 的 source 过滤，Cursor 无此语义），条目扁平为 `{type, command}`；合并 / 卸载对应走 `mergeCursorNativeHooks()` 与扁平条目按 command 剔除，既有 `isManagedHookCommand()` 识别不变。落盘路径：project → `.cursor/hooks.json`、global → `~/.cursor/hooks.json`（global 的 command 仍为绝对路径）。隔离实验证实安装期占位替换与运行时注入链路原本就正确（`.cursor/skills/polaris/hooks/session-start.mjs` 占位替换为 `cursor`、模拟 SessionStart 注入 `PLATFORM_ID=cursor` 并覆写 runtime-env），唯一断点是宿主不执行该注册；本修复只动注册位置与格式。补 cursor 原生格式的路径解析、安装、合并去重、overwrite 覆盖与卸载共 5 组单测；`assets/zh/adapters/hook-registration.md` 落盘位置表与格式转换说明同步。
+- **游标条目新增 `branch` 字段，specify 5.2 分支判定改「可采用分支清单」路由**: `.polaris/workflow.yaml` 各任务条目新增 `branch`（任务占用的工作分支：主仓模式 = 当前分支；worktree 模式 = 该 worktree 检出的源分支），specify 5.4 与 state 的 `git.branch` 同值落盘（`workflow-entry update-active --set branch`，新增 `entry_branch` 写后校验；normalize 保留该字段，历史条目缺省空串）。`specify-branch-precheck` 占用判据升级为两级——游标 coding 条目 `branch` 字段首选（state 读不到也能断言占用，收敛原 `ambiguous` 缺口），缺失回落该任务 state 的 `git.branch`；payload 删除 `cur_on_baseline` / `cur_is_feature`，新增 `adoptable_branches`（全部本地分支 − 基线/生产分支 − 被占用分支 − 已被链接 worktree 检出的分支；新增 `listLinkedWorktreeBranches`，主仓自身检出不计入——主仓当前分支必须仍可作为「在当前分支开发」候选）。specify 5.2 a 表重构为清单路由：占用护栏（`owner` 非空）与「清单为空」两种情形**不问**、静默默认新建 `<prefix><task_id>`（取消原「创建前确认」与 cur 在基线时的确认询问），清单非空走 decision-point 单选（`cur` 合格时在清单内标注「当前分支」；基线分支永不进清单）；采用非当前分支由 5.4 经既有 `git-branch-checkout` 切换主目录（脏区 / 切换被拒按 H12 阻断）。tweak 档主目录被占用的 H12 阻断保留。specify 0.19 → 0.20。
+
 ## What's Changed [0.21.0] - 2026-12-21
 
 > 最后更新时间：2026-12-27 18:17
