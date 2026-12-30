@@ -292,6 +292,8 @@ export function getTaskKindStatePath(
  * `worktree-create` 搬进 worktree（主仓副本改名为 `<id>.snapshot`，见 `hooks/worktree.ts`）。
  * **不要**用「主仓路径不存在就回退」的写法猜 —— 猜错会把 worktree 里的任务读成"没有状态"，
  * 那是这条链路上出过的真实故障。位置只有一个来源：条目的 `worktree_path`。
+ * 唯一例外在 `hooks/workflow-entry.ts` 的 `buildDispatchRow`：worktree 目录本身已不存在
+ * （悬空指针）时按「主仓 tasks/<id> → archive/<id>」回退，判据是目录消失而非 state 读不到。
  */
 export function resolveTaskStatePath(
   projectRoot: string,

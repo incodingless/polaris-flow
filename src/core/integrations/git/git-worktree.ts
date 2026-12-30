@@ -15,6 +15,7 @@ import {
   getWorktreePath,
 } from '../../config/polaris-paths.js';
 import { ensureWorktreeContainer } from '../../runtime/worktree-container.js';
+import { indexWorktreeCodegraph } from '../codegraph.js';
 import { fileExists } from '../../../utils/file-system.js';
 import { runGit } from '../../../utils/git-run.js';
 import { GitFlow, TASK_ID_PATTERN } from './git-flow.js';
@@ -23,8 +24,16 @@ import { runTaskStateEntry } from '../../runtime/tasks/task-state-entry.js';
 
 export type CreateResult = {
   exitCode: number;
-  payload?: { target_path: string; target_branch: string; snapshot_path: string };
+  payload?: {
+    target_path: string;
+    target_branch: string;
+    snapshot_path: string;
+    /** worktree 内 CodeGraph 索引步骤结果（created / skipped / failed） */
+    codegraph_index: 'created' | 'skipped' | 'failed';
+  };
   message?: string;
+  /** stderr 附加行：CodeGraph 索引步骤未建成时的人工处理提示 */
+  lines?: string[];
 };
 
 export type RemoveWorktreeResult = {
@@ -173,13 +182,26 @@ export async function create(
     }
   }
 
+  // worktree 是独立工作树，主仓 .codegraph 索引盖不住这里的路径：建树后在本树内重建索引。
+  // --local-only 使整个 .codegraph/（含存根自身）被本 worktree 的 git 忽略，提交与合并
+  // 不会把索引带回主仓。失败 / 跳过不阻断建树结果，状态随 payload 透出。
+  const codegraphIndex = indexWorktreeCodegraph(targetPath, root);
+  const lines: string[] = [];
+  if (codegraphIndex.status !== 'created' && codegraphIndex.detail) {
+    lines.push(`CodeGraph worktree 索引未建成（不影响 worktree 使用）：${codegraphIndex.detail}`);
+    lines.push(`手动补建：cd ${targetPath} && codegraph init --local-only -y`);
+  }
+
   return {
     exitCode: 0,
     payload: {
       target_path: targetPath,
       target_branch: targetBranch,
       snapshot_path: snapshotPath,
+      codegraph_index: codegraphIndex.status,
     },
+    // lines 语义是「有事要说」：空时省略，不让 stderr 混进无信息的空行
+    ...(lines.length > 0 ? { lines } : {}),
   };
 }
 

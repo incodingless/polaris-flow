@@ -18,9 +18,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = REPO_ROOT / "assets/shared/templates/state.example.yaml"
-TS_TASK_STATE = REPO_ROOT / "src/core/config/task-state.ts"
+TS_TASK_STATE = REPO_ROOT / "src/core/runtime/tasks/task-state.ts"
 # 类型定义文件（4.5 拆分后 TaskState 及其子段类型所在）；不存在时忽略（兼容旧布局）
-TS_TASK_STATE_TYPES = REPO_ROOT / "src/core/config/task-state-types.ts"
+TS_TASK_STATE_TYPES = REPO_ROOT / "src/core/runtime/tasks/task-state-types.ts"
 CODING_DIR = REPO_ROOT / "assets/zh/skills/coding"
 
 def load_ts_text() -> str:

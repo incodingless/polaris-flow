@@ -56,7 +56,7 @@ describe('task-state', () => {
     expect(state.runtime?.design?.outside_voice).toBe('none');
     expect(state.runtime?.ship?.status).toBe('none');
     expect(state.runtime?.ship?.harness_sync).toBe('none');
-    expect(state.runtime?.ship?.archive).toBe('none');
+    expect(state.runtime?.ship?.openspec_archive_result).toBe('none');
     expect(state.runtime?.plan?.worktree_decision).toBe('');
     expect(state.runtime?.plan?.opsx_propose_status).toBe('');
     expect(state.runtime?.plan?.review_round).toBe(0);

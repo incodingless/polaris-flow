@@ -126,15 +126,3 @@ ship:
   # 同步状态
   # 可选值: synced-同步 | partial_failure-部分失败 | skipped_no_source-跳过无源 | skipped_worktree_retained-跳过工作树保留 | deferred_archive_conflict-延迟归档冲突 | n/a-未执行
   harness_sync: ""
-
-  # 归档目录
-  # 可选值: .polaris/archive/prototype/<task_id>（运行态快照；叙事随 openspec archive）
-  archive_dir: ""
-
-  # 归档状态
-  # 可选值: archived-归档 | deferred-延迟 | skipped-跳过 | failed-失败
-  archive: ""
-
-  # 归档错误
-  # 可选值: 错误信息
-  archive_error: ""

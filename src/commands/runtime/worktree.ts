@@ -16,7 +16,12 @@ export async function worktreeCreateCommand(
   const result = await create(changeId, mainRepoRoot, branch);
   emitHookResult(
     'polaris-flow',
-    { exitCode: result.exitCode, payload: result.payload, message: result.message },
+    {
+      exitCode: result.exitCode,
+      payload: result.payload,
+      message: result.message,
+      lines: result.lines,
+    },
     { blockLabel: '阻断：' },
   );
 }

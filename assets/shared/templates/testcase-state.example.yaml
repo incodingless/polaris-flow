@@ -65,7 +65,3 @@ ship:
   started_at: ""
   finished_at: ""
   harness_sync: ""
-  archive_dir: ""
-  archive: ""
-  archive_path: ""
-  archive_error: ""

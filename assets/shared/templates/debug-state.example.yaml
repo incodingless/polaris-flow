@@ -75,5 +75,3 @@ runtime:
     status: ""
     started_at: ""
     finished_at: ""
-    archive_dir: ""
-    archive_verified: ""

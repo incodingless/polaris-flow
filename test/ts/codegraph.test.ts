@@ -18,6 +18,7 @@ import path from 'path';
 import {
   installCodegraph,
   hasCodegraphProjectIndex,
+  indexWorktreeCodegraph,
 } from '../../src/core/integrations/codegraph.js';
 
 const {
@@ -182,3 +183,66 @@ describe('hasCodegraphProjectIndex', () => {
     expect(hasCodegraphProjectIndex(projectPath)).toBe(false);
   });
 });
+
+describe('indexWorktreeCodegraph', () => {
+  let mainRepo: string;
+  let worktree: string;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    mainRepo = await makeProject(false);
+    worktree = await fs.mkdtemp(path.join(os.tmpdir(), 'polaris-codegraph-wt-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(mainRepo, { recursive: true, force: true });
+    await fs.rm(worktree, { recursive: true, force: true });
+  });
+
+  it('主仓未启用 CodeGraph 索引：跳过，不发起任何 codegraph 调用', () => {
+    expect(indexWorktreeCodegraph(worktree, mainRepo)).toEqual({ status: 'skipped' });
+    expect(execFileSyncMock).not.toHaveBeenCalled();
+  });
+
+  it('主仓有索引 + CLI 已装：在 worktree 内跑 init --local-only -y', async () => {
+    await makeProjectWithIndex(mainRepo);
+    resolveCliExecutableMock.mockReturnValue('/usr/local/bin/codegraph');
+    execFileSyncMock.mockReturnValue('');
+
+    expect(indexWorktreeCodegraph(worktree, mainRepo)).toEqual({ status: 'created' });
+    expect(execFileSyncMock).toHaveBeenCalledWith(
+      '/usr/local/bin/codegraph',
+      ['init', '--local-only', '-y'],
+      expect.objectContaining({ cwd: worktree, stdio: 'pipe' }),
+    );
+  });
+
+  it('主仓有索引 + CLI 不可解析：跳过并给手动补建提示', async () => {
+    await makeProjectWithIndex(mainRepo);
+    resolveCliExecutableMock.mockReturnValue(null);
+
+    const result = indexWorktreeCodegraph(worktree, mainRepo);
+    expect(result.status).toBe('skipped');
+    expect(result.detail).toContain('npm i -g');
+    expect(execFileSyncMock).not.toHaveBeenCalled();
+  });
+
+  it('codegraph init 失败：报 failed 并透出原因', async () => {
+    await makeProjectWithIndex(mainRepo);
+    resolveCliExecutableMock.mockReturnValue('/usr/local/bin/codegraph');
+    execFileSyncMock.mockImplementation(() => {
+      throw Object.assign(new Error('Command failed'), { stderr: Buffer.from('boom') });
+    });
+
+    const result = indexWorktreeCodegraph(worktree, mainRepo);
+    expect(result.status).toBe('failed');
+    expect(result.detail).toContain('Command failed');
+    expect(result.detail).toContain('boom');
+  });
+});
+
+/** 在指定目录预置非空 `.codegraph/` 索引（判定「项目已启用 CodeGraph」） */
+async function makeProjectWithIndex(projectPath: string): Promise<void> {
+  await fs.mkdir(path.join(projectPath, '.codegraph'), { recursive: true });
+  await fs.writeFile(path.join(projectPath, '.codegraph', 'codegraph.db'), '', 'utf-8');
+}

@@ -14,7 +14,9 @@ import { readdir, stat } from 'fs/promises';
 import path from 'path';
 
 import {
+  getTaskArchiveDir,
   getTaskKindDir,
+  getTaskKindStatePath,
   getWorkflowConfigPath,
   resolveTaskStatePath,
 } from '../config/polaris-paths.js';
@@ -392,7 +394,13 @@ async function computeBlockedBy(
  *
  * 阶段**不来自游标**（游标里没有该字段），而来自 `state_path` 指向的那个文件；
  * 位置由条目的 `worktree_path` 决定（见 `resolveTaskStatePath`）。
- * 中文显示名一律由阶段表 / 通道表派生，**调用方不复制映射**。
+ *
+ * **悬空指针兜底**：条目 `worktree_path` 非空但 worktree 目录已不存在（ship 移除 worktree
+ * 之后、游标条目删除之前中断）→ 按序回退主仓 `.polaris/tasks/<id>/state.yaml`（Step 5
+ * 写出的副本）→ `.polaris/archive/<id>/state.yaml`（sync 合回态）；命中回退时工作根回落
+ * 主仓根（state 顶层 `work_dir` 仍指已删除的 worktree，不可用）。判据是「worktree 目录
+ * 不存在」而非「state 读不到」——worktree 还在但 state 缺失 = 损坏，维持 `state_readable=false`
+ * 阻断（不许猜，见 `resolveTaskStatePath` doc 的历史故障）。
  *
  * 导出供 `task-entry` 复用 —— 两侧必须给出**同一份**运行态形状。
  */
@@ -403,7 +411,25 @@ export async function buildDispatchRow(
   worktreePath: string,
 ): Promise<WorkflowDispatchRow> {
   const statePath = resolveTaskStatePath(repoRoot, kind, taskId, worktreePath);
-  const state = await loadTaskStateFromFile(statePath);
+  let state = await loadTaskStateFromFile(statePath);
+  let resolvedPath = statePath;
+  let workDir = String(state?.work_dir ?? '');
+  const wt = (worktreePath ?? '').trim();
+  if (!state && wt && !(await pathExists(wt))) {
+    const fallbacks = [
+      getTaskKindStatePath(repoRoot, kind, taskId),
+      path.join(getTaskArchiveDir(repoRoot, taskId), 'state.yaml'),
+    ];
+    for (const fallbackPath of fallbacks) {
+      const fallbackState = await loadTaskStateFromFile(fallbackPath);
+      if (fallbackState) {
+        state = fallbackState;
+        resolvedPath = fallbackPath;
+        workDir = repoRoot;
+        break;
+      }
+    }
+  }
   const phase = String(state?.workflow?.phase ?? '');
   // 归一到现行名（历史 `full` → `strict`）—— 让 `mode` 与 `mode_label` 指向同一个值；
   // 与 `state.yaml` 里 `workflow.verify_mode` 同名的只是验证强度快照（另一个维度）。
@@ -417,9 +443,10 @@ export async function buildDispatchRow(
   return {
     task_id: taskId,
     worktree_path: worktreePath ?? '',
-    // 工作根唯一真相：state.yaml 顶层 `work_dir`（读不到 state 时为空串，由调用方回退推导）
-    work_dir: String(state?.work_dir ?? ''),
-    state_path: statePath,
+    // 工作根唯一真相：state.yaml 顶层 `work_dir`（读不到 state 时为空串，由调用方回退推导；
+    // 命中悬空指针兜底时为 repoRoot —— worktree 已删，顶层值不可用）
+    work_dir: workDir,
+    state_path: resolvedPath,
     phase,
     phase_label: phaseLabel(kind, phase),
     mode,
@@ -432,6 +459,16 @@ export async function buildDispatchRow(
     blocked_by: blockedBy,
     state_readable: state !== null,
   };
+}
+
+/** 路径（文件/目录）是否存在；stat 失败一律视为不存在 */
+async function pathExists(p: string): Promise<boolean> {
+  try {
+    await stat(p);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -1,16 +1,28 @@
 /**
  * worktree-create：worktree 检出**指定**的本地分支（不预设分支名）；
  * 容器是项目内目录 `.worktree`，其下子目录名就是 task_id。
+ * 建树收尾在 worktree 内重建 CodeGraph 索引（`--local-only`，索引整体隔离出 git），
+ * 失败 / 跳过不阻断建树，状态随 payload 透出 —— 本文件把该步骤 mock 成默认 skipped，
+ * 索引执行语义（门控 / 命令形态）在 codegraph.test.ts 覆盖。
  */
 import { execFileSync } from 'child_process';
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
 import os from 'os';
 import path from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
 import { create } from '../../src/core/integrations/git/git-worktree.js';
 import { GitFlow } from '../../src/core/integrations/git/git-flow.js';
+
+const { indexWorktreeCodegraphMock } = vi.hoisted(() => ({
+  indexWorktreeCodegraphMock: vi.fn(),
+}));
+
+vi.mock('../../src/core/integrations/codegraph.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/core/integrations/codegraph.js')>();
+  return { ...actual, indexWorktreeCodegraph: indexWorktreeCodegraphMock };
+});
 
 const gitEnv = {
   ...process.env,
@@ -47,6 +59,11 @@ async function setupRepo(taskId: string): Promise<string> {
 }
 
 const repos: string[] = [];
+
+beforeEach(() => {
+  // 默认跳过：既有用例只关心建树本身，codegraph 步骤不参与断言
+  indexWorktreeCodegraphMock.mockReset().mockReturnValue({ status: 'skipped' });
+});
 
 /** 清理临时主仓（worktree 容器在项目内，随主仓一起清） */
 afterEach(async () => {
@@ -209,5 +226,50 @@ describe('worktree create', () => {
     const noBranch = await create('placeholder', main, '  ');
     expect(noBranch.exitCode).toBe(1);
     expect(noBranch.message).toMatch(/用法/);
+  });
+
+  it('建树后在 worktree 内建 CodeGraph 索引：入参与状态随结果透出', async () => {
+    const main = await setupRepo('cg-index');
+    repos.push(main);
+    expect(GitFlow.for(main).createFeatureBranch('cg-index', false).exitCode).toBe(0);
+    indexWorktreeCodegraphMock.mockReturnValue({ status: 'created' });
+
+    const result = await create('cg-index', main, 'feature/cg-index');
+    expect(result.exitCode).toBe(0);
+    expect(result.payload?.codegraph_index).toBe('created');
+    expect(indexWorktreeCodegraphMock).toHaveBeenCalledWith(
+      path.join(containerOf(main), 'cg-index'),
+      main,
+    );
+    // 正常建成不给 stderr 提示
+    expect(result.lines).toBeUndefined();
+  });
+
+  it('CodeGraph 索引失败不阻断建树：exitCode 仍 0，stderr 给手动补建提示', async () => {
+    const main = await setupRepo('cg-fail');
+    repos.push(main);
+    expect(GitFlow.for(main).createFeatureBranch('cg-fail', false).exitCode).toBe(0);
+    indexWorktreeCodegraphMock.mockReturnValue({ status: 'failed', detail: 'boom' });
+
+    const result = await create('cg-fail', main, 'feature/cg-fail');
+    expect(result.exitCode).toBe(0);
+    expect(result.payload?.codegraph_index).toBe('failed');
+    expect(result.lines?.join('\n')).toContain('boom');
+    expect(result.lines?.join('\n')).toContain('codegraph init --local-only -y');
+    // worktree 本体已建成可用
+    expect(
+      git(path.join(containerOf(main), 'cg-fail'), ['branch', '--show-current']).trim(),
+    ).toBe('feature/cg-fail');
+  });
+
+  it('主仓未启用 CodeGraph：索引静默跳过，不产生 stderr 提示', async () => {
+    const main = await setupRepo('cg-skip');
+    repos.push(main);
+    expect(GitFlow.for(main).createFeatureBranch('cg-skip', false).exitCode).toBe(0);
+
+    const result = await create('cg-skip', main, 'feature/cg-skip');
+    expect(result.exitCode).toBe(0);
+    expect(result.payload?.codegraph_index).toBe('skipped');
+    expect(result.lines).toBeUndefined();
   });
 });

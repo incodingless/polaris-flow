@@ -659,6 +659,131 @@ describe('runWorkflowEntry', () => {
     expect(row.state_readable).toBe(false);
   });
 
+  it('--format full：worktree 已移除（悬空指针）→ 回退主仓 tasks/<id> 副本', async () => {
+    const repo = await tmpRepo();
+    // 不创建 = worktree 已被 ship 移除，游标条目尚未清理
+    const goneWt = path.join(repo, 'no-such-worktree');
+    await runWorkflowEntry({
+      op: 'append-active',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      taskId: 'c-orph1',
+      startedAt: '2026-07-21T00:00:00Z',
+    });
+    await runWorkflowEntry({
+      op: 'update-active',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      whereTaskId: 'c-orph1',
+      setWorktreePath: goneWt,
+    });
+    // ship Step 5 写出的主仓 tasks/<id> 副本（task-state-entry 只 set 指定字段，work_dir 仍是 worktree 根）
+    await seedTaskFiles(
+      repo,
+      'coding',
+      'c-orph1',
+      { 'state.yaml': `workflow:\n  phase: ship\n  mode: normal\nwork_dir: ${goneWt}\n` },
+      Date.now(),
+    );
+
+    const result = await runWorkflowEntry({
+      op: 'get-active-changes',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      format: 'full',
+    });
+
+    const row = (result.rows ?? [])[0];
+    expect(row.state_readable).toBe(true);
+    expect(row.state_path).toBe(path.join(repo, '.polaris', 'tasks', 'c-orph1', 'state.yaml'));
+    expect(row.phase).toBe('ship');
+    expect(row.skill).toBe('ship');
+    // worktree 已删，state 顶层 work_dir 不可用 → 工作根回落主仓根
+    expect(row.work_dir).toBe(repo);
+  });
+
+  it('--format full：worktree 已移除且 tasks 副本缺失 → 回退 archive/<id> 合回态', async () => {
+    const repo = await tmpRepo();
+    const goneWt = path.join(repo, 'no-such-worktree');
+    await runWorkflowEntry({
+      op: 'append-active',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      taskId: 'c-orph2',
+      startedAt: '2026-07-21T00:00:00Z',
+    });
+    await runWorkflowEntry({
+      op: 'update-active',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      whereTaskId: 'c-orph2',
+      setWorktreePath: goneWt,
+    });
+    // 主仓 tasks/<id> 不存在（worktree-create 时已改名 snapshot、Step 5 未跑），
+    // 唯一存活副本 = harness-sync 合回的 archive/<id>/state.yaml
+    const archiveDir = path.join(repo, '.polaris', 'archive', 'c-orph2');
+    await mkdir(archiveDir, { recursive: true });
+    await writeFile(
+      path.join(archiveDir, 'state.yaml'),
+      `workflow:\n  phase: ship\n  mode: normal\nwork_dir: ${goneWt}\n`,
+      'utf-8',
+    );
+
+    const result = await runWorkflowEntry({
+      op: 'get-active-changes',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      format: 'full',
+    });
+
+    const row = (result.rows ?? [])[0];
+    expect(row.state_readable).toBe(true);
+    expect(row.state_path).toBe(path.join(repo, '.polaris', 'archive', 'c-orph2', 'state.yaml'));
+    expect(row.phase).toBe('ship');
+    expect(row.skill).toBe('ship');
+    expect(row.work_dir).toBe(repo);
+  });
+
+  it('--format full：worktree 目录存在但 state 缺失 → 不回退，维持 state_readable=false', async () => {
+    const repo = await tmpRepo();
+    const wtRepo = await tmpRepo(); // 目录存在（worktree 还在，state 缺失 = 损坏，不许猜）
+    await runWorkflowEntry({
+      op: 'append-active',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      taskId: 'c-broken',
+      startedAt: '2026-07-21T00:00:00Z',
+    });
+    await runWorkflowEntry({
+      op: 'update-active',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      whereTaskId: 'c-broken',
+      setWorktreePath: wtRepo,
+    });
+
+    const result = await runWorkflowEntry({
+      op: 'get-active-changes',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      format: 'full',
+    });
+
+    const row = (result.rows ?? [])[0];
+    expect(row.state_readable).toBe(false);
+    expect(row.state_path).toBe(path.join(wtRepo, '.polaris', 'tasks', 'c-broken', 'state.yaml'));
+    expect(row.skill).toBeNull();
+  });
+
   it('get-active-changes 默认格式仍为 task_id 数组（不读 state.yaml、不含 rows）', async () => {
     const repo = await tmpRepo();
     await appendTask(repo, 'coding', 'c1', 'build');

@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}intake
 description: "coding 工作流的任务管理与调度中心：恢复在途任务 → 入口判档 → 任务初始化 → 转交阶段技能。由入口技能（tweak / normal / strict）加载，或在用户新建 / 续写 / 恢复 coding 任务时直接使用。不要用于：判断需求是否合格（specify 的职责）、判断档位升降（specify 出口的职责）、产出任何需求 / 设计 / 代码产物。"
-version: 0.14
+version: 0.15
 ---
 
 # Polaris 工作流 - 任务管理与调度（intake）
@@ -87,7 +87,7 @@ RTID_EXIT=$?
 
 - ⚠️ **拆分承接任务（`split_status=completed`）按 `skill` 正常转交**：承接模型下它就是 specify 4.4 选定的活动任务本身（无独立纯容器父任务）。`skill=specify` = 它的 specify 出口还没走完（兄弟子任务已建成、9.1 未推进）→ 正常转交 specify 续跑（断点定位见其恢复表；8.1 对已建子任务幂等跳过）；`skill` 已推进（如 `plan`）→ 常规路由。它不再有「不转交」的特殊情形 —— 收尾与普通任务同规：档案随自身 ship 归档，ship 时经 `finish-child` 从自己的拆分清单移除自己。
 - ⚠️ **`blocked_by` 非空的子任务不转交**：用户选它时，告知「它依赖的 <ids> 还没 ship，先完成 <ids>」并**停下等用户改选**；**不得**用「先做一半也行」为它开路 —— 依赖未完成就开工，业务项会建在被推翻的接口上。判据由 `workflow-entry` 算好（= `depends_on` ∩ 父任务未完成的 `task_splitting.pending_children`），**本技能不自己推导、也不缓存**：依赖项 ship 后 `finish-child` 会把它从父清单移除，下次读到的 `blocked_by` 自然为空。**上游已指定 `task_id` 时本条同样生效**（不因「上游指定」就跳过拦截），此时回落到 A/B/C 让用户改选。
-- ⚠️ 该行 `state_readable=false` 或 `phase` 为空 → **阻断**：把 `state_path` 交给用户人工确认，不得猜。
+- ⚠️ 该行 `state_readable=false` 或 `phase` 为空 → **阻断**：把 `state_path` 交给用户人工确认，不得猜。`worktree_path` 指向的目录已不存在时属**游标悬空**（worktree 已移除、游标未清理，常见于 ship 中断），脚本会自动回退主仓 `tasks/<id>` / `archive/<id>` 副本；回退后仍读不到才需人工介入，此时**不要**让用户去「修 state.yaml」——文件本身没坏，坏的是指向。
 - ⚠️ 该行 `skill` 为 `null` → **阻断**：没有可路由的技能，把 `phase` / `state_path` 交给用户。两种情形：
   - **`retro`（旁路，刻意豁免调度）** → 告诉用户「该行不该由本技能接手 —— 让它**自己**跑（说『看度量 / 复盘』）」。
     本技能**不得**转交它，也不得为其建任务 / 改档：它是链外的服务型只读技能。
@@ -177,13 +177,13 @@ CREATE_EXIT=$?
 - 理由 = `reason` 字段原文（存在 draft 态任务，需求仍在澄清中，不允许并行新建）。
 - **A. 先去 finalize 那个 draft** → 结束本技能，把 `drafts` 列给用户，提示其用 `/psfl{{CMD_SPR}}coding{{CMD_SPR}}resume` 继续该任务走完 `specify` 的 finalize，之后再新建。
 - **B. 取消** → 结束本技能。
-- 🔴 **本步不得**「丢弃 draft 之后新建」—— draft 目录里是用户在澄清中的真实需求，删它属破坏性操作，本技能不做（用户明确要求时按 policy §5.2 手工执行）。
+- **本步不得**「丢弃 draft 之后新建」—— draft 目录里是用户在澄清中的真实需求，删它属破坏性操作，本技能不做（用户明确要求时按 policy §5.2 手工执行）。
 
 `resolve-drafts` 的裁决（**不得**自行裁决，按 `./policies/decision-point.md` 暂停询问）：
 
 - **A. 继续最近一个** / **B. 指定一个** → 采纳该孤儿 draft：执行 **§5.1 的两条命令**补齐
   （`append-active` 注册 + 写 `workflow.mode=<档>`），然后**直接进 3.3**。
-  🔴 **不要重跑 3.2** —— draft 目录还在，会再报一次 `resolve-drafts`，**死循环**。
+  **不要重跑 3.2** —— draft 目录还在，会再报一次 `resolve-drafts`，**死循环**。
 - **C. 全部丢弃** → 按 §5.1 的命令清理后**重跑 3.2**（此时已无残留，会走 `create`）
 - **D. 取消** → 结束本技能
 
