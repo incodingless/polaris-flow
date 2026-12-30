@@ -31,22 +31,31 @@ function section(content: string, start: string, end: string): string {
 }
 
 describe('coding build 技能派发契约', () => {
-  it('build 技能版本按 minor 升级到 0.11', async () => {
+  it('build 技能版本按 minor 升级到 0.12', async () => {
     const content = await readAsset(buildSkillPath);
 
-    expect(content).toMatch(/^version: 0\.11$/m);
+    expect(content).toMatch(/^version: 0\.12$/m);
   });
 
-  it('Step 2 分两轮询问：2.3 依赖 2.1 的答案，不得与 2.1 同轮发出', async () => {
+  it('Step 2 按档位分派：normal 档 build_mode 直接取值，2.2 与 2.3 合并一轮', async () => {
     const content = await readAsset(buildSkillPath);
     const step2 = section(content, '### Step 2：选择执行方式', '#### 2.1 执行方式');
 
-    expect(step2).toContain('分**两轮**询问');
-    expect(step2).toContain('不得与 2.1 同轮发出');
-    // 第 1 轮只问 build_mode；第 2 轮才带条件问题 batch_dispatch
-    expect(step2).toMatch(/第 1 轮\s*\|\s*2\.1 `build_mode`\s*\|\s*1/);
-    expect(step2).toContain('仅 `build_mode=subagent_dispatch` 时带 2.3');
-    expect(step2).not.toContain('**一次性**');
+    // 档位表是档位差异唯一源；normal 档 build_mode 不询问、直接取工作流唯一合法值
+    expect(step2).toContain('档位差异唯一源');
+    expect(step2).toContain('直接取 **`subagent_dispatch`**');
+    // review_mode 与 batch_dispatch 互不依赖 ⇒ 合并一轮（取代旧「分两轮、2.3 依赖 2.1」）
+    expect(step2).toContain('2.2 `review_mode` 与 2.3 `batch_dispatch` 均适用且互不依赖');
+    expect(step2).toContain('**合并一轮**');
+    expect(step2).not.toContain('分**两轮**询问');
+    expect(step2).not.toContain('不得与 2.1 同轮发出');
+    // tweak / strict 档不询问，档位直接派生
+    expect(step2).toContain('**不询问**');
+    expect(step2).toContain('`build_mode=inline`');
+    expect(step2).toContain('`review_mode=thorough`');
+    // 答案到齐后再写；涉及询问的字段用户答复前不得预写（normal 档 build_mode 例外）
+    expect(step2).toContain('答案到齐后再写');
+    expect(step2).toContain('用户答复前不得预写对应字段');
   });
 
   it('4.A 入口声明收不到汇报时走派发层失败规则，且不得静默重试', async () => {
