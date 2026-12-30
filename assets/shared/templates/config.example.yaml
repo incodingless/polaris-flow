@@ -163,11 +163,11 @@ req_naming:
 # 唯一程序写入口：verify 命令确认点（Step 3 / Step 10）经用户显式选择「固化到 config」后写入。
 test:
   # 命令槽（人工配置；留空 = 该槽不可用 → 对应步记 No-Verification，首次可在 verify 确认点显式固化）
-  #   build       编译 / 构建闸门（verify Step 3；模式无关，不过即停）
-  #   unit        单元测试（Step 6；总是跑）
-  #   contract    契约测试（Step 10；有契约源才跑，静态校验无需真实环境）
-  #   integration 集成测试（Step 11；改动跨模块边界 / DAO / 外部接口才跑）
-  #   smoke       主干功能 / E2E（Step 12；verify_mode=full 且槽位存在才跑）
+  #   build       编译 / 构建闸门（verify Step 4；模式无关，不过即停）
+  #   unit        单元测试（Step 7；总是跑）
+  #   contract    契约测试（Step 11；有契约源才跑，静态校验无需真实环境）
+  #   integration 集成测试（Step 12；改动跨模块边界 / DAO / 外部接口才跑）
+  #   smoke       主干功能 / E2E（Step 13；verify_mode=full 且槽位存在才跑）
   commands:
     build: ""             # 例：npm run build / mvn -B package -DskipTests / gradlew assemble
     unit: ""              # 例：mvn -B test（只跑单测，不含集成）

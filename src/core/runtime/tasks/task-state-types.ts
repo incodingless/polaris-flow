@@ -164,11 +164,11 @@ export type TaskRuntimeVerifyState = {
 export type TaskRuntimeShipState = {
   /** ship 阶段状态：in_progress-合回完成待归档 | completed-归档成功完结 | failed-归档失败 | skipped-归档跳过 */
   status?: string;
-  /** harness 合回结果：synced | partial_failure | skipped_no_source | deferred_archive_conflict | n/a */
-  harness_sync?: string;
-  /** harness 合回的运行态快照目录（`.polaris/archive/<task_id>`）；仅 harness_sync ∈ {synced, partial_failure} 时非空 */
+  /** harness 合回结果：synced | partial_failure | skipped_no_source | deferred_archive_conflict | none（工作目录模式缺省） */
+  harness_sync_result?: string;
+  /** harness 合回的运行态快照目录（`.polaris/archive/<task_id>`）；仅 harness_sync_result ∈ {synced, partial_failure} 时非空 */
   harness_archive_dir?: string;
-  /** 产物补齐（P01 快速通道：change-brief → 四件套） */
+  /** 产物补齐（P01 快速通道：intention → 四件套） */
   backfill?: string;
   /** openspec 归档结果：archived | deferred | skipped | failed（与 status 成对同值，明细挂 path/error） */
   openspec_archive_result?: string;

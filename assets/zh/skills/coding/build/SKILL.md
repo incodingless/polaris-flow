@@ -1,13 +1,13 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}build
-description: "按已评审的实施计划 tasks.md 完成编码实现。当用户要求按计划写代码、实施某个 change、开始编码时使用。不要用于：改需求（走 specify）、改计划（走 tasks）、验收与测试（走 verify）。"
+description: "按已评审的实施计划 tasks.md 完成编码实现。由 intake 转交后执行本阶段；用户直接提出按计划写代码、实施某个 change、开始编码的诉求时，从入口技能（tweak / normal / strict）进入。不要用于：改需求（走 specify）、改计划（走 tasks）、验收与测试（走 verify）。"
 version: 0.9
 ---
 
 # Polaris 工作流 - 阶段：构建（build）
 
 <HARD-GATE>
-本 skill **仅**负责：在**本档的规划阶段已完成**的前提下（`tweak` 档 = `tasks` 已完成；`normal` / `strict` 档 = `plan` 已完成），按 `openspec/changes/<task_id>/tasks.md` 调用 `/opsx:apply` 完成实现，并做出口校验与阶段推进。
+本 skill **仅**负责：在**规划阶段已完成**的前提下（全档统一口径：**`tasks` 已完成** —— `normal` / `strict` 档同样有 tasks 阶段），按 `openspec/changes/<task_id>/tasks.md` 调用 `/opsx:apply` 完成实现，并做出口校验与阶段推进。
 
 - **禁止**在 Step 3（能力结论 / 可选 `subagent-probe`，且仅当 `build_mode=subagent_dispatch`）完成之前调用 `/opsx:apply`
 - **禁止**跳过 Constitution 注入点 C（subagent 启动 prompt 必须含 C；inline 时由主代理按 task 输出 C）
@@ -16,7 +16,7 @@ version: 0.9
 - **禁止**未完成出口校验（Step 6）就写 `runtime.build.status: completed` 或把 `workflow.phase` 推到 verify
 - **禁止**本阶段强制 `git commit`（提交策略交 ship；apply 过程产生的未提交改动保留在工作区 / worktree）
 - **禁止**重写 `proposal.md` / 高层 `design.md` / `detailed-design.md` / 覆写整份 `tasks.md` 范围；发现计划缺陷 → pause 回 plan，不在 build 静默改 Scope
-- **禁止**用全局开关覆盖 tasks.md 内已有的 `<!-- TDD 任务 -->` / `<!-- 非 TDD 任务 -->` 标注（要改标注回 plan）
+- **禁止**用全局开关覆盖 tasks.md 内已有的 `<!-- TDD 任务 -->` / `<!-- 非 TDD 任务 -->` 标注（要改标注回 tasks）
 - **H8**（状态行输出）：每个 Step 入口输出`[polaris-flow 开发]构建：进入 build Step <N>: <动作>` 等可见状态行
 **允许的例外**：`build_mode=inline`，或 probe 返回 `degradation=inline|unsupported` 时，主代理**可以**在本会话执行 `/opsx:apply`（仍须注入点 C，仍禁止在 apply 之外手写实现）。
 </HARD-GATE>
@@ -33,6 +33,7 @@ version: 0.9
 | 深度设计（只读，`runtime.design.status=skipped` 时不存在） | `openspec/changes/<task_id>/detailed-design.md` |
 | 业务档案 | `.polaris/tasks/<task_id>/state.yaml` |
 | workflow 游标 | `.polaris/workflow.yaml`（写入走 `scripts/workflow-entry.mjs`） |
+| `$WORK_DIRS` | SessionStart 注入的 JSON map（task_id → work_dir 快照，定义见 `src/core/hooks/session-start.ts`）；查不到回退 state.yaml 顶层 `work_dir` |
 | 批次游标（仅 `subagent_dispatch` 且 `batch_dispatch=true` 时） | `state.yaml` 的 `runtime.build.current_batch`（写入走 `task-state-entry.mjs`） |
 | implementer prompt 模板 | `./assets/implementer-prompt.md` |
 
@@ -61,13 +62,13 @@ version: 0.9
 
 > 续跑：入口校验通过后**不得**重跑 Step 2 的模式询问原样 —— `runtime.build.build_mode` /
 > `runtime.build.batch_dispatch` / `runtime.build.review_mode` 已存在时，**`normal` / `strict` 档**展示当前值并问是否沿用；**`tweak` 档直接沿用**（见 Step 2）。
-> 若上次中断在 plan 中（`runtime.tasks.status=in_progress` / apply paused），从中断点续跑。
+> 若上次中断在 tasks 中（`runtime.tasks.status=in_progress` / apply paused），从中断点续跑。
 
 **入口校验**（失败 → 阻断）：
 
 | 检查 | 条件 |
 |------|------|
-| plan 已完成 | `state.yaml` 中 `runtime.tasks.status=completed`（或用户明示接受续跑且 `tasks.md` 已是可执行细计划） |
+| tasks 已完成 | `state.yaml` 中 `runtime.tasks.status=completed`（或用户明示接受续跑且 `tasks.md` 已是可执行细计划） |
 | tasks 可执行 | `openspec/changes/<task_id>/tasks.md` 非空，且含至少一个 `- [ ]` 或（续跑时）未完成项可定位 |
 | 工作目录 | `work_dir` 非空 → 后续 apply / 读 tasks **以它为仓库根**（= state.yaml 顶层 `work_dir`）；为空 ⇒ 用主仓 |
 
@@ -87,9 +88,9 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 |---|---|
 | 🔻 **`tweak`** | **不询问** ⇒ 直接取 **`build_mode=inline`** + **`review_mode=standard`**，按 2.1 / 2.2 的脚本写入 `runtime.build.build_mode` + `runtime.build.review_mode` 进 Step 3。 |
 | `normal` | 按 `./policies/decision-point.md` 分**两轮**询问（2.3 是否要问取决于 2.1 的答案，不得与 2.1 同轮发出）： 2.1 询问 `build_mode`；2.2 展示选项 + 分级映射 + 单选确认 `review_mode` |
-| `strict` | **不询问** ⇒ 直接取 **`build_mode=subagent_dispatch`** + **`review_mode=thorough`**，按 2.2 的脚本写入 `runtime.build.review_mode` 进 Step 2.3。 |
+| `strict` | **不询问** ⇒ 直接取 **`build_mode=subagent_dispatch`** + **`review_mode=thorough`**，按 2.1 / 2.2 的脚本写入 `runtime.build.build_mode` + `runtime.build.review_mode` 进 Step 2.3。 |
 
-`review_mode` 按 2.2 分级映射派生并**弹单选确认**（推荐项 = 派生值）。推荐规则**只能说明，不能代选**。用户答复前不得预写 `build_mode`。
+`review_mode` 按 2.2 分级映射派生并**弹单选确认**（推荐项 = 派生值）。**仅 `normal` 档**：推荐规则只能说明，不能代选，用户答复前不得预写 `build_mode`；`tweak` / `strict` 档不询问、直接写入派生值（见上表）。
 
 | 轮次 | 询问内容 | question 数 |
 |---|---|---|
@@ -184,7 +185,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 > `build_mode=inline` 时不询问、不写此字段（inline 不涉及分批）。  
 > 续跑时 `runtime.build.batch_dispatch` 已存在则沿用，缺则按推荐补写（仅 `subagent_dispatch` 时）。
 
-> **全局 `tdd_mode` 仅作决策记录**：tasks Step 3 已把总策略写入 `workflow.tdd_mode`（单向同步，build **只写不读**）。每个 task 是否 TDD 仍由 plan 写在 `tasks.md` HTML 注释里；`/opsx:apply` / implementer 必须遵守注释，不得用 build 级开关覆盖。  
+> **全局 `tdd_mode` 仅作决策记录**：tasks Step 3 已把总策略写入 `workflow.tdd_mode`（单向同步，build **只写不读**）。每个 task 是否 TDD 仍由 tasks 写在 `tasks.md` HTML 注释里；`/opsx:apply` / implementer 必须遵守注释，不得用 build 级开关覆盖。  
 > **刻意不做**：apply 循环内的「每任务 reviewer」——与「implementer 唯一动作是 `/opsx:apply`」冲突；需要更密审查时选 `thorough`，或事后在 verify 再审。
 
 若续跑且 `runtime.build.build_mode` / `runtime.build.batch_dispatch` 已存在 → **`normal` / `strict` 档**展示当前值、问是否沿用（沿用则跳过写入）；**`tweak` 档直接沿用**。`runtime.build.review_mode` 续跑缺值时：`normal` 档按 2.2 重新派生并弹单选确认；`strict` 档直接补 `thorough`（档位固定值，不走 2.2 派生）。
@@ -314,7 +315,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 #### 4.B — inline（用户选 B，或 probe 退化）
 
-主代理在本会话**一次**执行整份 apply（任务数 ≤ 2，不涉及分批、不写 `current_batch`）：
+主代理在本会话**一次**执行整份 apply（用户选 B 或平台降级强制 inline；推荐场景任务数 ≤ 2，降级强制时任务数不限，不涉及分批、不写 `current_batch`）：
 
 1. 执行 apply **前**输出本次 build 适用的 Constitution 原则清单（一行摘要即可）
 2. 调用 `/opsx:apply <task_id>`

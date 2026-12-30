@@ -1,6 +1,6 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}verify
-description: "验证 build 产出并落盘测试证据：编译检查、需求验收、合规审计、单元/集成/契约测试、覆盖率与代码评审、人工确认。当用户要求验证实现、跑测试、验收、审计实施产出、落盘测试证据时使用。不要用于：写代码（走 build）、交付与归档（走 ship）。"
+description: "验证 build 产出并落盘测试证据：编译检查、需求验收、合规审计、单元/集成/契约测试、覆盖率与代码评审、人工确认。由 intake 转交后执行本阶段；用户直接提出验证实现、跑测试、验收、审计实施产出、落盘测试证据的诉求时，从入口技能（tweak / normal / strict）进入。不要用于：写代码（走 build）、交付与归档（走 ship）。"
 version: 0.14
 ---
 
@@ -32,14 +32,14 @@ version: 0.14
 | 项 | 路径 / 值 |
 |----|-----------|
 | `task_id` | 与 specify → build 同值 |
-| OpenSpec 四件套 | `openspec/changes/<task_id>/`（proposal / design / specs / tasks） |
+| OpenSpec 四件套 | `openspec/changes/<task_id>/`（proposal / design / specs / tasks；tweak 档无四件套，仅 `intention.md` + `tasks.md`，由 ship Step 5.5 补齐；`.openspec.yaml` 的 `skip_specs: true` 时 specs 缺省合法） |
 | 深度设计（只读，`runtime.design.status=skipped` 时不存在） | `openspec/changes/<task_id>/detailed-design.md` |
 | 业务档案 | `.polaris/tasks/<task_id>/state.yaml` |
 | 验证报告 | `openspec/changes/<task_id>/verify-report.md` |
 | 代码评审报告（Step 15，可选） | `openspec/changes/<task_id>/code-review-report.md` |
 | 测试证据（Step 7 / 11–13） | `openspec/changes/<task_id>/` 下随验证报告记录：命令 + 退出码 + 输出摘要 + commit SHA |
 | 基线红名单快照（Step 7.3，可选） | `openspec/changes/<task_id>/baseline-tests.*` |
-| 构建 / 测试执行配置 | `.polaris/config.yaml` 的 `test:` 段（**人工在任务开始前配置**；`test.commands.*` 有值直接用，模板见 `templates/config.example.yaml`） |
+| 构建 / 测试执行配置 | `.polaris/config.yaml` 的 `test:` 段（**人工在任务开始前配置**；`test.commands.*` 有值直接用；字段含义见分发包 `config.example.yaml`——init 生成 `.polaris/config.yaml` 的同一模板） |
 | 命令探测脚本 | `$PLUGIN_ROOT/scripts/detect-test-command.mjs`（五槽：`build` / `unit` / `contract` / `integration` / `smoke`） |
 | Metrics | `.polaris/metrics/<timestamp>-metrics.json`（顶层） |
 | Constitution 规则 | `./policies/constitution-audit.md` |
@@ -101,14 +101,16 @@ version: 0.14
 
 > **中断续跑**：`runtime.verify.status=in_progress` 时从中断点续跑，**不得**判成「零匹配」。
 
-**入口校验**（失败 → 阻断）：
+**入口校验**（失败 → 阻断；**「适用档」列必看** —— 本表按 `workflow.mode` 分档）：
 
-| 检查 | 条件 |
-|------|------|
-| build 已完成 | `state.yaml` 中 `runtime.build.status=completed`（或用户明示接受续跑） |
-| tasks 已勾完 | `openspec/changes/<task_id>/tasks.md` 中不存在 `- [ ]` |
-| 四件套 + 深度设计 | `proposal.md` / `design.md` / `tasks.md` 非空，`specs/` 至少一非空文件；`detailed-design.md` 存在（**或 `runtime.design.status=skipped`，此时缺失合法**） |
-| 工作目录 | `work_dir` 非空 → 后续读产物 / 跑命令 **以它为仓库根**（= state.yaml 顶层 `work_dir`）；为空 ⇒ 用主仓 |
+| 检查 | 适用档 | 条件 |
+|------|--------|------|
+| build 已完成 | 全档 | `state.yaml` 中 `runtime.build.status=completed`（或用户明示接受续跑） |
+| tasks 已勾完 | 全档 | `openspec/changes/<task_id>/tasks.md` 中不存在 `- [ ]` |
+| 四件套 + 深度设计 | **仅 `normal` / `strict`** | `proposal.md` / `design.md` / `tasks.md` 非空，`specs/` 至少一非空文件（`.openspec.yaml` 的 `skip_specs: true` 时 specs 检查豁免）；`detailed-design.md` 存在（**或 `runtime.design.status=skipped`，此时缺失合法**）。⚠️ `tweak` 档**整行豁免** —— 四件套不在本档序列内（由 `ship` Step 5.5 事后补齐，本阶段以 `intention.md` 为验收基线，见 Step 5 档位适配） |
+| 工作目录 | 全档 | `work_dir` 非空 → 后续读产物 / 跑命令 **以它为仓库根**（= state.yaml 顶层 `work_dir`）；为空 ⇒ 用主仓 |
+
+**执行根声明**：本技能后续所有 git / 命令探测 / 测试 / metrics 命令一律以 `$WORK_DIR` 为执行根（worktree 模式 = worktree 内；固化到 config 仍写主仓，见 Step 3）。
 
 通过后更新 `state.yaml`：`workflow.phase: verify`，`runtime.verify.status: in_progress`，`runtime.verify.blocked: false`（本轮重新判定）。
 
@@ -118,7 +120,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set --repo-root "$REPO_ROOT" --
 ```
 输出：`[polaris-flow 开发]验证: 任务ID=<task_id> ; work_dir=<工作根实值>`
 
-**分级读入**：读 `state.yaml` `requirement` 节点的 `complexity_level` / `risk_level` / `current_tier`（`specify` Step 6.4.1 初判值），供 Step 9 复核与 Step 13/14 的触发判定使用。
+**分级读入**：读 `state.yaml` `requirement` 节点的 `complexity_level` / `risk_level` / `current_tier`（`specify` Step 7.1 初判值），供 Step 9 复核与 Step 13/14 的触发判定使用。
 
 - 字段缺失（老任务 / 非 specify 入口）→ 按 `standard` 兜底并在报告中标注「无初判，按默认档」
 - 本步**只读不判**；复核统一在 Step 9
@@ -130,9 +132,9 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set --repo-root "$REPO_ROOT" --
 build 按约定**不提交**（提交在 ship），所以被验证的是「`HEAD` + 工作区未提交改动」。本步**只登记、不阻断、不提交、不回 build**：
 
 ```bash
-HEAD_SHA=$(git rev-parse HEAD)
-DIRTY=$(git status --porcelain | wc -l | tr -d ' ')
-WORKTREE_FP=$( { git diff HEAD; git -c core.quotepath=false ls-files --others --exclude-standard | sort | while IFS= read -r f; do shasum -a 256 "$f"; done; } | shasum -a 256 | cut -c1-12)
+HEAD_SHA=$(git -C "$WORK_DIR" rev-parse HEAD)
+DIRTY=$(git -C "$WORK_DIR" status --porcelain | wc -l | tr -d ' ')
+WORKTREE_FP=$( { git -C "$WORK_DIR" diff HEAD; git -C "$WORK_DIR" -c core.quotepath=false ls-files --others --exclude-standard | sort | while IFS= read -r f; do shasum -a 256 "$WORK_DIR/$f"; done; } | shasum -a 256 | cut -c1-12)
 ```
 
 | 工作区 | commit SHA 记法 |
@@ -164,7 +166,7 @@ WORKTREE_FP=$( { git diff HEAD; git -c core.quotepath=false ls-files --others --
 
 ```bash
 for slot in build unit; do
-  node "$PLUGIN_ROOT/scripts/detect-test-command.mjs" --repo-root "$REPO_ROOT" --slot "$slot"
+  node "$PLUGIN_ROOT/scripts/detect-test-command.mjs" --repo-root "$WORK_DIR" --slot "$slot"
 done
 ```
 
@@ -241,15 +243,15 @@ CI=true <test.commands.build>
 
 输出：`[polaris-flow 开发]验证 - 进入 Step 5: 验证意图`
 
-**无条件执行，检查清单**：
+**无条件执行，检查清单**（按 `workflow.mode` 适配；tweak 档四件套不存在，验收基线 = `intention.md`）：
 
 | # | 内容 |
 |---|------|
-| 1 | 实现符合高层 `openspec/changes/<task_id>/design.md` |
+| 1 | 实现符合高层 `openspec/changes/<task_id>/design.md`（`tweak` 档改验：符合 `intention.md` 的「结论（架构 + 技术选型）」节，该节存在时） |
 | 2 | 实现符合 `openspec/changes/<task_id>/detailed-design.md`（**仅 `runtime.design.status=completed` 时检查**） |
-| 3 | 能力规格场景可追溯通过（或明确记录未自动化项与手工结论） |
-| 4 | `proposal.md` 目标已满足 |
-| 5 | specs / detailed-design（若有）无未记录矛盾（Build 中改过 spec 的，detailed-design 须有对应记录） |
+| 3 | 能力规格场景可追溯通过（或明确记录未自动化项与手工结论）；`tweak` 档 → `intention.md` 的「验收场景及标准」逐条；`skip_specs: true` → `tasks.md` 各任务验证命令逐条核对 |
+| 4 | `proposal.md` 目标已满足（`tweak` 档 → `intention.md` 的「目标」节） |
+| 5 | specs / detailed-design（若有）无未记录矛盾（Build 中改过 spec 的，detailed-design 须有对应记录）；`tweak` / `skip_specs` 档单源（intention），跳过本项 |
 
 **不满足 → 立即进 [验证失败决策](#验证失败决策阻塞点)**，**不得进入 Step 6**。
 
@@ -383,9 +385,9 @@ node "$PLUGIN_ROOT/scorers/test-coverage-scorer.mjs"
 #### 8.2 聚合写入 metrics
 
 ```bash
-mkdir -p .polaris/metrics
+mkdir -p "$WORK_DIR/.polaris/metrics"
 TS=$(date -u +%Y%m%d-%H%M%S)
-# 写入 .polaris/metrics/${TS}-metrics.json
+# 写入 $WORK_DIR/.polaris/metrics/${TS}-metrics.json
 ```
 
 单文件结构：
@@ -412,6 +414,7 @@ TS=$(date -u +%Y%m%d-%H%M%S)
 
 > `audit.violations` / `audit.total_checks` 来自 **Step 6.1** Constitution 审计。
 > 本步的 `scorers[]` 由**两块**拼成：Step 6.2 的 4 个 + 本步 8.1 的 `test-coverage`。
+> `mode` 字段取值 = `.polaris/config.yaml` 的 **`kind`**（solo | team），**不是** state 的 `workflow.mode`（见 8.4 下方警告）。
 
 #### 8.3 Overall Score 加权聚合
 
@@ -513,7 +516,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 - `runtime.verify.verify_mode` —— **强度的唯一读取来源**；`workflow.verify_mode` 为全局快照，两者**成对写入**（本步定档 / Step 17 落盘，均须同步）
 - `requirement.risk_level` / `requirement.current_tier` —— 复核后的最终档，Step 13 / 14 直接消费
-- `workflow.signals` —— 复核命中的深度档 / 风险项 / glob 片段（JSON 数组字面量；无命中写 `[]`），**覆盖** specify 6.4.1 的初判值
+- `workflow.signals` —— 复核命中的深度档 / 风险项 / glob 片段（JSON 数组字面量；无命中写 `[]`），**覆盖** specify 7.1 的初判值
 
 > **覆盖**：agent 或用户仍可随时按 decision-point 改为 `light|full`。
 
@@ -539,9 +542,9 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ```bash
 for slot in contract integration; do
-  node "$PLUGIN_ROOT/scripts/detect-test-command.mjs" --repo-root "$REPO_ROOT" --slot "$slot"
+  node "$PLUGIN_ROOT/scripts/detect-test-command.mjs" --repo-root "$WORK_DIR" --slot "$slot"
 done
-[ "$verify_mode" = "full" ] && node "$PLUGIN_ROOT/scripts/detect-test-command.mjs" --repo-root "$REPO_ROOT" --slot smoke
+[ "$verify_mode" = "full" ] && node "$PLUGIN_ROOT/scripts/detect-test-command.mjs" --repo-root "$WORK_DIR" --slot smoke
 ```
 
 **一次展示、一次确认**（不逐个问）。落盘同 Step 3：`test.commands.<slot>` + `source` + `confirmed_at`。
@@ -664,7 +667,7 @@ done
 6. specs / detailed-design（若有）无未记录矛盾（Build 中改过 spec 的，detailed-design 须有对应记录）—— **结论见 Step 5**，此处不重复展开
 7. `detailed-design.md` 可定位且与当前 change 相关（**仅 `runtime.design.status=completed` 时检查**）
 
-> **本 7 项是 verify 自身的检查表**：`polaris{{SKN_SPR}}coding{{SKN_SPR}}normal` 与 `polaris{{SKN_SPR}}coding{{SKN_SPR}}tweak` 的 `policies/exit-check.md` 各自维护**自己的六项检查表（C1–C6）**，与本表相互独立 —— 改本表项数**不会**牵动它们。#2–#6 的结论见 Step 5。
+> **本 7 项是 verify 自身的检查表**：`normal` / `tweak` 档无独立 exit-check 文件，其出口校验以各自 SKILL.md 的退出条件为准；本表仅 verify 使用，改本表项数**不会**牵动它们。#2–#6 的结论见 Step 5。
 > **本 7 项之外**：编译见 Step 4（模式无关）、安全见 `14.1` #5、测试见 Step 11–13、代码评审见 Step 15。
 
 **不通过** → [验证失败决策](#验证失败决策阻塞点)。
@@ -798,7 +801,7 @@ sonarqube: { enabled: true, gate_rule: "<quality_gate | blocker_critical | new_o
 |---|---|---|
 | `done` | 独立 subagent 派发成功且报告完整 | 正常；按上表判定 |
 | `degraded_inline` | 降级决策选 A（同会话自审） | **不阻断**，但 `code-review-report.md`（模板 ★ 行 `执行者` ＝ `降级 · 非独立裁判`）与 `verify-report.md` 必须标注「降级 · 非独立裁判」；team 模式下按 `./policies/decision-point.md` 让用户确认是否接受 |
-| `skipped:off` | Step 1 已判 `review_mode=off` | 无需处理 |
+| `skipped:off` | build Step 2 已派生确认 `runtime.build.review_mode=off` | 无需处理 |
 | `skipped:no_independent_reviewer` | 降级决策选 B（跳过） | 记入报告，非 blocking |
 | `blocked` | 存在未解决的 Critical，或启用的 SonarQube 门禁未过 | **阻断** → [验证失败决策](#验证失败决策阻塞点) |
 

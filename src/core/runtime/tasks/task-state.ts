@@ -212,7 +212,7 @@ export function createDefaultTaskState(options: CreateDefaultTaskStateOptions = 
       },
       ship: {
         status: 'none',
-        harness_sync: 'none',
+        harness_sync_result: 'none',
         harness_archive_dir: '',
         backfill: '',
         openspec_archive_result: 'none',

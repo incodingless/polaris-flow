@@ -15,7 +15,7 @@ version: 0.2
 - **禁止**清理或移动顶层 `.polaris/metrics/`（会破坏跨 change 趋势）
 - **禁止**本阶段编写业务实现、改 specs、推进 `workflow.yaml` 的 phase
 - **禁止**加载 `intake` 或任何其它技能，**禁止**作为任何技能的「自动衔接下一阶段」目标（本技能**只由用户直接调用**）
-- **H8**（状态行）：每个 Step 入口输出 `[polaris-flow 开发]复盘 - 进入Step <N>: <动作>`
+- **H8**（状态行）：每个 Step 入口输出 `[polaris-flow 复盘] <N>.<动作>`（N 从 0 起步，与各 Step 输出一致）
 </HARD-GATE>
 
 **启动时必须先输出**：`[polaris-flow 开发]复盘 - 进入阶段：使用 polaris{{SKN_SPR}}coding{{SKN_SPR}}retro 技能。`
@@ -30,7 +30,7 @@ version: 0.2
 | 进行中档案（可选追溯） | `.polaris/tasks/<task_id>/state.yaml` |
 | 已交付快照（可选追溯） | `.polaris/archive/<task_id>/`（state 等；叙事文档在 openspec archive；**不含** metrics 副本） |
 | OpenSpec 变更（可选叙事） | `openspec/changes/<task_id>/` 或 `openspec/changes/archive/*-<task_id>/` |
-| 配置 | `.polaris/config.yaml`（`mode` 等） |
+| 配置 | `.polaris/config.yaml`（`kind` 等） |
 
 > **链路位置**：`specify → … → verify → ship` 之后的**旁路复盘**，不进阶段序列、不推进阶段。  
 > verify 写入 metrics；ship 把 worktree 内 metrics / overrides 合回主仓顶层；retro 只读聚合。
@@ -45,7 +45,7 @@ version: 0.2
 >    故不参与任务调度、不读也不写 `workflow.yaml`、**不调用** `state next`。
 > **前置**：主仓顶层 `.polaris/metrics/` 至少有一个文件（即至少一个 change 跑完 verify，
 > 且若在 worktree 内验证则该 change 已 ship 合回）；不满足时的处理见 Step 2。
-> 可重复执行，只读聚合、无副作用。
+> 可重复执行，只读聚合；默认不落盘，仅在用户明确要求时写 `.polaris/retro/<UTC>-report.md`。
 
 ## 触发与范围
 
@@ -92,7 +92,7 @@ version: 0.2
 
 - 确认范围：overview / monthly / by-change  
 - 以**主仓**为数据根（metrics / overrides 合回后在主仓；勿只在已删 worktree 里找）  
-- 只读 `.polaris/config.yaml` 的 `mode`（solo / team），供报告标注；缺省则写「未配置」
+- 只读 `.polaris/config.yaml` 的 `kind`（solo / team），供报告标注；缺省则写「未配置」
 
 不写 `workflow.yaml`，不改任何 phase。
 
@@ -167,7 +167,7 @@ test -f .polaris/overrides.log && wc -l < .polaris/overrides.log || echo 0
 ## 上下文压缩恢复
 
 **本技能是原子流程**（读 metrics → 生成复盘报告 → 决定是否保存），中间**不设恢复点**：中断即重跑。
-metrics 是**只读输入**（`.polaris/metrics/*-metrics.json`），重跑无副作用。
+metrics 是**只读输入**（`.polaris/metrics/*-metrics.json`），重跑不产生新的落盘（报告仅在用户确认后写入）。
 
 - 复盘报告**默认不落盘**是本技能的刻意设计（经决策点询问后才写入 `.polaris/retro/<UTC>-report.md`）；
   因此中断后**不要**试图从对话历史里找回上一版报告，直接重跑。

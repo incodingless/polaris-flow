@@ -1,6 +1,6 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}specify
-description: "把用户需求经澄清与确认后落地为 intention.md。当用户要求澄清需求、理清「要做什么」、把一句话需求展开成结构化需求文档时使用。不要用于：生成提案四件套（走 plan）、写实施计划（走 tasks）、写代码（走 build）。"
+description: "把用户需求经澄清与确认后落地为 intention.md。由 intake 转交后执行本阶段；用户直接提出澄清需求、理清「要做什么」、把一句话需求展开成结构化需求文档的诉求时，从入口技能（tweak / normal / strict）进入。不要用于：生成提案四件套（走 plan）、写实施计划（走 tasks）、写代码（走 build）。"
 version: 0.20
 ---
 # Polaris 工作流 - 阶段1：澄清
@@ -53,7 +53,7 @@ version: 0.20
 | 有 | **采纳**；`work_dir` 一并取（**工作目录唯一值**：非空 ⇒ 后续读产物一律以它为工作根；为空 = 新建任务，工作位置在 5.5 才落定，属正常；历史任务为空回退交接 `worktree_path` 非空 → worktree 根，否则主仓根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
 | 没有 | **阻断**：告知「本技能须经 `intake` 进入，请从入口技能（`tweak` / `normal` / `strict`）重新开始」。|
 
- **不覆盖它、不判断升降档** —— 升 / 降档只在本技能**出口**发生（见 Step 7.2）。
+**档位沿用 `intake` 交接值**：本技能全程以 `workflow.mode` 决定工序强度，**不覆盖它、不判断升降档** —— 升 / 降档只在本技能**出口**发生（见 Step 7.2）。
 
 **状态行（H8）**：输出 `[polaris-flow 开发]澄清需求 - 接手任务：.polaris/tasks/<task_id>/；工作流=<档>`
 
@@ -75,7 +75,7 @@ version: 0.20
 | **`tweak`** | **轻量调研** —— 简单改动的事实主要**在代码里**，不在用户脑子里 | 按 `./policies/lite-clarify.md`：现场勘察 → **一次**理解确认（6 项）→ 直接进 Step 4。**跳过下面的 3.0–3.3 全部探索环节**（本档豁免，非缺失） |
 | **`normal` / `strict`** | **完整探索** | 依次执行 3.0 → 3.1 → 3.2 → 3.3 |
 
-⚠️ 两条路径**汇合于 Step 4**（命名与落盘）。`intention.md` 的 **9 个节**两档都要写满（tweak 档内容极简）；`intention-validate` 照跑，**不改 lint**。
+⚠️ 两条路径**汇合于 Step 4**（命名与落盘）。`intention.md` 模板的全部 **12 个 `##` 节**（以 `./templates/intention-template.md` 为准）两档都要写满（tweak 档内容极简）；`intention-validate` 照跑，**不改 lint**。
 
 #### 3.0 探索想法与需求澄清（强制硬门 · **仅 `normal` / `strict` 档**）
 
@@ -272,7 +272,7 @@ node "$PLUGIN_ROOT/scripts/workflow-entry.mjs" update-active --kind coding --ski
 | `worktree` | 新建 | `node "$PLUGIN_ROOT/scripts/feature-branch-create.mjs" "$task_id" "$REPO_ROOT"`（只建分支、**不切换** —— worktree 由 5.5 检出它，主目录不动） |
 
 - `feature-branch-create` 非 0 退出（stderr 有原因）：
-  - 「分支已存在」⇒ **回 4.1 重新选名**（同名分支已被占用；此刻改名零成本 —— 正是本步紧跟 4.1 的原因），
+  - 「分支已存在」⇒ **回 4.1 重新选名**（同名分支已被占用；此刻目录已改名、游标已注册——见 5.1——改任务名需同步重跑目录改名与游标更新，成本可控但非零；若同名分支是本任务上次重跑的残留，可先确认归属后直接复用或删除重建，无需改任务名），
     **不得**改用其它分支名或起点
   - 其它（找不到起点 `<base>` / 切换被拒）⇒ 按 H12 阻断，同样**不得**改用其它分支名或起点
 - `git-branch-checkout` 非 0 退出（工作区脏 / 切换被拒）⇒ 按 H12 阻断，**不得**改用其它分支；
@@ -432,7 +432,9 @@ PENDING=$(node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get \
 ```
 
 - `PENDING` 为空 / `[]` → 非拆分任务（或子任务已建完），直接进 9.1。
-- `PENDING` 非空 → 本任务是**拆分承接任务**（4.4 已选定活动任务，5.1 finalize 已把它转化为该子任务），先建其余子任务，**随后进 9.1 推进**（承接任务是正常执行的真任务；判档已在 7.2 走完、工作位置已在 5.3 定死）：
+- `PENDING` 非空 → 本任务是**拆分承接任务**（4.4 已选定活动任务，5.1 finalize 已把它转化为该子任务），先按 **8.1** 建其余子任务，**随后进 9.1 推进**（承接任务是正常执行的真任务；判档已在 7.2 走完、工作位置已在 5.3 定死）：
+
+#### 8.1 拆分子任务
 
   执行脚本创建子任务目录（承接任务 state 可能已随 5.5 建 worktree 搬进 worktree，脚本经主仓游标自动回退定位父 state；**兄弟子任务目录与游标注册一律落主仓**，它们的工作位置由各自 specify 决定）：
   ```bash

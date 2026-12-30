@@ -321,14 +321,14 @@ ReviewMode: per_batch
 
 1. `read_file` `.polaris/tasks/<change_id>/state.yaml`
 2. 读取 `workflow.artifact_max_round`（正整数）作为本批 **MAX_ROUNDS**
-3. 若字段缺失、非正整数或无法解析 → **回退默认 `MAX_ROUNDS = 3`**，并在摘要中标注 `(artifact_max_round defaulted)`
+3. 若字段缺失、非正整数或无法解析 → **回退默认 `MAX_ROUNDS = 5`**，并在摘要中标注 `(artifact_max_round defaulted)`
 
-> `workflow.artifact_max_round` 同时约束 Mode A 批内 §4 与 skill Step 5.2 整体主审消化轮次（SKILL 5.2 / 5.4 同用此字段，缺省同为 3）。
+> `workflow.artifact_max_round` 同时约束 Mode A 批内 §4 与 skill Step 5.2 整体主审消化轮次（SKILL 5.2 / 5.4 同用此字段，缺省同为 5，取 state 模板默认）。
 
 同一批次累计审查轮次达到 **MAX_ROUNDS** 仍未按 4a 通过 → **停止循环**，按 `./policies/decision-point.md` 交人工：
 
 ```text
-批次 <batch> 经过 <MAX_ROUNDS> 轮审查仍未通过（上限来自 state.yaml: workflow.artifact_max_round=<值或 default:3>）。遗留严重问题：
+批次 <batch> 经过 <MAX_ROUNDS> 轮审查仍未通过（上限来自 state.yaml: workflow.artifact_max_round=<值或 default:5>）。遗留严重问题：
   - <issue 1>
   - <issue 2>
 请选择：

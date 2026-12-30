@@ -1,6 +1,6 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}tasks
-description: "把已锁定的需求/设计拆解为可执行任务清单 tasks.md（含 TDD 标注）。当用户要求写实施计划、拆解任务、细化 tasks.md 时使用。不要用于：澄清需求（走 specify）、生成提案四件套（走 plan）、写代码（走 build）。"
+description: "把已锁定的需求/设计拆解为可执行任务清单 tasks.md（含 TDD 标注）。由 intake 转交后执行本阶段；用户直接提出写实施计划、拆解任务、细化 tasks.md 的诉求时，从入口技能（tweak / normal / strict）进入。不要用于：澄清需求（走 specify）、生成提案四件套（走 plan）、写代码（走 build）。"
 version: 0.12
 ---
 
@@ -16,9 +16,9 @@ version: 0.12
 |---|---|---|---|
 | 规划依据（Step 2） | 四件套 + `detailed-design.md`（若深化） | 四件套 | 🔻 **仅 `intention.md`** |
 | design 状态前置（Step 1） | **必查** | ⛔ **不查**（`design` 不在本档序列） | ⛔ **不查** |
-| TDD 策略（Step 3） | 用户决策点 | 用户决策点 | 🔻 **不询问**，按任务类型**自动标注** |
+| TDD 策略（Step 3） | 🔻 **不询问**，档位派生 `prefer_tdd` | 用户决策点 | 🔻 **不询问**，按任务类型**自动标注** |
 | 独立主审（Step 7） | **不可跳过** | **不可跳过** | 🔻 **本档豁免**（**非缺失**，勿补回） |
-| Outside Voice（Step 7.2） | 询问后可选 | ⛔ **不执行** | 🔻 **本档豁免** |
+| Outside Voice（Step 7.2） | 🔻 **强制执行**（不呈现跳过选项） | ⛔ **不执行** | 🔻 **本档豁免** |
 
 - **禁止**未完整阅读**本档的规划依据**就开始写计划（禁止凭对话记忆 / 口头一句话 / 只看粗骨架 tasks 拆任务）
 - **禁止**未确认 design 状态就开始写计划 —— ⚠️ **仅 `strict` 档适用**：须满足其一——`runtime.design.status=completed` 且 `detailed-design.md` 存在（已深化），或 `runtime.design.status=skipped`（plan 已确认跳过深化）。`normal` / `tweak` 档**没有 design 阶段**，本条不适用
@@ -27,11 +27,11 @@ version: 0.12
 - **禁止**另写 `docs/superpowers/plans/*.md` 或 `.polaris/tasks/*/implementation-plan.md` 作为主产物——**唯一**实施计划是 `openspec/changes/<task_id>/tasks.md`（覆写，不是并列第二份）
 - **禁止**跳过 `tasks-lint.mjs` 或脑补核对
 - **禁止**跳过 Step 7 主审：必须派发 `tasks-review-agent`，materials 锚定本 skill 的标准文档路径（agent 须读完 `policies/` + `references/` 标准文档；禁止主代理自审冒充）—— ⚠️ **仅 `normal` / `strict` 档**；`tweak` 档**本档豁免**（见 Step 7）
-- **禁止**跳过 Step 7.2 Outside Voice **询问**（按 `./policies/outside-voice.md`；用户可选跳过 OV，但不得由 AI 代决）—— ⚠️ **仅 `strict` 档**；`normal` 档**不执行**、`tweak` 档**本档豁免**（见 Step 7.2）
+- **禁止**跳过 Step 7.2 Outside Voice（**强制执行**，不呈现跳过选项；按 `./policies/outside-voice.md`；宿主无独立 subagent → 阻断，提示换平台或用户显式降档）—— ⚠️ **仅 `strict` 档**；`normal` 档**不执行**、`tweak` 档**本档豁免**（见 Step 7.2）
 - **禁止**在本阶段编写业务实现代码 / 调用 `/opsx:apply`（那是 build）
 - **禁止**借机重写 `proposal.md` / 高层 `design.md` 的范围与架构结论；缺口只进 review 消化或回 design，不在 plan 静默改 Scope
 - **禁止**写出规划依据中不存在的需求 / 模块 / 验收场景（YAGNI；多出来的任务 = 失败）
-- **禁止**未按 `./policies/decision-point.md` 获得用户对 **TDD 策略**（Step 3）的明确选择，就进入 Step 5 覆写 `tasks.md` —— ⚠️ **仅 `normal` / `strict` 档**（`tweak` 档由档位**自动标注**，不询问）
+- **禁止**未按 `./policies/decision-point.md` 获得用户对 **TDD 策略**（Step 3）的明确选择，就进入 Step 5 覆写 `tasks.md` —— ⚠️ **仅 `normal` 档**（`strict` / `tweak` 档由档位**派生 `prefer_tdd`**，不询问）
 </HARD-GATE>
 
 **启动时必须先输出**：`[polaris-flow 开发]任务规划- 进入阶段：使用 polaris{{SKN_SPR}}coding{{SKN_SPR}}tasks 技能。`
@@ -66,10 +66,11 @@ version: 0.12
 - Outside Voice 报告（若运行）：`openspec/changes/<task_id>/reviews/tasks-ov-review-report.md`
 - workflow 游标：`.polaris/workflow.yaml`（写入走 `scripts/workflow-entry.mjs`）
 - 运行态：`.polaris/tasks/<task_id>/state.yaml`
+- `$WORK_DIRS`：SessionStart 注入的 JSON map（task_id → work_dir 快照，定义见 `src/core/hooks/session-start.ts`）；查不到回退 state.yaml 顶层 `work_dir`
 
 > **链路**：`tweak`：`specify → **tasks** → build → verify → ship`（**无 plan / design**）；
 > `normal`：`specify → plan → **tasks** → …`；`strict`：`specify → plan → design(可选) → **tasks** → …`。
-> 细计划 = f(四件套, detailed-design 若有)；plan 的 tasks 只是输入粗骨架。主审走 `tasks-review-agent`；`strict` 档可选 Outside Voice 走 `openspec-ov-review-agent`。
+> 细计划 = f(四件套, detailed-design 若有)；plan 的 tasks 只是输入粗骨架。主审走 `tasks-review-agent`；`strict` 档强制 Outside Voice 走 `openspec-ov-review-agent`。
 
 ## 有效 vs 无效（写计划前默念）
 
@@ -109,7 +110,7 @@ version: 0.12
 | 检查 | 适用档 | 条件 |
 |------|--------|------|
 | 深度设计状态 | **仅 `strict`** | 二选一：`runtime.design.status=completed` 且 `detailed-design.md` 非空（frontmatter 含 `role: technical-design`）；或 `runtime.design.status=skipped`（plan 已确认跳过深化）。⚠️ `normal` 档**虽走 `plan`**，但 `design` **不在其序列** ⇒ 本条**不适用**（也不该存在 `detailed-design.md`） |
-| 四件套存在 | **`normal` / `strict`** | `openspec/changes/<task_id>/` 下 `proposal.md`、`design.md`、`tasks.md` 非空，`specs/` 至少一非空文件。⚠️ `tweak` 档**不要求** —— 四件套不在本档序列内（由 `ship` 的 artifact-backfill 事后补齐） |
+| 四件套存在 | **`normal` / `strict`** | `openspec/changes/<task_id>/` 下 `proposal.md`、`design.md`、`tasks.md` 非空，`specs/` 至少一非空文件（`.openspec.yaml` 的 `skip_specs: true` 时 specs 检查豁免）。⚠️ `tweak` 档**不要求** —— 四件套不在本档序列内（由 `ship` 的 artifact-backfill 事后补齐） |
 | 设计评审 | 任意档（**存在才查**） | 若存在 `reviews/design-review-report.md` 且 Verdict=`BLOCK` / 未消化 Critical → 阻断，回 design |
 | 已有细计划 | 任意档 | 若 `runtime.tasks.status=completed` 且 `tasks.md` 已细计划 → 询问 A 修订覆写 / B 退出（禁止静默覆盖） |
 
@@ -125,7 +126,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
 
 #### 2.0 准备变更目录（🔻 **仅 `tweak` 档**）
 
-`tweak` 档**没有 `plan`** ⇒ `openspec/changes/<task_id>/` **还没被创建**（`normal` / `strict` 档由 `plan` 的 Step 3.5 建目录并迁入 `intention.md`，本子步**跳过**）。本档在此补做**同一件事**：
+`tweak` 档**没有 `plan`** ⇒ `openspec/changes/<task_id>/` **还没被创建**（`normal` / `strict` 档由 `plan` 的 Step 4.5 建目录并迁入 `intention.md`，本子步**跳过**）。本档在此补做**同一件事**：
 
 ```bash
 mkdir -p "$REPO_ROOT/openspec/changes/<task_id>/reviews"
@@ -133,7 +134,7 @@ mv "$REPO_ROOT/.polaris/tasks/<task_id>/intention.md" \
    "$REPO_ROOT/openspec/changes/<task_id>/intention.md"
 ```
 
-- 与 `plan` Step 3.5 **同构**：迁入后 `.polaris` 侧**不再保留副本**，避免两份漂移
+- 与 `plan` Step 4.5 **同构**：迁入后 `.polaris` 侧**不再保留副本**，避免两份漂移
 - 用脚本同步 intention 路径字段（与 `plan` Step 4.5 同构）；`--set` 与上面 `mv` **成对执行，不得只做其一**：
 
   ```bash
@@ -149,7 +150,7 @@ mv "$REPO_ROOT/.polaris/tasks/<task_id>/intention.md" \
 
 | 档 | 必读 |
 |----|------|
-| **`normal` / `strict`** | ① `openspec/changes/<task_id>/proposal.md`　② `.../design.md`　③ `.../specs/**/*.md`（目录下每个非空 spec）　④ `.../tasks.md`（粗骨架，仅作结构参考）　⑤ `.../detailed-design.md`（**仅 `strict` 且 `runtime.design.status=completed` 时**；`skipped` 时此文件不存在，跳过） |
+| **`normal` / `strict`** | ① `openspec/changes/<task_id>/proposal.md`　② `.../design.md`　③ `.../specs/**/*.md`（目录下每个非空 spec；`skip_specs: true` 时 specs 不存在，跳过该依据）　④ `.../tasks.md`（粗骨架，仅作结构参考）　⑤ `.../detailed-design.md`（**仅 `strict` 且 `runtime.design.status=completed` 时**；`skipped` 时此文件不存在，跳过） |
 | **`tweak`** | 🔻 **`openspec/changes/<task_id>/intention.md`**（即 2.0 迁入的那份）—— **必读全文**。它是本档**唯一**范围真理 |
 
 **禁止**凭对话记忆或只读粗骨架 `tasks.md` 开写。读完输出：
@@ -175,9 +176,9 @@ mv "$REPO_ROOT/.polaris/tasks/<task_id>/intention.md" \
 | `strict` |  **不发起询问** ⇒ 直接取 **`tdd_policy=prefer_tdd`**（**记录为"档位派生"，非用户选择**），随后**直接进 Step 4**。 |
 
 
-**推荐只能说明，不能代选。** 选定前禁止进入 Step 4。
+**`normal` 档：推荐只能说明，不能代选，选定前禁止进入 Step 4。`strict` / `tweak` 档位派生 `prefer_tdd`，不询问。**
 
-向用户说明：TDD 决定的是 **tasks.md 里每条顶层任务的子步骤形态**（TDD=用例清单 + 5 步 / 非 TDD=3 步），不是 build 阶段再选的全局开关；build 将严格按标注执行。
+（**仅 `normal` 档**）向用户说明：TDD 决定的是 **tasks.md 里每条顶层任务的子步骤形态**（TDD=用例清单 + 5 步 / 非 TDD=3 步），不是 build 阶段再选的全局开关；build 将严格按标注执行。
 
 | 选项 | 写入值 | 含义 | 适用 |
 |------|--------|------|------|
@@ -198,7 +199,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 输出：`[polaris-flow 开发]任务规划: tdd_policy=<值>`
 
-**续跑**：若 `runtime.tasks.tdd_policy` 已存在 → **`normal` / `strict` 档**展示当前值并按 decision-point 问是否沿用（沿用跳过改写，不沿用更新后再进 Step 4）；**`tweak` 档直接沿用**（档位派生值，不询问）。
+**续跑**：若 `runtime.tasks.tdd_policy` 已存在 → **`normal` 档**展示当前值并按 decision-point 问是否沿用（沿用跳过改写，不沿用更新后再进 Step 4）；**`strict` / `tweak` 档直接沿用**（档位派生值，不询问）。
 
 > 用户若要改**个别**任务的 TDD/非 TDD：在本步选 A/B/C 定总策略后，可在 Step 5 覆写前用 decision-point 追加例外清单；例外必须写进 tasks 标注，并在自审中可追溯。禁止留到 build 再改策略。
 
@@ -240,7 +241,7 @@ read_file ./templates/tasks-template.md
 
 | 依据条目 | 来源节/路径 | 对应将写入的顶层任务 |
 |----------|-------------|----------------------|
-| 每条 spec requirement / 验收场景 | `specs/` | Task … |
+| 每条 spec requirement / 验收场景 | `specs/`（`skip_specs: true` 时无此依据，跳过本行） | Task … |
 | detailed-design 实现方案中的模块/接口 | `detailed-design.md`（仅 `runtime.design.status=completed`；`skipped` 时跳过此行） | Task … |
 | 测试策略与关键边界 | `detailed-design.md`（仅 `runtime.design.status=completed`；`skipped` 时由四件套 `design.md` 推导） | 落在相关 TDD 任务的用例清单 / RED 步或独立验证步 |
 | proposal 非目标 | `proposal.md` | **不得**出现对应任务 |
@@ -342,7 +343,7 @@ LINT_EXIT=$?
 > 🔻 **`tweak` 档：本档豁免（非缺失，审计勿补回）** —— 简单改动的 `tasks.md` 由 `intention.md` 直接推导、
 > 内容极简，独立主审的代价大于收益。
 > **本档跳过 Step 7 全部**（含 7.2 Outside Voice），**直接进 Step 8**（无评审结论可消化 → 直接进 Step 9）。
-> 本档的 `tasks.md` 质量由 **6.1 自审 + 6.2 `tasks-lint.mjs` + Step 5 的任务定稿确认**三道保证。
+> 本档的 `tasks.md` 质量由 **6.1 自审 + 6.2 `tasks-lint.mjs` + Step 9.0 的任务定稿确认**三道保证。
 > 豁免依据见 `HARD-GATE` 的档位分叉表。
 
 本步**只负责派发**主审 subagent；评审标准在 `tasks-review-agent` 内。**禁止**主代理用「自检清单」冒充。
@@ -360,7 +361,7 @@ LINT_EXIT=$?
    mkdir -p "$WORK_ROOT/openspec/changes/$task_id/reviews"
    ```
 
-   派发前落盘轮次——重派「最多 3 轮」的唯一计数（读 `runtime.tasks.review_rounds`，缺失按 0，**+1 写回**后再派发）：
+   派发前落盘轮次——重派轮次上限 = `workflow.artifact_max_round`（state 模板缺省 5）的唯一计数（读 `runtime.tasks.review_rounds`，缺失按 0，**+1 写回**后再派发）：
 
    ```bash
    node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get \
@@ -389,7 +390,7 @@ LINT_EXIT=$?
      6. `<workDir>/openspec/changes/<task_id>/tasks.md`
      7. `<workDir>/openspec/changes/<task_id>/proposal.md`
      8. `<workDir>/openspec/changes/<task_id>/design.md`
-     9. `<workDir>/openspec/changes/<task_id>/specs/**/*.md`（每个非空文件）
+     9. `<workDir>/openspec/changes/<task_id>/specs/**/*.md`（每个非空文件；`skip_specs: true` 时省略）
      10. 若有（`runtime.design.status=completed`）：`<workDir>/openspec/changes/<task_id>/detailed-design.md`
      11. 若有：`<workDir>/openspec/changes/<task_id>/reviews/design-review-report.md`
      12. 若有：`<workDir>/openspec/changes/<task_id>/*-design.md`（专项设计；排除四件套 `design.md`）
@@ -411,11 +412,10 @@ LINT_EXIT=$?
 |---|---|---|
 | `tweak` | 不执行 | 不问、不派发（本档豁免） |
 | `normal` | 不执行 | 不问、不派发 |
-| `strict` | 询问后可选 | 按下述 1–2 按复杂度建议 → decision-point（A 启动 / B 跳过） |
+| `strict` | 强制执行 | 不呈现跳过选项，直接按下述 1–2 派发；宿主无独立 subagent → 阻断（提示换平台或用户显式降档） |
 
 1. `read_file` `./policies/outside-voice.md` 并按其执行。
-2. 按复杂度给出建议，decision-point：**A 启动** / **B 跳过**（AI 不得代决）。
-3. 用户选 A → 填充本 skill 的 `prompts/main-review-summary.tmpl.md`，派发 `openspec-ov-review-agent`（修订轮重派时按 outside-voice.md OV-3 增量模式追加 `RevisionScope` 修订点清单）。
+2. 填充本 skill 的 `prompts/main-review-summary.tmpl.md`，派发 `openspec-ov-review-agent`（修订轮重派时按 outside-voice.md OV-3 增量模式追加 `RevisionScope` 修订点清单）。
 
    调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
@@ -432,8 +432,8 @@ LINT_EXIT=$?
      - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件；挑战标准在 `openspec-ov-review-agent` 定义内（frontmatter 已载入）
    - `language`: 跟随主会话语言
 
-4. 按共享 Outside Voice 协议的 OV-4 回读实际报告并执行可信度门禁；通过后才消费，失败按协议作废。主代理不得代写、补写或覆盖 OV 报告。
-5. 宿主无 subagent 时主审已在 6.1 阻断，不会到达本步的「无 subagent 自动跳过 OV」。
+3. 按共享 Outside Voice 协议的 OV-4 回读实际报告并执行可信度门禁；通过后才消费，失败按协议作废。主代理不得代写、补写或覆盖 OV 报告。
+4. 宿主无 subagent 时主审已在 7.1 阻断，不会到达本步（「无 subagent 自动跳过 OV」的分支不存在）。
 
 ### Step 8：消化评审结论（**仅 `normal` / `strict` 档**）
 
@@ -446,15 +446,15 @@ LINT_EXIT=$?
 | `DONE` | 处理 OV（若有）后进 Step 9 |
 | `DONE_WITH_CONCERNS` | decision-point 逐条决策；需改 tasks → 改写 → 6.2 lint →（触及测试/依赖）重跑 Step 7.1 → 按 Step 8 末尾的修订轮 OV 口径处理 |
 | `NEEDS_CONTEXT` | **禁止**进 Step 9，但也**不改 `tasks.md`**——材料不足不是计划缺陷。主代理核对 7.1 的 `task_spec`（materials 是否漏带：`detailed-design.md`、`design-review-report.md`、专项设计、intention；`tdd_policy` 是否填对），**补齐材料后原样重派 Step 7.1**（不改产物、重跑 6.2 无意义，跳过 lint）。重派仍 `NEEDS_CONTEXT` → 升级用户补上下文 |
-| `BLOCKED` | **禁止**进 Step 9。按 Failure modes / 测试缺口改 `tasks.md` → 6.2 lint → **必须重跑 Step 7.1（按 7.1 完整重组 task_spec 重新派发）**。轮次上限以 `runtime.tasks.review_rounds` 落盘值为准（7.1 每次派发前 +1）：**已达 3 仍 BLOCKED → 升级用户：回 design 或缩 Scope** |
+| `BLOCKED` | **禁止**进 Step 9。按 Failure modes / 测试缺口改 `tasks.md` → 6.2 lint → **必须重跑 Step 7.1（按 7.1 完整重组 task_spec 重新派发）**。轮次上限以 `runtime.tasks.review_rounds` 落盘值为准（7.1 每次派发前 +1）：**已达 `workflow.artifact_max_round`（state 模板缺省 5）仍 BLOCKED → 升级用户：回 design 或缩 Scope** |
 
-> 修订轮触发 OV 的口径：主审重跑后仅当**上一轮 OV 已运行**（`runtime.tasks.outside_voice=ran`）才再询/重派 OV；上一轮 OV 未运行（strict 档用户首轮跳过 / normal / tweak 档未执行）→ 修订轮**不补问** OV。
+> 修订轮触发 OV 的口径：`strict` 档首轮 OV 已强制运行，主审重跑后**直接重派 OV**（增量核验，见 OV-3）；`normal` / `tweak` 档不执行 OV，修订轮无此步。
 
 报告中「建议加入 tasks 的测试缺口」：**由本 skill 写入 `tasks.md`**，再 lint；TDD/非 TDD 仍服从 `tdd_policy`。
 
 若有 OV：与主审 tension / P0/P1 按 outside-voice 用户主权逐条决策；**禁止**自动改 tasks。
 
-未消化的 Critical / Important → 不得标记 plan 完成。
+未消化的 Critical / Important → 不得标记 tasks 完成。
 
 ### Step 9：完成 tasks 阶段
 
@@ -519,11 +519,11 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ## 退出条件
 
-- `runtime.tasks.tdd_policy` 已确定：**`normal` / `strict` 档** = 用户明确选择（Step 3）；**`tweak` 档** = 档位派生
+- `runtime.tasks.tdd_policy` 已确定：**`normal` 档** = 用户明确选择（Step 3）；**`strict` / `tweak` 档** = 档位派生（prefer_tdd）
 - `tasks.md` 已按模板覆写，含与 `tdd_policy` 一致的 TDD/非TDD 标注、Files、Interfaces、可复制验证命令
 - `tasks-lint.mjs` exit 0
 - **`normal` / `strict` 档**：`tasks-review-agent` 已跑完且 STATUS 为 `DONE` 或用户已消化完的 `DONE_WITH_CONCERNS`
-- **`strict` 档**：Outside Voice 已询问并完成（ran / 用户跳过；`normal` 档不执行）
+- **`strict` 档**：Outside Voice 已强制执行（ran；宿主无能力时阻断或用户显式降档并留痕；`normal` 档不执行）
 - **`tweak` 档**：Step 7 / 8 **豁免**（不得据此判为"退出条件未满足"）
 - `workflow.phase=build`
 
@@ -533,5 +533,5 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 当前 `tasks.md`、`reviews/tasks-review-report.md`（`normal` / `strict` 档）、`reviews/tasks-ov-review-report.md`（若有）、本 skill 停在哪一步。
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 **Step 2.0 未迁入**（`tweak` 档）→ 先补齐目录与 `intention.md` 迁入，再读依据
-- 停在 **Step 3 未选定**（`normal` / `strict` 档）→ 先完成 TDD 策略再写 tasks；`tweak` 档沿用档位派生值，不询问
+- 停在 **Step 3 未选定**（`normal` 档）→ 先完成 TDD 策略再写 tasks；`strict` / `tweak` 档沿用档位派生值，不询问
 - 停在 **`runtime.tasks.status=in_progress` 且 tasks 已写未评审** → `normal` / `strict` 档从 Step 6.2 / Step 7 续（**评审报告已落盘但未消费 → 直接从 Step 8 续，不重派、轮次不 +1**；重派上限以 `runtime.tasks.review_rounds` 现值续算）；`tweak` 档跳过 Step 7 直接从 Step 9 续。勿无故重写全部任务（除非用户要求改 `tdd_policy`，则须重跑 Step 3→4）。

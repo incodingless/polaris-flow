@@ -1,6 +1,6 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}plan
-description: "基于已锁定的 intention.md 生成 OpenSpec 四件套（proposal / specs / design / tasks）并经独立评审。当用户要求生成提案、写规格契约、做方案设计、产出 OpenSpec 四件套时使用。不要用于：澄清需求（走 specify）、深化为详细技术设计（走 design）、拆实施任务（走 tasks）。"
+description: "基于已锁定的 intention.md 生成 OpenSpec 四件套（proposal / specs / design / tasks）并经独立评审。由 intake 转交后执行本阶段；用户直接提出生成提案、写规格契约、产出 OpenSpec 四件套的诉求时，从入口技能（tweak / normal / strict）进入。"
 version: 0.12
 ---
 
@@ -14,7 +14,7 @@ version: 0.12
 - **禁止**跳过 `./policies/artifact-batch-generation.md`：须按 4.3 已选模式执行（`per_batch` → §3.1 逐批派发 `openspec-artifact-generate-agent` + §4 批内审查；`after_all` → §3.2 inline 生成、跳过 §4）；禁止硬编码四件套结构；禁止主代理自审冒充制品审查
 - **禁止**在 `runtime.plan.generate_mode=subagent` 下由主代理撰写或改写四件套正文（含 policy §4.4 的修复动作）：一律派发 `openspec-artifact-generate-agent`；`generate_mode=inline`（含 per_batch 退化，退化时 state 必须同步）按 policy §3.2 / §4.4 由主代理生成与修复
 - **禁止**把 5.3「是否跳过同行评审」交给 AI 自行判断：按 `workflow.mode` 查档位表，`strict` 档**不得**呈现跳过选项，`tweak` 档**不得**发起询问
-- **禁止**在本阶段创建 worktree 或功能分支——两者由 `specify` 出口（Step 7.3 ②）确定并落盘，本技能只读取；也**禁止**通过 `superpowers:using-git-worktrees` 创建 worktree
+- **禁止**在本阶段创建 worktree 或功能分支——两者由 `specify` Step 5（5.2 / 5.4 定分支、5.3 / 5.5 定工作位置并落盘 `work_dir`）确定，本技能只读取；也**禁止**通过 `superpowers:using-git-worktrees` 创建 worktree
 - **禁止**跳过 Step 4.3 用户询问：未经用户显式选择，禁止写入 `workflow.artifact_review_mode`、禁止进入 Step 4.4
 </HARD-GATE>
 
@@ -33,6 +33,7 @@ version: 0.12
 - OpenSpec 制品主审报告：`openspec/changes/<task_id>/reviews/openspec-review-report.md`
 - Outside Voice 报告（若运行）：`openspec/changes/<task_id>/reviews/openspec-outside-voice-review-report.md`
 - workflow 游标：`.polaris/workflow.yaml` → `coding_tasks[].task_id`（写入一律走 `scripts/workflow-entry.mjs`）
+- `$WORK_DIRS`：SessionStart 注入的 JSON map（task_id → work_dir 快照，定义见 `src/core/hooks/session-start.ts`）；查不到回退 state.yaml 顶层 `work_dir`
 
 > **续跑**：若 `openspec/changes/<task_id>/intention.md` 已存在且 `.polaris/tasks/<task_id>/intention.md` 已不存在，视为 Step 4.5 已完成，不得再从 `.polaris` 读 intention。
 
@@ -55,7 +56,7 @@ version: 0.12
 
 ### Step 2：定位工作位置（只读，无交互）
 
-功能分支与隔离模式已由 `specify` 出口（Step 7.3 ②）定好，本步只把它们读出来，供后续步骤决定命令在哪个目录执行：
+功能分支与隔离模式已由 `specify` Step 5（5.2 / 5.4 定分支、5.3 / 5.5 定工作位置）定好，本步只把它们读出来，供后续步骤决定命令在哪个目录执行：
 
 **`$WORK_ROOT` 唯一来源 = state.yaml 顶层 `work_dir`**（worktree-create / specify 5.5 写入；worktree 模式 = worktree 根，工作目录模式 = 主仓根）。为空（历史任务 / specify 未到 5.5）时按下表回退推导，并与 `git.isolation` 交叉校验：
 
@@ -115,6 +116,7 @@ change 骨架创建后立即初始化可恢复状态，不能等 artifacts 全�
 **`skip_specs` 判定（仅 `RequirementType=technical`）**：纯内部重构、无对外契约变化 → 允许跳过 specs，且**不为满足校验硬编 requirement**；其余技术建设（有对外契约）仍须落 specs。判据只取 intention 的两节，不读全文：
 
 ```bash
+INTENTION="<Step 3.1 定位到的 intention.md 实路径>"   # 暂存位或已迁入位；4.2 先于 4.5 迁移
 sed -n '/^## 任务范围/,/^## /p' "$INTENTION" | head -40
 sed -n '/^## 结论/,/^## /p' "$INTENTION" | head -40
 ```
@@ -291,7 +293,7 @@ mv "$WORK_ROOT/.polaris/tasks/$task_id/intention.md" "$WORK_ROOT/openspec/change
 #### 5.2 主审 — OpenSpec 制品（`openspec-artifact-review-agent`）
 
 本步派发主审 subagent。评审对象是**四件套 + intention**；禁止内联重写评审标准。
-整体主审消化上限轮次由`workflow.artifact_max_round`决定，默认为3轮。
+整体主审消化上限轮次由`workflow.artifact_max_round`决定（state 模板缺省 5）。
 
 - **Mode A**：批内 §4 已完成；本步做**齐套跨批 Verdict**，不是重跑批内细则。
 - **Mode B**：本步为**唯一**制品主审出口（policy 未跑 §4）。
@@ -445,12 +447,9 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ### Step 6：完成 plan 阶段
 
-校验通过、Step 4.5 完成、Step 5.1 机械终检通过、且 Step 5.2 已派发主审（或用户接受 SKIPPED）且无未消化 Critical → 用脚本更新 `state.yaml`（`complete-phase` 写入 `runtime.plan.status=completed` 与 `runtime.plan.finished_at`）：
+校验通过、Step 4.5 完成、Step 5.1 机械终检通过、且 Step 5.2 已派发主审（或用户接受 SKIPPED）且无未消化 Critical → 用脚本更新 `state.yaml` 字段（`complete-phase` **不在本步执行**——统一延后到 6.2 按用户决策**执行一次**，避免二次覆盖 `finished_at`）：
 
 ```bash
-node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
-  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --phase plan
-
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
   --set "runtime.plan.opsx_propose_status=<ok|failed>" \
@@ -501,7 +500,7 @@ B. 否 — 不需要深化设计，下一步进入详细任务规划阶段
 
 #### 6.2 按决策推进阶段
 
-**A（深化）** → 标记 `workflow.enable_deep_design=true`，推进 design 阶段（`complete-phase` 已由 Step 6 执行，此处复跑并带 `--next-phase` 前移舞台；表内外阶段均受同一白名单校验）：
+**A（深化）** → 标记 `workflow.enable_deep_design=true`，推进 design 阶段（`complete-phase` **不带 `--next-phase`**：由脚本按代码表 `phasesForMode` 派生下一段，`strict` 档派生即 `design`，不内联第二张转移表）：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
@@ -509,12 +508,12 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set workflow.enable_deep_design=true
 
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
-  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --phase plan --next-phase design
+  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --phase plan
 ```
 
 输出：`[polaris-flow 开发]提案 - 提案阶段完成：四件套已落盘；四件套产物已评审；intention.md 已迁入（tasks.md 为粗骨架，细计划由 `tasks` 阶段覆写）。`
 
-**B（跳过深化）** → 标记 `workflow.enable_deep_design=false` 与 design 跳过，直接推进 tasks：
+**B（跳过深化）** → 标记 `workflow.enable_deep_design=false` 与 design 跳过，直接推进 tasks（显式传 `--next-phase tasks`：`strict` 档派生值是 design，与用户「跳过深化」决策分歧，此处单点覆盖；`normal` 档派生值即 tasks，传参与派生一致）：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \

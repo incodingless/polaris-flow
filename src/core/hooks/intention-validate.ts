@@ -1,5 +1,5 @@
 /**
- * intention.md 必含节完整性校验（对齐 plan Step 2.2 / intention-template）。
+ * intention.md 必含节完整性校验（对齐 plan Step 3.2 / intention-template）。
  * 由 `polaris intention-validate` 调用；本层只返回结果，不写 stdout/stderr。
  */
 import { readFile } from 'fs/promises';

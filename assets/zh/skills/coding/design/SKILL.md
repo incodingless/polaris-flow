@@ -1,6 +1,6 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}design
-description: "把 plan 阶段的高层 design.md 深化为可实施的详细技术设计（detailed-design.md）并完成评审。当用户要求深化设计、细化技术方案、产出详细设计文档时使用。不要用于：生成高层方案（走 plan）、拆实施任务（走 tasks）、写代码（走 build）。"
+description: "把 plan 阶段的高层设计深化为可实施的详细技术设计并完成评审。由 intake 转交后执行本阶段；用户直接提出深化设计、细化技术方案、产出详细设计文档的诉求时。"
 version: 0.7
 ---
 
@@ -18,7 +18,7 @@ version: 0.7
 - **禁止**重写 OpenSpec `proposal.md` / 高层 `design.md` / `tasks.md` 的结构或范围（深化 ≠ 替代）
 - **禁止**在 Design Doc 中再造第二份需求 spec；缺口只能以 **Spec Patch** 回写 `openspec/changes/<task_id>/specs/*/spec.md`（仅限补充验收场景、修正歧义、添加边界条件）
 - **禁止**跳过 Step 5 主审：必须派发 `detailed-design-review-agent`（评审逻辑在 agent 内，禁止在本 skill 内联重写或主代理自审冒充）
-- **禁止**跳过 Step 5 Outside Voice **询问**（按 `./policies/outside-voice.md`；用户可选跳过 OV，但不得由 AI 代决）
+- **禁止**跳过 Step 5 Outside Voice（**强制执行**，不呈现跳过选项；按 `./policies/outside-voice.md`；宿主无独立 subagent → 阻断，提示换平台或用户显式降档）
 - **禁止**在本阶段创建实施计划 / 调用 `writing-plans` / 进入 `/opsx:apply`（实施计划是 `tasks` 阶段；写代码是 `build` 阶段）
 - **禁止**把本 skill 当成 tasks 主审：不派 `tasks-review-agent`、不写 `reviews/tasks-review-report.md`
 - **禁止**将专项设计写成 `design.md` 或放入任何子目录；专项必须为变更根目录下的 `<slug>-design.md`
@@ -40,6 +40,7 @@ version: 0.7
 - 澄清检查点：`openspec/changes/<task_id>/brainstorm-summary.md`
 - OpenSpec 四件套：`openspec/changes/<task_id>/`
 - workflow 游标：`.polaris/workflow.yaml`（写入走 `scripts/workflow-entry.mjs`）
+- `$WORK_DIRS`：SessionStart 注入的 JSON map（task_id → work_dir 快照，定义见 `src/core/hooks/session-start.ts`）；查不到回退 state.yaml 顶层 `work_dir`
 
 > **职责边界**：plan 的 `design.md` = 高层方案框架；本阶段 `detailed-design.md` = 深度技术细化。深化，不替代。  
 > **专项命名**：禁止叫 `design.md`；例：领域模型 → `domain-model-design.md`。不建 `design/` 子目录。
@@ -67,8 +68,8 @@ version: 0.7
 
 | 检查 | 条件 |
 | ---- | ---- |
-| 四件套存在 | `openspec/changes/<task_id>/` 下 `proposal.md`、`design.md`、`tasks.md` 非空，且 `specs/` 含至少一个非空文件 |
-| 提案评审 | 若存在 `reviews/plan-review-report.md` 且 Verdict=`BLOCK` / 未消化 Critical → 阻断，回 plan |
+| 四件套存在 | `openspec/changes/<task_id>/` 下 `proposal.md`、`design.md`、`tasks.md` 非空，且 `specs/` 含至少一个非空文件（`.openspec.yaml` 的 `skip_specs: true` 时 specs 检查豁免） |
+| 提案评审 | 若存在 `reviews/openspec-review-report.md` 且 Verdict=`BLOCK` / 未消化 Critical → 阻断，回 plan |
 | 尚未锁定 | 若 `runtime.design.status=completed` 且 `detailed-design.md` 已存在 → 询问 A 续写修订 / B 退出（禁止静默覆盖） |
 
 通过后更新 `state.yaml`：`workflow.phase: design`，`runtime.design.status: in_progress`。
@@ -200,13 +201,12 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
 
 3. **回读校验**：固定专用 agent 调用只接受 `dispatch.status=dispatched`；`result.status=FAILED`、`artifact_path` 未指向本次 `output_path`、文件缺失或为空，均为本轮产出无效。`read_file` 实际报告，只核对 `change_id`、合法 Verdict 与 findings，随后消费结论；主代理禁止代写、补写、格式化或覆盖报告。校验失败则本轮主审未完成，不得进入 OV 或完成；重跑与轮次沿用 5.1 / 5.3 的现有规则。
 
-#### 5.2 Outside Voice（询问后可选）
+#### 5.2 Outside Voice（强制执行）
 
 主审已落盘（未因无 subagent 整步跳过）后：
 
 1. `read_file` `./policies/outside-voice.md` 并按其执行。
-2. 按复杂度给出建议，decision-point：**A 启动** / **B 跳过**（AI 不得代决）。
-3. 用户选 A → 填充 `./templates/outside-voice-prompt.tmpl.md`，派发 `openspec-ov-review-agent`（修订轮重派时按 outside-voice.md OV-3 增量模式追加 `RevisionScope` 修订点清单）。
+2. 填充 `./templates/outside-voice-prompt.tmpl.md`，派发 `openspec-ov-review-agent`（修订轮重派时按 outside-voice.md OV-3 增量模式追加 `RevisionScope` 修订点清单）。**不呈现跳过选项**；宿主无独立 subagent → 阻断，提示换平台或由用户显式降档（与 plan 5.3 同口径）。
 
    调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
@@ -225,14 +225,14 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
      - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件；挑战标准在 `openspec-ov-review-agent` 定义内（frontmatter 已载入）
    - `language`: 跟随主会话语言
 
-4. 按共享 Outside Voice 协议的 OV-4 回读实际报告并执行可信度门禁；通过后才消费，失败则标注 OV 作废并告知用户。主代理不得代写、补写或覆盖 OV 报告。
-5. 宿主无 subagent → 按协议自动跳过 OV 并标注（主审已在 5.1 处理）。
+3. 按共享 Outside Voice 协议的 OV-4 回读实际报告并执行可信度门禁；通过后才消费，失败则标注 OV 作废并告知用户。主代理不得代写、补写或覆盖 OV 报告。
+4. 宿主无独立 subagent 时本步随 5.1 的处置路径阻断或由用户显式降档，不存在「自动跳过 OV」。
 
 #### 5.3 消化
 
 1. 主审 `Verdict`：`BLOCK` / 未消化 Critical → 不得完成；`APPROVE_WITH_CONCERNS` → decision-point 确认或修订。
 2. 若有 OV：与主审 tension / P0/P1 按 outside-voice 用户主权逐条决策；**禁止**自动改设计。
-3. 修订 `detailed-design.md` / 专项后 → 重跑 5.1（最多 3 轮）；主审重跑后仅当**上一轮 OV 已运行**（`runtime.design.outside_voice=ran`）才再派 OV（增量核验：OV 只核对「本次修订点是否引入新问题」，见 outside-voice.md OV-3 增量模式）；上一轮 OV 未运行（用户首轮跳过）→ 修订轮**不补问**。
+3. 修订 `detailed-design.md` / 专项后 → 重跑 5.1（上限 `workflow.artifact_max_round`，state 模板缺省 5）；主审重跑后**直接重派 OV**（增量核验：OV 只核对「本次修订点是否引入新问题」，见 outside-voice.md OV-3 增量模式；首轮 OV 已强制运行）。
 
 ### Step 6：完成 design 阶段
 
@@ -240,7 +240,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
-  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --phase design --next-phase tasks
+  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --phase design
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
   --set runtime.design.path=openspec/changes/<task_id>/detailed-design.md \

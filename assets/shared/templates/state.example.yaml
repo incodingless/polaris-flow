@@ -52,7 +52,7 @@ requirement:
   requirement_type: none
 
   # 分级（两轴）—— 信号表唯一源: policies/risk-signals.md
-  # 写入时机: specify Step 5.4 初判（三字段齐写）→ verify Step 8 用 diff 复核（只升不降）
+  # 写入时机: specify Step 7.1 初判（三字段齐写）→ verify Step 9 用 diff 复核（只升不降）
   # 复杂度轴（做多深）
   # 可选值: trivial-简单 | standard-标准 | critical-复杂；默认 none
   complexity_level: none
@@ -226,13 +226,13 @@ runtime:
     # 审查模式，可选值: per_batch-分批审查 | after_all-齐套审查
     review_mode: ""
     
-    # 审查报告，可选值: openspec/changes/<change_id>/plan-review-report.md 或 skipped:<reason>
+    # 审查报告，可选值: openspec/changes/<change_id>/reviews/openspec-review-report.md 或 skipped:<reason>
     review_report: ""
     
     # 外部声音，可选值: ran-运行 | skipped:<reason>-跳过 | not_run:<reason>-未运行
     outside_voice: ""
     
-    # 外部声音报告，可选值: openspec/changes/<change_id>/reviews/openspec-review-report.md（plan 阶段为 plan-openspec-review-report.md）
+    # 外部声音报告，可选值: openspec/changes/<change_id>/reviews/openspec-outside-voice-review-report.md
     outside_voice_report: ""
     
     # 开始时间，格式: YYYY-MM-DDTHH:MM:SS.SSSZ
@@ -269,7 +269,7 @@ runtime:
     # 外部声音，可选值: ran-运行 | skipped:<reason>-跳过 | not_run:<reason>-未运行; 默认 none
     outside_voice: none
 
-    # 外部声音报告，可选值: openspec/changes/<change_id>/reviews/openspec-review-report.md（design 阶段）
+    # 外部声音报告，可选值: openspec/changes/<change_id>/reviews/design-ov-review-report.md（design 阶段）
     outside_voice_report: ""
 
     # 开始时间，格式: YYYY-MM-DDTHH:MM:SS.SSSZ
@@ -294,7 +294,7 @@ runtime:
     review_rounds: 0
     # 外部声音，可选值: ran-运行 | skipped:<reason>-跳过 | not_run:<reason>-未运行
     outside_voice: ""
-    # 外部声音报告，可选值: openspec/changes/<change_id>/reviews/openspec-review-report.md（plan 阶段为 plan-openspec-review-report.md）  
+    # 外部声音报告，可选值: openspec/changes/<change_id>/reviews/tasks-ov-review-report.md
     outside_voice_report: ""
 
     # 开始时间，格式: YYYY-MM-DDTHH:MM:SS.SSSZ
@@ -412,7 +412,7 @@ runtime:
     # 状态，可选值: in_progress-进行中 | completed-完成 | failed-失败 | skipped-跳过; 默认 none
     status: none
 
-    # 同步状态，可选值: synced-已同步 | partial_failure-部分失败 | skipped_no_source-跳过无源 | deferred_archive_conflict-延迟归档冲突 | n/a-未执行
+    # 同步状态，可选值: synced-已同步 | partial_failure-部分失败 | skipped_no_source-跳过无源 | deferred_archive_conflict-延迟归档冲突 | none-工作目录模式缺省
     harness_sync_result: none
     # 归档目录，可选值: .polaris/archive/<change_id>（运行态快照；叙事随 openspec archive）
     harness_archive_dir: ""
@@ -424,7 +424,7 @@ runtime:
     # 归档错误，可选值: 错误信息
     openspec_archive_error: ""
 
-    # 产物补齐（P01 快速工作流：change-brief → 四件套），可选值: done-已补齐 | skipped:no_need-无需补齐 | failed:<reason>-补齐失败
+    # 产物补齐（P01 快速工作流：intention → 四件套），可选值: done-已补齐 | skipped:no_need-无需补齐 | failed:<reason>-补齐失败
     backfill: ""
 
     # 开始时间，格式: YYYY-MM-DDTHH:MM:SS.SSSZ

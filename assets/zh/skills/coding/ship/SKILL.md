@@ -1,6 +1,6 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}ship
-description: "verify 通过后完成交付：终验、把代码提交到功能分支、worktree 产物合回与清理、OpenSpec 归档，并清空游标。当用户要求交付、收尾、归档、完结一个 change 时使用。不要用于：verify 未完成时强行交付、写业务实现、未经用户确认直接归档。"
+description: "verify 通过后完成交付：终验、把代码提交到功能分支、worktree 产物合回与清理、OpenSpec 归档，并清空游标。由 intake 转交后执行本阶段；用户直接提出交付、收尾、归档、完结一个 change 的诉求时，从入口技能（tweak / normal / strict）进入。"
 version: 0.11
 ---
 
@@ -30,7 +30,7 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 | 项 | 路径 / 值 |
 |----|-----------|
 | 业务档案 | `.polaris/tasks/<task_id>/state.yaml` |
-| OpenSpec 变更目录 | `openspec/changes/<task_id>/`（四件套 + intention / detailed-design / `*-design.md` / ``；归档后进 `openspec/changes/archive/`） |
+| OpenSpec 变更目录 | `openspec/changes/<task_id>/`（四件套 + intention / detailed-design / `*-design.md`；tweak 档仅 `intention.md` + `tasks.md`，四件套由 Step 5.5 补齐；归档后进 `openspec/changes/archive/`） |
 | 产物快照 | `.polaris/archive/<task_id>/`（合回的 **state** 等运行态；叙事文档随 openspec archive） |
 | Metrics（顶层） | `.polaris/metrics/*-metrics.json`（worktree 合回追加到主仓顶层） |
 | ship lock | 主仓 `.polaris/.locks/ship.lock` |
@@ -40,10 +40,10 @@ H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、
 | tweak 产物补齐策略 | `./policies/artifact-backfill.md`（仅快速工作流触发） |
 | workflow 游标 | `.polaris/workflow.yaml`（写入走 hooks） |
 
-> **链路**：`specify → plan → (design 可选) → tasks → build → verify → **ship**`（tweak 快速工作流为 `tweak → **ship**`）。
+> **链路**：`specify → plan → (design 可选) → tasks → build → verify → **ship**`（tweak：`specify → tasks → build → verify → **ship**`，无 plan / design）。
 > 本阶段交付与归档；不再做 Constitution / scorer（那是 verify / tweak 出口检查）。
 >
-> **tweak 档差异**：tweak 只产出 `change-brief.md` + `tasks.md`，没有 proposal / design / specs。归档前必须由本阶段按 `./policies/artifact-backfill.md` 补齐四件套（Step 5.5），否则 `openspec archive` 会失败。
+> **tweak 档差异**：tweak 只产出 `intention.md` + `tasks.md`，没有 proposal / design / specs。归档前必须由本阶段按 `./policies/artifact-backfill.md` **以 `intention.md` 为源**补齐四件套（Step 5.5），否则 `openspec archive` 会失败。
 
 ## 输入：接收 `intake` 交接
 
@@ -106,7 +106,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 UNCOMMIT_COUNT=$(git -C "$WORK_DIR" status --porcelain | wc -l)
 ```
 
-- `UNCOMMIT_COUNT > 0` ⇒ 起草提交信息（含 `task_id` 与本 change 的一句话目标，取自 `proposal.md` / `change-brief.md`），连同 `git status` 摘要（文件数；与本 change 无关的文件单列提醒）**一并展示**，按 `./policies/decision-point.md` 三选一：
+- `UNCOMMIT_COUNT > 0` ⇒ 起草提交信息（含 `task_id` 与本 change 的一句话目标，取自 `proposal.md`（tweak 取 `intention.md` 的「目标」节）），连同 `git status` 摘要（文件数；与本 change 无关的文件单列提醒）**一并展示**，按 `./policies/decision-point.md` 三选一：
 | 选项 | 动作 |
 |---|---|
 | **A** 代为提交（推荐） | `git add -A` + `git commit -m "<起草的提交信息>"`（与 debug 族 closeout 同口径）；**不 push** |
@@ -147,6 +147,8 @@ UNCOMMIT_COUNT=$(git -C "$WORK_DIR" status --porcelain | wc -l)
 从 `git.worktree` 块取 `path`（`$WORKTREE_PATH`）、`branch`（`$BRANCH`）、`origin_repo`（`$ORIGIN_REPO`）。
 
 #### 4.2 主目录切回功能分支 → 产物合回 → 移除 worktree
+
+**主目录占用护栏（对齐 specify 5.2）**：切分支前核对主仓当前分支是否为**其它在途任务**的现场 —— 读 `.polaris/workflow.yaml` 在途条目（排除本任务），命中条件 = 该任务未用 worktree 且其 `branch` = 主目录当前分支。命中 ⇒ **阻断**：告知「主目录当前被在途任务 `<owner>` 占用（分支 `<cur>`）」，请用户自行让出（切回基线分支）或等该任务收尾后重试；**本技能不代切分支、不 stash、不代为提交 `owner` 的改动**（与 specify 5.2 同一口径）。
 
 必须按下面的顺序，**禁止**跳过第二步（sync）直接执行第三步（移除）——那会丢弃产物：
 
@@ -191,7 +193,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set "git.worktree.status=<removed|main>"
 ```
 
-- `runtime.ship.harness_sync_result = ""`：工作目录模式，本次没有 worktree，无需合回。
+- `runtime.ship.harness_sync_result = none`：工作目录模式，本次没有 worktree，无需合回（枚举缺省值）。
 - `runtime.ship.harness_archive_dir` 仅 `harness_sync_result ∈ {synced, partial_failure}` 时给路径，否则传空串。
 - `git.worktree.status`：worktree 模式写 `removed`（worktree 已移除，功能分支保留）；工作目录模式保持 `specify` 出口写的 `main`，该 `--set` 可省。
 
@@ -199,18 +201,18 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ### Step 5.5：tweak 产物补齐（条件执行）
 
-**触发条件**（满足任一即执行，否则整步跳过）：
+**触发条件**（须同时满足，否则整步跳过）：
 
 - `state.yaml` 中 `workflow.mode == "tweak"`
-- `openspec/changes/<task_id>/change-brief.md` 存在，且 `proposal.md` / `design.md` / `specs/` 任一缺失
+- `proposal.md` / `design.md` / `specs/` 任一缺失（四件套尚未就绪）
 
-**执行**：`read_file ./policies/artifact-backfill.md`，按 **§3 归档路径**把 `change-brief.md` 转换为四件套（`proposal.md` / `design.md` / `specs/<capability>/spec.md`）。
+**执行**：`read_file ./policies/artifact-backfill.md`，按 **§3 归档路径**把 `intention.md` 转换为四件套（`proposal.md` / `design.md` / `specs/<capability>/spec.md`）。
 
 约束：
 
 - **禁止**修改 `tasks.md`（执行的唯一真相）
-- **禁止**删除 `change-brief.md`（补齐的源，随 openspec 一并归档）
-- **禁止**新增简报中不存在的目标、模块、验收场景或设计决策——补齐只是格式转换
+- **禁止**删除 `intention.md`（补齐的源，随 openspec 一并归档）
+- **禁止**新增 intention 中不存在的目标、模块、验收场景或设计决策——补齐只是格式转换
 
 写状态（走脚本，勿直接编辑 `state.yaml`）：
 
@@ -220,7 +222,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set "runtime.ship.backfill=<done|skipped:no_need|failed:<reason>>"
 ```
 
-输出：`[polaris-flow 开发]交付 - 产物补齐：<done | 无需补齐 | 失败：<reason>>（源：change-brief.md）`
+输出：`[polaris-flow 开发]交付 - 产物补齐：<done | 无需补齐 | 失败：<reason>>（源：intention.md）`
 
 **失败处理**：不阻断交付收尾。记录 `backfill=failed:<reason>`，照常进入 Step 6——用户可在归档询问时选择「暂不归档（B）」，事后手动补齐再跑 `openspec archive <task_id>`。
 
@@ -279,9 +281,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   worktree      : <已合回产物并移除 | 未创建（工作目录模式）>
   产物合回      : <已合回主仓 .polaris/archive/<task_id>/ | 部分失败：<失败项> | 无源可合回 | n/a>
   verify 总分   : <X>（来自 state.yaml 的 `runtime.verify.overall_score`）
-  产物补齐      : <已补齐四件套（源：change-brief.md）| 无需补齐 | 补齐失败：<reason>>   # 仅 tweak 工作流显示
+  产物补齐      : <已补齐四件套（源：intention.md）| 无需补齐 | 补齐失败：<reason>>   # 仅 tweak 工作流显示
   archive       : <已归档于 <openspec_archive_path> | 已延迟（B）| 已跳过（C）| 未归档（失败：<openspec_archive_error>）>   # 来自 runtime.ship.openspec_archive_result
-  发布物        : <已生成 changelog / 版本建议 / 发布说明 | 未触发（非 technical）>   # 仅 technical 显示
   工作区        : <干净 | 有 <N> 项未提交改动>   # 来自 Step 7.1 末尾的检查
 
 后续：
@@ -326,10 +327,9 @@ git -C "$MAIN_REPO" status --porcelain
 - ship lock 已获取并在流程结束时由 trap 释放
 - ① 代码已提交到功能分支：Step 2.5 已处理（已代提交 / 用户自行提交 / 工作区已干净；「先放着」仅工作目录模式可完结——worktree 模式会被 4.2 第三步 `git worktree remove` 拒绝）
 - Step 3 已核对：代码在功能分支 `git.branch` 上
-- ② harness 产物已合回主仓：`harness_sync` 已落盘（worktree 模式 sync 完成、`harness_archive_dir` 按结果写入；工作目录模式 `n/a`）
+- ② harness 产物已合回主仓：`harness_sync` 已落盘（worktree 模式 sync 完成、`harness_archive_dir` 按结果写入；工作目录模式写 `none`）
 - 若 `git.isolation=worktree`：已完成 4.2（产物已合回、worktree 已移除、主目录已切到功能分支）
 - Step 5.5 已处理（补齐 done / 无需补齐 / 失败已记录）
-- Step 6.5 已处理（technical 时生成发布物；非 technical 跳过）
 - ③ openspec 归档已落定：`openspec_archive_result ∈ {archived, deferred, skipped, failed}` 已写入，`runtime.ship.status` 终值与之对应（completed | failed | skipped；deferred 保持 in_progress）；failed 时 openspec 目录**未**移动，不阻断收尾
 - Step 7.1 已成功
 

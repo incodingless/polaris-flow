@@ -151,7 +151,7 @@ tasks.md 支持两类任务：
 
 ---
 
-## 与 plan / plan / lock / build 的契约
+## 与 plan / tasks / build / verify 的契约
 
 | 上游消费方 | 期待 tasks.md 提供什么 |
 |------------|----------------------|

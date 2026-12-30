@@ -121,14 +121,14 @@ RTID_EXIT=$?
 **前置（准入检查）**：分两级，任一不通过即**不建任务**：
 
 1. **非空校验**（H14）：`需求内容` 为空 → 阻断，要求用户先说明要做什么。
-2. **性质判定**：`read_file ./policies/requirement-admission.md`，按其 **§五 判定步骤 + 成分扫描**对 `需求内容` 原文 + `附加上下文` 判——
+2. **性质判定**：`read_file ./policies/requirement-admission.md`，按其 **§六 判定步骤（含步 7 成分扫描）**对 `需求内容` 原文 + `附加上下文` 判——
    - **功能开发** → 放行，继续建任务（`--requirement-type business`）
    - **技术需求**（NFR / 建设任一）→ 放行，继续建任务；**全部成分为 technical 时** `--requirement-type technical`（随 3.2 建任务落盘，见 3.2）
    - **重构**（跨模块结构重整、需独立等价回归）→ 拒绝，**提示用户走 M12 重构通道**（`polaris{{SKN_SPR}}coding{{SKN_SPR}}refactor`）—— 该技能**当前尚未提供**，未就绪期间按 `block` 阻断
-   - **缺陷修复** / **非开发输入** → 按 policy **§七 拒绝**（不建任务，给出路由 / 补全提示），停下等用户改选或补全
+   - **缺陷修复** / **非开发输入** → 按 policy **§八 拒绝**（不建任务，给出路由 / 补全提示），停下等用户改选或补全
    - **ambiguous** → 按 `./policies/decision-point.md` 问用户，不自行猜
 
-   🔴 **成分扫描结果不是第五态，而是跨上述五态的必做动作**：原文含两类及以上诉求（如「做新功能 + 抽公共组件」）时，**必须**先输出 **§五 成分清单**再处置；放行时 `requirement_type` 按「含任意 `business` 项 → `business`；全部 technical（含重构） → `technical`」定，并作为 3.2 的 `--requirement-type` 实参 —— 建任务命令不带该参数会被脚本直接拒绝，**不得**靠缺省 `business` 兜底。
+   🔴 **成分扫描结果不是第五态，而是跨上述五态的必做动作**：原文含两类及以上诉求（如「做新功能 + 抽公共组件」）时，**必须**先输出 **§六 步 7 成分清单**再处置；放行时 `requirement_type` 按「含任意 `business` 项 → `business`；全部 technical（不含重构态，重构态整单拒绝） → `technical`」定，并作为 3.2 的 `--requirement-type` 实参 —— 建任务命令不带该参数会被脚本直接拒绝，**不得**靠缺省 `business` 兜底。
 
 > 🔴 **混合成分的拆分决策不在本技能**：由 `specify` 的 `coding/specify/policies/task-split-precheck.md` **S6** 承接（按验收证据类型切）。本技能只负责把成分说全，**不得**自行拆任务或改档。
 > 非空校验（H14）与性质判定都只管"有没有**合格的输入**"；需求够不够详细由被转交的 `specify` 在澄清时解决。
