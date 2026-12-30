@@ -486,8 +486,9 @@ describe('debug 族技能安装', () => {
       expect(tasksTpl).toContain('node "$PLUGIN_ROOT/scripts/tasks-lint.mjs"');
 
       // H14 已收窄为「需求内容非空」的准入检查（受理期不做需求预检；需求质量归 specify 澄清期）
+      // hard-stops.md 按路由仅发 coding/build 与 testing/discovery，diagnose 不再持有
       const hardStops = await readFile(
-        path.join(tmpDir, '.claude/skills/polaris/debug/diagnose/policies/hard-stops.md'),
+        path.join(tmpDir, '.claude/skills/polaris/coding/build/policies/hard-stops.md'),
         'utf-8',
       );
       expect(hardStops).toContain('H14');

@@ -1,12 +1,35 @@
 {
   "version": "0.1.0",
   "languages": [
-    { "id": "zh", "name": "中文", "artifactDir": "zh", "artifactLanguage": "zh-CN"},
-    { "id": "en", "name": "English", "artifactDir": "en", "artifactLanguage": "en"}
+    { "id": "zh", "name": "中文", "artifactDir": "zh", "artifactLanguage": "zh-CN" },
+    { "id": "en", "name": "English", "artifactDir": "en", "artifactLanguage": "en" }
   ],
 
-  "langContentDirs": ["skills", "commands", "templates", "adapters", "policies", "agents"],
-  "langFiles": ["hooks.json", "codegraph.json"],
-  "sharedDirs": ["hooks", "scorers", "templates", "scripts"],
+  "langContentDirs": [
+    { "source": "adapters", "target": "skills/polaris/adapters" },
+    { "source": "agents", "target": "agents" },
+    { "source": "commands", "target": "commands" },
+    {
+      "source": "policies",
+      "target": "skills/{$SKILL$}/policies",
+      "routes": [
+        { "source": "constitution-audit.md", "target": ["skills/constitution", "skills/coding/verify"] },
+        { "source": "hard-stops.md", "target": ["skills/coding/build", "skills/testing/discovery"] },
+        { "source": "outside-voice.md", "target": ["skills/coding/design", "skills/coding/plan", "skills/coding/tasks"] },
+        { "source": "risk-signals.md", "target": ["skills/coding/build", "skills/coding/intake", "skills/coding/plan", "skills/coding/ship", "skills/coding/specify", "skills/coding/verify"] },
+        { "source": "review-dispatch.md", "target": ["skills/coding/tasks"] }
+      ]
+    },
+    { "source": "skills", "target": "skills" }
+  ],
+  "langFiles": [],
+  "sharedDirs": [
+    { "source": "hooks", "target": "skills/polaris/hooks" },
+    { "source": "scorers", "target": "skills/polaris/scorers" },
+    { "source": "templates", "target": "skills/polaris/templates" },
+    { "source": "scripts", "target": "skills/polaris/scripts" },
+    { "source": "mcps", "target": "$PROGRAM$" }
+  ],
+  "sharedFiles": [{ "source": "hooks.json", "target": "$PROGRAM$" }],
   "ignoredFiles": ["README.md", "PROVENANCE.md", ".DS_Store"]
 }

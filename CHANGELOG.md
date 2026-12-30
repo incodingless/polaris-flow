@@ -1,5 +1,13 @@
 # Changelog
 
+## What's Changed [0.24.0] - 2026-12-30
+
+> 最后更新时间：2026-12-30 22:20
+
+### 修改
+
+- **manifest 升级为声明式 `{source, target, routes?}` schema，init/update 分发全部由 target 驱动（policies 精确分发落地）**: `assets/manifest.json` 的 `langContentDirs` / `sharedDirs` 从目录名字符串数组升级为 `{source, target, routes?}` 条目、新增 `sharedFiles`——target 是抽象目标路径，支持五种写法（[src/core/assets/manifest.ts](src/core/assets/manifest.ts) 新增 `parseDirTarget`，未知模式安装期抛错不兜底）：`skills`（技能树，nested/flat 布局感知）、`skills/polaris/<rest>`（插件根子路径）、`skills/{$SKILL$}/<sub>`（逐叶技能注入）、`agents` / `commands`（专用步骤 token，平台布局逻辑留在代码侧）、`$PROGRAM$`（目标由程序代码指定——hooks 注册与 trae-mcp 合并维持直读源文件，零管线改动）。目录条目可带 `routes`（每文件精确目标清单，`skills/<族>/<技能>` 剥前缀解析为实际技能根）：**列出的文件仅按 routes 发，未列出的按目录级 target 全量分发**（routes 是对默认全量分发的精确覆写），[skills.ts](src/core/platform/skills.ts) Step 0/1/2/3 的四处硬编码目录过滤（`['hooks','scorers','templates','scripts']` / `['adapters','templates']` / `dir==='skills'` / `dir==='policies'`）全部改为 target 推导。落地效果：policies 9 文件中 5 个按 routes 精确分发（constitution-audit→constitution+coding/verify；hard-stops→coding/build+testing/discovery；outside-voice→coding/design/plan/tasks；risk-signals→coding 的 build/intake/plan/ship/specify/verify；review-dispatch→coding/tasks），4 个通用协议（ask-question-react / auto-transition / decision-point / response-posture）不列入 routes 走全量分发，注入总量 320+ → 150（路由 14 + 全量 4×34，probe 两技能维持硬排除）；manifest 死声明顺手清理（`langFiles` 的 hooks.json / codegraph.json 语言根下根本不存在、`langContentDirs` 的 templates 语言包无此目录，hooks.json 迁入 `sharedFiles+$PROGRAM$`）。新增安装期校验 `validateManifestTargets`（target 可解析 / routes 仅限 `{$SKILL$}` 条目 / routes.source 存在 / routes.target 是真实叶技能）与第 5 类资产违规「技能引用了已路由但未发到本技能的注入文件」（并入 `findSkillAssetRefViolations`，无 routes 条目的全量分发文件天然豁免）；update 指纹 skills 类别纳入归一化 routes（仅改路由不改内容也触发重装）、类别成员按 target 种类推导（修复期间发现并修正 KINDS 误含 `skills-tree` 导致技能树文件双重计入、README/退役文件绕过跳过规则混入指纹的缺陷）、hooks 类别改由 `sharedFileAssets` 供源。清理 [layout.ts](src/core/assets/layout.ts) 死代码（`resolveInstallDest` / `isPackageCommonAsset` / `shouldSkipAsset` / `SKIP_PREFIXES` / `PACKAGE_COMMON_PREFIXES`，含 `skills/hard-stops.md` 特例映射，均无 src 调用方）。测试：install-layout 改写为 target 语法用例、manifest/skills-install/commands-install/update-fingerprint 按新 schema 适配并新增注入总数守恒（150）与 routes 命中 / 校验抛错 / 引用覆盖用例，全量 976 通过；落盘证据实测 zh/claude nested 注入分布与 en/trae 零注入。
+
 ## What's Changed [0.23.1] - 2026-12-30
 
 > 最后更新时间：2026-12-30 17:35

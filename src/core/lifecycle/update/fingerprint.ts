@@ -14,7 +14,7 @@ import { createHash } from 'crypto';
 import { readFile } from 'fs/promises';
 
 import { fileExists } from '../../../utils/file-system.js';
-import type { AssetFile, Assets } from '../../assets/manifest.js';
+import { parseDirTarget, type AssetFile, type Assets } from '../../assets/manifest.js';
 import { getCommandLayout, type Platform } from '../../platform/platforms.js';
 import { agentToolsFingerprintInput, toolUsageFingerprintInput } from '../../platform/tools.js';
 import type { ProjectPolarisConfig } from '../../config/project-config.js';
@@ -22,35 +22,78 @@ import { getHooksJsonSrc } from '../../platform/hooks.js';
 import { shouldSkipSkillShortPath } from '../../platform/skills.js';
 import { type PolarisAssetKind } from '../../platform/types.js';
 
-/** skills 步骤随技能一并落盘的公共内容（对应 install/skills.ts 的 Step 0） */
-const SKILLS_STEP_SHARED_DIRS = ['hooks', 'scorers', 'templates', 'scripts'];
+/**
+ * skills 类别随技能一并落盘的 target 种类：插件根内容 + 逐技能注入。
+ * 技能树（skills-tree）不在此列——collectSkillsStepFiles 已单独收集并套用跳过规则。
+ */
+const SKILLS_TARGET_KINDS = new Set(['plugin-root', 'per-skill']);
 
-/** skills 步骤随技能一并落盘的语言内容目录 */
-const SKILLS_STEP_LANG_DIRS = ['adapters', 'templates', 'policies'];
-
-function collectLangDirFiles(assets: Assets, dirs: string[]): AssetFile[] {
+/** 按 target 种类过滤语言目录资产 */
+function collectLangDirFiles(assets: Assets, kinds: Set<string>): AssetFile[] {
   return assets.langDirAssets
-    .filter((asset) => dirs.includes(asset.dir))
+    .filter((asset) => {
+      try {
+        return kinds.has(parseDirTarget(asset.target).kind);
+      } catch {
+        return false; // 未知 target 由 validateManifestTargets 报错
+      }
+    })
     .flatMap((asset) => asset.files);
 }
 
-function collectSharedDirFiles(assets: Assets, dirs: string[]): AssetFile[] {
+/** 按 target 种类过滤 shared 目录资产 */
+function collectSharedDirFiles(assets: Assets, kinds: Set<string>): AssetFile[] {
   return assets.sharedAssets
-    .filter((asset) => dirs.includes(asset.dir))
+    .filter((asset) => {
+      try {
+        return kinds.has(parseDirTarget(asset.target).kind);
+      } catch {
+        return false;
+      }
+    })
     .flatMap((asset) => asset.files);
 }
 
-/** skills 类别：技能树 + 注入的 policies + 公共 hooks/scorers/templates/scripts/adapters */
+/** skills 类别：技能树 + 注入文件 + 插件根公共内容（adapters/hooks/scorers/templates/scripts 等） */
 function collectSkillsStepFiles(assets: Assets): AssetFile[] {
   const skillFiles = assets.langDirAssets
-    .filter((asset) => asset.dir === 'skills')
+    .filter((asset) => {
+      try {
+        return parseDirTarget(asset.target).kind === 'skills-tree';
+      } catch {
+        return false;
+      }
+    })
     .flatMap((asset) => asset.files.filter((file) => !shouldSkipSkillShortPath(file.shortPath)));
 
   return [
     ...skillFiles,
-    ...collectLangDirFiles(assets, SKILLS_STEP_LANG_DIRS),
-    ...collectSharedDirFiles(assets, SKILLS_STEP_SHARED_DIRS),
+    ...collectLangDirFiles(assets, SKILLS_TARGET_KINDS),
+    ...collectSharedDirFiles(assets, SKILLS_TARGET_KINDS),
   ];
+}
+
+/** routes 声明参与 skills 指纹：仅改路由不改文件内容时也必须触发重装 */
+function collectRoutesFingerprintInput(assets: Assets): unknown {
+  const routes = [...assets.langDirAssets, ...assets.sharedAssets].flatMap((entry) =>
+    entry.routes.map((route) => ({ dir: entry.dir, source: route.source, target: route.target })),
+  );
+  routes.sort((a, b) => `${a.dir}/${a.source}`.localeCompare(`${b.dir}/${b.source}`));
+  return routes;
+}
+
+/** 专用步骤（commands / agents）类别的语言目录资产 */
+function collectDedicatedFiles(assets: Assets, name: 'agents' | 'commands'): AssetFile[] {
+  return assets.langDirAssets
+    .filter((asset) => {
+      try {
+        const parsed = parseDirTarget(asset.target);
+        return parsed.kind === 'dedicated' && parsed.name === name;
+      } catch {
+        return false;
+      }
+    })
+    .flatMap((asset) => asset.files);
 }
 
 /** rules 类别：`rules/` 及其子目录（当前资产为空，保留以对齐安装语义） */
@@ -62,12 +105,11 @@ function collectRuleFiles(assets: Assets): AssetFile[] {
 
 /**
  * hooks 类别的模板源。
- * manifest 的 `langFiles` 会声明 `hooks.json`，但语言包下可能不存在该文件
- * （当前只有 `assets/shared/hooks.json`），因此两个候选都收集、按 fullPath 去重。
+ * `sharedFiles` 声明的单文件（当前为 hooks.json）与 shared 直读路径两个候选都收集、按 fullPath 去重。
  */
 function collectHooksTemplateFiles(assets: Assets): AssetFile[] {
   const candidates: AssetFile[] = [
-    ...assets.langFileAssets.filter((asset) => asset.shortPath === 'hooks.json'),
+    ...assets.sharedFileAssets,
     { shortPath: 'hooks.json', fullPath: getHooksJsonSrc() },
   ];
   const seen = new Set<string>();
@@ -122,13 +164,14 @@ export async function computeAssetFingerprints(
     skills: await hashAssetFiles(collectSkillsStepFiles(assets), {
       skillsLayout: platform.skillsLayout,
       toolUsage: toolUsageFingerprintInput(platform.id),
+      routes: collectRoutesFingerprintInput(assets),
     }),
-    commands: await hashAssetFiles(collectLangDirFiles(assets, ['commands']), {
+    commands: await hashAssetFiles(collectDedicatedFiles(assets, 'commands'), {
       skillsLayout: platform.skillsLayout,
       commandLayout: getCommandLayout(platform),
       toolUsage: toolUsageFingerprintInput(platform.id),
     }),
-    agents: await hashAssetFiles(collectLangDirFiles(assets, ['agents']), {
+    agents: await hashAssetFiles(collectDedicatedFiles(assets, 'agents'), {
       agentTools: agentToolsFingerprintInput(platform.id),
       model: config?.model ?? null,
       challenger: configWithChallenger?.challenger ?? null,

@@ -6,7 +6,7 @@ import os from 'os';
 import { mkdir, mkdtemp, writeFile } from 'fs/promises';
 import { describe, expect, it } from 'vitest';
 
-import type { AssetFile, Assets } from '../../src/core/assets/manifest.js';
+import type { AssetFile, Assets, RouteEntry } from '../../src/core/assets/manifest.js';
 import type { ProjectPolarisConfig } from '../../src/core/config/project-config.js';
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
 import { computeAssetFingerprints } from '../../src/core/lifecycle/update/fingerprint.js';
@@ -17,6 +17,15 @@ const trae = PLATFORMS.find((p) => p.id === 'trae')!;
 /** 资产目录 → (相对短路径 → 内容) */
 type DirSpec = Record<string, Record<string, string>>;
 
+/** 测试目录名 → manifest target（与真实 assets/manifest.json 声明一致） */
+const DIR_TARGETS: Record<string, string> = {
+  skills: 'skills',
+  commands: 'commands',
+  agents: 'agents',
+  policies: 'skills/{$SKILL$}/policies',
+  adapters: 'skills/polaris/adapters',
+};
+
 /**
  * 用临时目录构造合成资产清单，避免改动仓库内真实 assets。
  */
@@ -24,6 +33,8 @@ async function buildAssets(spec: {
   langDirs?: DirSpec;
   langFiles?: Record<string, string>;
   sharedDirs?: DirSpec;
+  sharedFiles?: Record<string, string>;
+  routes?: Record<string, RouteEntry[]>;
 }): Promise<Assets> {
   const root = await mkdtemp(path.join(os.tmpdir(), 'polaris-fingerprint-'));
 
@@ -39,10 +50,16 @@ async function buildAssets(spec: {
     return fullPath;
   };
 
-  const collect = async (scopeDir: string, dirs: DirSpec) =>
+  const collect = async (
+    scopeDir: string,
+    dirs: DirSpec,
+    routes: Record<string, RouteEntry[]> = {},
+  ) =>
     Promise.all(
       Object.entries(dirs).map(async ([dir, files]) => ({
         dir,
+        target: DIR_TARGETS[dir] ?? `skills/polaris/${dir}`,
+        routes: routes[dir] ?? [],
         files: await Promise.all(
           Object.entries(files).map(async ([shortPath, content]) => ({
             shortPath,
@@ -53,7 +70,7 @@ async function buildAssets(spec: {
     );
 
   return {
-    langDirAssets: await collect('zh', spec.langDirs ?? {}),
+    langDirAssets: await collect('zh', spec.langDirs ?? {}, spec.routes ?? {}),
     langFileAssets: await Promise.all(
       Object.entries(spec.langFiles ?? {}).map(async ([shortPath, content]) => ({
         shortPath,
@@ -61,6 +78,12 @@ async function buildAssets(spec: {
       })),
     ),
     sharedAssets: await collect('shared', spec.sharedDirs ?? {}),
+    sharedFileAssets: await Promise.all(
+      Object.entries(spec.sharedFiles ?? {}).map(async ([shortPath, content]) => ({
+        shortPath,
+        fullPath: await write('shared', '.', shortPath, content),
+      })),
+    ),
   };
 }
 
@@ -73,8 +96,8 @@ function baseSpec() {
       agents: { 'review/openspec-artifact-review-agent.md': 'agent v1' },
       policies: { 'ask-question-react.md': 'policy v1' },
     },
-    langFiles: { 'hooks.json': '{"hooks":{}}' },
     sharedDirs: { hooks: { 'session-start.mjs': 'node entry v1' } },
+    sharedFiles: { 'hooks.json': '{"hooks":{}}' },
   };
 }
 
@@ -192,7 +215,7 @@ describe('computeAssetFingerprints', () => {
 
   it('声明但缺失的可选文件以存在位参与哈希', async () => {
     const assets = await buildAssets(baseSpec());
-    const present = assets.langFileAssets[0];
+    const present = assets.sharedFileAssets[0];
     expect(present.shortPath).toBe('hooks.json');
 
     const missing: AssetFile = {
@@ -201,13 +224,13 @@ describe('computeAssetFingerprints', () => {
     };
 
     const withMissing = await computeAssetFingerprints(
-      { ...assets, langFileAssets: [missing] },
+      { ...assets, sharedFileAssets: [missing] },
       claude,
       null,
       'project',
     );
     const withPresent = await computeAssetFingerprints(
-      { ...assets, langFileAssets: [present] },
+      { ...assets, sharedFileAssets: [present] },
       claude,
       null,
       'project',
@@ -231,6 +254,28 @@ describe('computeAssetFingerprints', () => {
     );
 
     expect(withSkipped.skills).toBe(baseline.skills);
+  });
+
+  it('routes 变化（文件内容不变）改变 skills 指纹', async () => {
+    const spec = baseSpec();
+    spec.routes = {
+      policies: [{ source: 'ask-question-react.md', target: ['skills/coding/build'] }],
+    };
+    const routed = await computeAssetFingerprints(await buildAssets(spec), claude, null, 'project');
+
+    const shiftedSpec = baseSpec();
+    shiftedSpec.routes = {
+      policies: [{ source: 'ask-question-react.md', target: ['skills/coding/plan'] }],
+    };
+    const shifted = await computeAssetFingerprints(
+      await buildAssets(shiftedSpec),
+      claude,
+      null,
+      'project',
+    );
+
+    expect(shifted.skills).not.toBe(routed.skills);
+    expect(shifted.commands).toBe(routed.commands);
   });
 
   it('空资产不抛错，各类别给出稳定指纹', async () => {

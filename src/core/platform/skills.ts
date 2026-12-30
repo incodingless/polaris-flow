@@ -1,10 +1,13 @@
 /**
  * 拷贝 Polaris skills 与包内公共内容（adapters/policies/templates/hooks 脚本）到平台目录。 * 不负责 commands / agents / rules / hooks 注册——由 installPolarisForPlatform 显式编排。
  *
- * 安装流水线：
- * 1. 按 nested/flat 复制技能目录（源为 family/skill 或顶层叶技能）
- * 2. 替换 {{SKN_SPR}}（nested → `:` ；flat → `-`），并按宿主展开 `{{TOOL:x}}`
- * 3. 将语言包顶层 policies 注入每个叶技能的 policies/（同名按 overwrite 覆盖）
+ * 目录分发由 manifest 条目的 target/routes 驱动（语法见 `core/assets/manifest.ts`）：
+ * 1. target 为 `skills/polaris/<rest>` 的条目落插件根子路径（`$PROGRAM$` 条目由程序化处理器直读，不在此拷贝）
+ * 2. target 为 `skills` 的条目按 nested/flat 复制技能树
+ * 3. target 含 `{$SKILL$}` 的条目逐叶技能注入：routes 列出的文件仅按 routes 发，
+ *    未列出的按目录级默认 target 全量分发（probe 技能除外）
+ *
+ * 全程替换 {{SKN_SPR}}（nested → `:` ；flat → `-`），并按宿主展开 `{{TOOL:x}}`。
  *
  * 附带技能（第三方工具）不在此处处理：见 `core/integrations/bundled-skills.ts`。
  */
@@ -27,7 +30,13 @@ import {
   type CopyResult,
 } from '../../utils/file-system.js';
 import { writeYamlFromTemplate } from '../../utils/yaml-io.js';
-import { Assets } from '../assets/manifest.js';
+import {
+  parseDirTarget,
+  skillKeyFromRouteTarget,
+  type AssetDir,
+  type Assets,
+  type DirTarget,
+} from '../assets/manifest.js';
 import { POLARIS_PLUGIN_NAME } from '../config/polaris-constants.js';
 import { parseSkillAssetPath, SKILL_FAMILIES } from '../assets/layout.js';
 import type { CopyStats } from './types.js';
@@ -35,8 +44,34 @@ import type { CopyStats } from './types.js';
 /** 技能资产中的名称分隔符占位符 */
 export const SKILL_NAME_PREFIX_PLACEHOLDER = '{{SKN_SPR}}';
 
-/** 安装期 lint 覆盖的顶层目录：与技能同域展开 `{{TOOL:x}}` 的 policy 与命令源文件 */
-const TOOL_LINT_LANG_DIRS = ['policies', 'commands'];
+/**
+ * 解析 manifest target，格式非法时返回 null（校验器负责报错，消费方跳过即可）。
+ */
+function parseDirTargetSafe(target: string): DirTarget | null {
+  try {
+    return parseDirTarget(target);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 推导安装期 lint 的目录清单：与技能同域展开 `{{TOOL:x}}` 的源文件
+ * （target 含 {$SKILL$} 的逐技能注入条目 + commands 专用条目）。
+ */
+function getToolLintDirNames(assets: Assets): string[] {
+  const names: string[] = [];
+  for (const entry of assets.langDirAssets) {
+    const parsed = parseDirTargetSafe(entry.target);
+    if (
+      parsed?.kind === 'per-skill' ||
+      (parsed?.kind === 'dedicated' && entry.dir === 'commands')
+    ) {
+      names.push(entry.dir);
+    }
+  }
+  return names;
+}
 
 /**
  * 匹配技能文本中的 `../` 相对引用（如 `../specify/x.md`、`../../../../policies/y.md`）。
@@ -294,15 +329,16 @@ function resolveSkillAssetLocation(
 }
 
 /**
- * 扫描技能资产，找出四类违规：逃出技能自身目录的 `../` 相对引用、幽灵占位符
- * {{SKILL_NAME_PREFIX}}、写死的宿主工具写法、`{{TOOL:x}}` 用了未登记的名字。
+ * 扫描技能资产，找出五类违规：逃出技能自身目录的 `../` 相对引用、幽灵占位符
+ * {{SKILL_NAME_PREFIX}}、写死的宿主工具写法、`{{TOOL:x}}` 用了未登记的名字、
+ * 引用了已路由但未发到本技能的注入文件。
  *
  * 背景：flat 安装布局把每个叶技能平铺为独立目录（如 `polaris-coding-tweak/`），
  * 源文件里的跨技能 `../specify/...`、跨层 `../../../../policies/...` 相对路径在 flat 下必然断裂。
  * 正确做法是加载技能或 `/命令`，或技能内自包含路径（`./policies/`、`./templates/`）。
  * 安装器只替换 `{{SKN_SPR}}` 与 `{{TOOL:x}}`，不重写 `../` 与 `{{SKILL_NAME_PREFIX}}`，因此源资产扫描等价于产物扫描。
  *
- * 宿主工具写法的两条 lint 还覆盖顶层 `policies/` 与 `commands/`：它们和技能同域展开 `{{TOOL:x}}`。
+ * 宿主工具写法的两条 lint 还覆盖逐技能注入目录与 `commands/`：它们和技能同域展开 `{{TOOL:x}}`。
  */
 export async function findSkillAssetRefViolations(assets: Assets): Promise<string[]> {
   const targets: {
@@ -324,7 +360,22 @@ export async function findSkillAssetRefViolations(assets: Assets): Promise<strin
     }
   };
   pushTargets(['skills'], true);
-  pushTargets(TOOL_LINT_LANG_DIRS, false);
+  pushTargets(getToolLintDirNames(assets), false);
+
+  // 已路由的逐技能注入文件：技能 md 引用 `<源目录>/<文件名>` 时，该技能必须在路由目标中
+  // （无 routes 条目的文件走目录级默认全量分发，引用天然可解析，不参与本检查）
+  const routedRefs: { refText: string; targets: Set<string> }[] = [];
+  for (const entry of assets.langDirAssets) {
+    if (parseDirTargetSafe(entry.target)?.kind !== 'per-skill') {
+      continue;
+    }
+    for (const route of entry.routes) {
+      routedRefs.push({
+        refText: `${entry.dir}/${route.source}`,
+        targets: new Set(route.target.map(skillKeyFromRouteTarget)),
+      });
+    }
+  }
 
   // 并发读取全部技能文件（源文件量约几十到上百个，串行读在慢盘上会明显拖慢安装）。
   const contents = await Promise.all(targets.map(({ file }) => readFile(file.fullPath, 'utf-8')));
@@ -360,19 +411,88 @@ export async function findSkillAssetRefViolations(assets: Assets): Promise<strin
         );
       }
     }
+    for (const routed of routedRefs) {
+      if (!content.includes(routed.refText) || routed.targets.has(skillRootRel)) {
+        continue;
+      }
+      violations.push(
+        `${file.shortPath}: 引用 \`${routed.refText}\` 但该文件未路由到本技能（routes 目标：${[...routed.targets].join(', ') || '无'}）`,
+      );
+    }
   }
   return violations;
 }
 
 /**
- * 校验技能资产无跨技能 `../` 引用、无幽灵占位符、无写死的宿主工具写法；命中即抛错，阻断安装。
+ * 校验技能资产无跨技能 `../` 引用、无幽灵占位符、无写死的宿主工具写法、
+ * 已路由注入文件引用未覆盖；命中即抛错，阻断安装。
  */
 export async function validateSkillAssetsNoCrossSkillParentRefs(assets: Assets): Promise<void> {
   const violations = await findSkillAssetRefViolations(assets);
   if (violations.length > 0) {
     throw new Error(
-      `技能资产校验失败：发现 ${violations.length} 处违规（跨技能 ../ 引用 / 幽灵占位符 / 写死宿主工具写法），禁止安装。\n` +
+      `技能资产校验失败：发现 ${violations.length} 处违规（跨技能 ../ 引用 / 幽灵占位符 / 写死宿主工具写法 / 已路由注入文件引用未覆盖），禁止安装。\n` +
         violations.map((v) => `  - ${v}`).join('\n'),
+    );
+  }
+}
+
+/** 叶技能 key（族内 `family/skill`，顶层叶 `skill`） */
+function leafKeyOf(leaf: SkillLeafRoot): string {
+  return leaf.family ? `${leaf.family}/${leaf.skill}` : leaf.skill;
+}
+
+/**
+ * 校验 manifest 条目的 target 与 routes（fail-fast，命中即阻断安装）：
+ * - target 必须可被 `parseDirTarget` 识别（未知模式报错）；
+ * - routes 仅允许出现在 target 含 `{$SKILL$}` 的条目上；
+ * - routes.source 必须存在于该条目源目录（当前语言缺目录时跳过）；
+ * - routes.target 必须是 `skills/<叶技能 key>` 且该技能真实存在。
+ */
+export function validateManifestTargets(assets: Assets): void {
+  const leafKeys = new Set(collectSkillLeafRoots(assets).map(leafKeyOf));
+  const errors: string[] = [];
+  const check = (entry: AssetDir, scope: string): void => {
+    let parsed: DirTarget;
+    try {
+      parsed = parseDirTarget(entry.target);
+    } catch (error) {
+      errors.push(`${scope}/${entry.dir}: ${(error as Error).message}`);
+      return;
+    }
+    if (entry.routes.length > 0 && parsed.kind !== 'per-skill') {
+      errors.push(`${scope}/${entry.dir}: 仅 target 含 {$SKILL$} 的条目允许 routes`);
+      return;
+    }
+    if (parsed.kind !== 'per-skill' || entry.files.length === 0) {
+      return;
+    }
+    const fileNames = new Set(entry.files.map((file) => file.shortPath));
+    for (const route of entry.routes) {
+      if (!fileNames.has(route.source)) {
+        errors.push(`${scope}/${entry.dir}: routes 引用不存在的文件「${route.source}」`);
+        continue;
+      }
+      for (const target of route.target) {
+        const key = skillKeyFromRouteTarget(target);
+        if (!target.startsWith('skills/') || !leafKeys.has(key)) {
+          errors.push(
+            `${scope}/${entry.dir}: routes 目标「${target}」不是已存在的叶技能（${route.source}）`,
+          );
+        }
+      }
+    }
+  };
+  for (const entry of assets.langDirAssets) {
+    check(entry, 'lang');
+  }
+  for (const entry of assets.sharedAssets) {
+    check(entry, 'shared');
+  }
+  if (errors.length > 0) {
+    throw new Error(
+      `manifest target 校验失败：发现 ${errors.length} 处问题，禁止安装。\n` +
+        errors.map((e) => `  - ${e}`).join('\n'),
     );
   }
 }
@@ -390,20 +510,23 @@ export async function copyPolarisSkillsForPlatform(
   assets: Assets,
   platformId: string,
 ): Promise<CopyStats> {
-  // 构建期校验：命中跨技能 ../ 引用、幽灵占位符或写死的宿主工具写法即阻断安装（防回归）。
+  // 构建期校验：target/routes 结构、跨技能 ../ 引用、幽灵占位符、写死的宿主工具写法，命中即阻断安装（防回归）。
+  validateManifestTargets(assets);
   await validateSkillAssetsNoCrossSkillParentRefs(assets);
 
   const jobs: CopyJob[] = [];
   const prefix = resolveSkillNamePrefix(skillsLayout);
   const toolCtx: HostContext = { platformId };
 
-  // Step 0：插件根公共内容
-  const sharedDirs = assets.sharedAssets.filter((asset) =>
-    ['hooks', 'scorers', 'templates', 'scripts'].includes(asset.dir),
-  );
-  for (const sharedDir of sharedDirs) {
+  // Step 0：target 为 skills/polaris/<rest> 的 shared 条目 → 插件根子路径
+  // （$PROGRAM$ 条目由程序化处理器直读源文件，不在此拷贝）
+  for (const sharedDir of assets.sharedAssets) {
+    const parsed = parseDirTargetSafe(sharedDir.target);
+    if (parsed?.kind !== 'plugin-root') {
+      continue;
+    }
     for (const file of sharedDir.files) {
-      const dest = path.join(polarisSkillsBaseDir, sharedDir.dir, file.shortPath);
+      const dest = path.join(polarisSkillsBaseDir, parsed.rest, file.shortPath);
       if (sharedDir.dir === 'templates' && file.shortPath.endsWith('.yaml')) {
         jobs.push(
           makeYamlTemplateCopyJob(
@@ -426,32 +549,24 @@ export async function copyPolarisSkillsForPlatform(
     }
   }
 
-  const contentDirs = assets.langDirAssets.filter((asset) =>
-    ['adapters', 'templates'].includes(asset.dir),
-  );
-  for (const contentDir of contentDirs) {
+  // Step 1：target 为 skills/polaris/<rest> 的语言条目 → 插件根子路径（adapters）
+  for (const contentDir of assets.langDirAssets) {
+    const parsed = parseDirTargetSafe(contentDir.target);
+    if (parsed?.kind !== 'plugin-root') {
+      continue;
+    }
     for (const file of contentDir.files) {
-      const dest = path.join(polarisSkillsBaseDir, contentDir.dir, file.shortPath);
-      if (contentDir.dir === 'templates' && file.shortPath.endsWith('.yaml')) {
-        jobs.push(
-          makeYamlTemplateCopyJob(
-            contentDir.dir,
-            file.fullPath,
-            dest,
-            overwrite,
-            !templateDropsComments(file.shortPath),
-          ),
-        );
-        continue;
-      }
+      const dest = path.join(polarisSkillsBaseDir, parsed.rest, file.shortPath);
       jobs.push(
         makePrefixedCopyJob(contentDir.dir, file.fullPath, dest, overwrite, prefix, toolCtx),
       );
     }
   }
 
-  // Step 1 + 2：按布局复制技能树
-  const skillAssets = assets.langDirAssets.filter((asset) => asset.dir === 'skills');
+  // Step 2：target 为 skills 的条目按布局复制技能树
+  const skillAssets = assets.langDirAssets.filter(
+    (asset) => parseDirTargetSafe(asset.target)?.kind === 'skills-tree',
+  );
   for (const skillAsset of skillAssets) {
     for (const skillFile of skillAsset.files) {
       if (shouldSkipSkillShortPath(skillFile.shortPath)) {
@@ -470,29 +585,47 @@ export async function copyPolarisSkillsForPlatform(
     }
   }
 
-  // Step 3：顶层 policies 注入每个叶技能
-  const policyAsset = assets.langDirAssets.find((asset) => asset.dir === 'policies');
-  if (policyAsset) {
-    for (const leaf of collectSkillLeafRoots(assets)) {
-      if (leaf.skill === 'subagent-probe' || leaf.skill === 'subagent-dispatch') {
-        continue;
+  // Step 3：target 含 {$SKILL$} 的条目逐叶技能注入
+  // routes 列出的文件仅按 routes 发；未列出的按目录级默认 target 全量分发（probe 技能维持现状硬排除）
+  const leaves = collectSkillLeafRoots(assets);
+  const leafIndex = new Map(leaves.map((leaf) => [leafKeyOf(leaf), leaf]));
+  for (const entry of assets.langDirAssets) {
+    const parsed = parseDirTargetSafe(entry.target);
+    if (parsed?.kind !== 'per-skill') {
+      continue;
+    }
+    const routed = new Map(entry.routes.map((route) => [route.source, route.target]));
+    for (const file of entry.files) {
+      const targets = routed.get(file.shortPath);
+      const destinations: SkillLeafRoot[] = [];
+      if (targets) {
+        // routes 覆写：仅发往显式目标（校验已保证技能存在，此处防御性跳过未知 key）
+        for (const target of targets) {
+          const leaf = leafIndex.get(skillKeyFromRouteTarget(target));
+          if (leaf) {
+            destinations.push(leaf);
+          }
+        }
+      } else {
+        for (const leaf of leaves) {
+          if (leaf.skill === 'subagent-probe' || leaf.skill === 'subagent-dispatch') {
+            continue;
+          }
+          destinations.push(leaf);
+        }
       }
-      const skillRoot = resolveInstalledSkillRoot(
-        polarisSkillsBaseDir,
-        platformSkillsDir,
-        skillsLayout,
-        leaf,
-      );
-      for (const policyFile of policyAsset.files) {
+      for (const leaf of destinations) {
+        const skillRoot = resolveInstalledSkillRoot(
+          polarisSkillsBaseDir,
+          platformSkillsDir,
+          skillsLayout,
+          leaf,
+        );
+        const dest = parsed.sub
+          ? path.join(skillRoot, parsed.sub, file.shortPath)
+          : path.join(skillRoot, file.shortPath);
         jobs.push(
-          makePrefixedCopyJob(
-            'skill_policy_inject',
-            policyFile.fullPath,
-            path.join(skillRoot, 'policies', policyFile.shortPath),
-            overwrite,
-            prefix,
-            toolCtx,
-          ),
+          makePrefixedCopyJob('skill_inject', file.fullPath, dest, overwrite, prefix, toolCtx),
         );
       }
     }

@@ -15,6 +15,7 @@ import {
   findSkillAssetRefViolations,
   resolveSkillNamePrefix,
   SKILL_NAME_PREFIX_PLACEHOLDER,
+  validateManifestTargets,
   validateSkillAssetsNoCrossSkillParentRefs,
 } from '../../src/core/platform/skills.js';
 import { readAssets, type Assets } from '../../src/core/assets/manifest.js';
@@ -173,6 +174,39 @@ describe('installPolarisForPlatform layout', () => {
       await expect(
         access(path.join(tmpDir, '.claude/skills/polaris/prototype/policies/decision-point.md')),
       ).rejects.toThrow();
+
+      // routes 覆写：hard-stops 仅 coding/build + testing/discovery；review-dispatch 仅 coding/tasks
+      await access(path.join(tmpDir, '.claude/skills/polaris/coding/build/policies/hard-stops.md'));
+      await access(
+        path.join(tmpDir, '.claude/skills/polaris/testing/discovery/policies/hard-stops.md'),
+      );
+      await expect(
+        access(path.join(tmpDir, '.claude/skills/polaris/coding/specify/policies/hard-stops.md')),
+      ).rejects.toThrow();
+      await access(
+        path.join(tmpDir, '.claude/skills/polaris/coding/tasks/policies/review-dispatch.md'),
+      );
+      await expect(
+        access(
+          path.join(tmpDir, '.claude/skills/polaris/coding/build/policies/review-dispatch.md'),
+        ),
+      ).rejects.toThrow();
+      await access(
+        path.join(tmpDir, '.claude/skills/polaris/constitution/policies/constitution-audit.md'),
+      );
+
+      // 未列入 routes 的文件走默认全量分发：decision-point 落到每个叶技能（probe 除外）
+      await access(
+        path.join(tmpDir, '.claude/skills/polaris/coding/retro/policies/decision-point.md'),
+      );
+      await access(
+        path.join(tmpDir, '.claude/skills/polaris/constitution/policies/decision-point.md'),
+      );
+      await expect(
+        access(
+          path.join(tmpDir, '.claude/skills/polaris/subagent-probe/policies/decision-point.md'),
+        ),
+      ).rejects.toThrow();
     },
   );
 
@@ -240,6 +274,14 @@ describe('installPolarisForPlatform layout', () => {
       await access(
         path.join(tmpDir, '.trae/skills/polaris-prototype-build/policies/decision-point.md'),
       );
+
+      // routes 覆写（flat）：risk-signals 仅 coding 的 build/intake/plan/ship/specify/verify
+      await access(
+        path.join(tmpDir, '.trae/skills/polaris-coding-intake/policies/risk-signals.md'),
+      );
+      await expect(
+        access(path.join(tmpDir, '.trae/skills/polaris-coding-design/policies/risk-signals.md')),
+      ).rejects.toThrow();
     },
   );
 });
@@ -350,14 +392,70 @@ describe('copyPolarisSkillsForPlatform', () => {
       expect(qoderFlow).toContain('询问工具：本宿主不提供，走文本降级模式');
     },
   );
+
+  it(
+    '注入落盘总数守恒：routes 覆写 + 默认全量分发（probe 除外）',
+    { timeout: INSTALL_TIMEOUT },
+    async () => {
+      const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-inject-count-'));
+      const asset = await readAssets('zh');
+      await copyPolarisSkillsForPlatform(
+        path.join(tmpDir, '.claude', 'skills', 'polaris'),
+        path.join(tmpDir, '.claude', 'skills'),
+        'nested',
+        true,
+        asset,
+        'claude',
+      );
+
+      // 期望值随资产动态推导：路由目标数 + 全量文件数 ×（叶技能数 − probe 2 个）
+      const skillsAsset = asset.langDirAssets.find((a) => a.dir === 'skills')!;
+      const leafKeys = new Set<string>();
+      for (const file of skillsAsset.files) {
+        const parsed = parseSkillAssetPath(file.shortPath);
+        if (parsed) {
+          leafKeys.add(parsed.family ? `${parsed.family}/${parsed.skill}` : parsed.skill);
+        }
+      }
+      const policyAsset = asset.langDirAssets.find((a) => a.dir === 'policies')!;
+      const routedCount = policyAsset.routes.reduce((sum, route) => sum + route.target.length, 0);
+      const fullCopyFiles = policyAsset.files.length - policyAsset.routes.length;
+      const expected = routedCount + fullCopyFiles * (leafKeys.size - 2);
+
+      const { readdir } = await import('node:fs/promises');
+      const topLevelNames = new Set(policyAsset.files.map((f) => f.shortPath));
+      let injected = 0;
+      const walk = async (dir: string): Promise<void> => {
+        for (const entry of await readdir(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            await walk(full);
+          } else if (
+            path.basename(path.dirname(full)) === 'policies' &&
+            topLevelNames.has(entry.name)
+          ) {
+            injected += 1;
+          }
+        }
+      };
+      await walk(path.join(tmpDir, '.claude', 'skills', 'polaris'));
+
+      expect(injected).toBe(expected);
+      // 当前资产快照：路由 14 + 全量 4 文件 × 34 技能 = 150（技能树变化时前一条守恒断言兜底）
+      expect(expected).toBe(150);
+    },
+  );
 });
 
 describe('validateSkillAssetsNoCrossSkillParentRefs', () => {
   function makeAssets(shortPath: string, fullPath: string): Assets {
     return {
-      langDirAssets: [{ dir: 'skills', files: [{ shortPath, fullPath }] }],
+      langDirAssets: [
+        { dir: 'skills', target: 'skills', routes: [], files: [{ shortPath, fullPath }] },
+      ],
       langFileAssets: [],
       sharedAssets: [],
+      sharedFileAssets: [],
     };
   }
 
@@ -556,17 +654,154 @@ describe('validateSkillAssetsNoCrossSkillParentRefs', () => {
 
     const assets: Assets = {
       langDirAssets: [
-        { dir: 'policies', files: [{ shortPath: 'hard-stops.md', fullPath: policyPath }] },
-        { dir: 'commands', files: [{ shortPath: 'flow.md', fullPath: commandPath }] },
+        {
+          dir: 'policies',
+          target: 'skills/{$SKILL$}/policies',
+          routes: [],
+          files: [{ shortPath: 'hard-stops.md', fullPath: policyPath }],
+        },
+        {
+          dir: 'commands',
+          target: 'commands',
+          routes: [],
+          files: [{ shortPath: 'flow.md', fullPath: commandPath }],
+        },
       ],
       langFileAssets: [],
       sharedAssets: [],
+      sharedFileAssets: [],
     };
     const violations = await findSkillAssetRefViolations(assets);
     expect(violations).toEqual([
       'hard-stops.md: 写死宿主工具写法 `AskUserQuestion`（改用统一工具名 + `{{TOOL:x}}` 占位符）',
       'flow.md: `{{TOOL:not_a_tool}}` 不是已登记的统一工具名',
     ]);
+  });
+});
+
+describe('validateManifestTargets', () => {
+  /** 构造最小 Assets：技能叶由 skills 条目文件推导（内容不参与 target 校验） */
+  function mkAssets(entries: Assets['langDirAssets']): Assets {
+    return { langDirAssets: entries, langFileAssets: [], sharedAssets: [], sharedFileAssets: [] };
+  }
+  const skillsLeaf = (leafPath: string): Assets['langDirAssets'][number] => ({
+    dir: 'skills',
+    target: 'skills',
+    routes: [],
+    files: [{ shortPath: `${leafPath}/SKILL.md`, fullPath: '/tmp/unused.md' }],
+  });
+
+  it('未知 target 模式抛错', () => {
+    const assets = mkAssets([{ ...skillsLeaf('coding/build'), target: 'templates/foo' }]);
+    expect(() => validateManifestTargets(assets)).toThrow(/无法识别的 manifest target/);
+  });
+
+  it('routes 不允许出现在非 {$SKILL$} 条目上', () => {
+    const assets = mkAssets([
+      skillsLeaf('coding/build'),
+      {
+        dir: 'adapters',
+        target: 'skills/polaris/adapters',
+        routes: [{ source: 'x.md', target: ['skills/coding/build'] }],
+        files: [],
+      },
+    ]);
+    expect(() => validateManifestTargets(assets)).toThrow(/允许 routes/);
+  });
+
+  it('routes 引用不存在的文件抛错', () => {
+    const assets = mkAssets([
+      skillsLeaf('coding/build'),
+      {
+        dir: 'policies',
+        target: 'skills/{$SKILL$}/policies',
+        routes: [{ source: 'nope.md', target: ['skills/coding/build'] }],
+        files: [{ shortPath: 'real.md', fullPath: '/tmp/real.md' }],
+      },
+    ]);
+    expect(() => validateManifestTargets(assets)).toThrow(/引用不存在的文件/);
+  });
+
+  it('routes 目标不是已存在的叶技能抛错（含缺 skills/ 前缀）', () => {
+    const assets = mkAssets([
+      skillsLeaf('coding/build'),
+      {
+        dir: 'policies',
+        target: 'skills/{$SKILL$}/policies',
+        routes: [
+          { source: 'real.md', target: ['skills/coding/nonexistent'] },
+          { source: 'real.md', target: ['coding/build'] },
+        ],
+        files: [{ shortPath: 'real.md', fullPath: '/tmp/real.md' }],
+      },
+    ]);
+    expect(() => validateManifestTargets(assets)).toThrow(/不是已存在的叶技能/);
+  });
+
+  it('当前 zh 真实资产通过 target 校验', async () => {
+    const asset = await readAssets('zh');
+    expect(() => validateManifestTargets(asset)).not.toThrow();
+  });
+
+  it('引用已路由但未发到本技能的注入文件被检出', async () => {
+    const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-route-cov-'));
+    const skillPath = path.join(tmpDir, 'SKILL.md');
+    const policyPath = path.join(tmpDir, 'hard-stops.md');
+    await writeFile(skillPath, '按 `./policies/hard-stops.md` 拦截\n', 'utf-8');
+    await writeFile(policyPath, '硬停止\n', 'utf-8');
+
+    const assets: Assets = {
+      langDirAssets: [
+        {
+          dir: 'skills',
+          target: 'skills',
+          routes: [],
+          files: [{ shortPath: 'coding/tweak/SKILL.md', fullPath: skillPath }],
+        },
+        {
+          dir: 'policies',
+          target: 'skills/{$SKILL$}/policies',
+          routes: [{ source: 'hard-stops.md', target: ['skills/coding/build'] }],
+          files: [{ shortPath: 'hard-stops.md', fullPath: policyPath }],
+        },
+      ],
+      langFileAssets: [],
+      sharedAssets: [],
+      sharedFileAssets: [],
+    };
+    const violations = await findSkillAssetRefViolations(assets);
+    expect(
+      violations.some((v) => v.includes('coding/tweak/SKILL.md') && v.includes('未路由到本技能')),
+    ).toBe(true);
+  });
+
+  it('引用未路由（默认全量分发）的注入文件不违规', async () => {
+    const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'polaris-route-ok-'));
+    const skillPath = path.join(tmpDir, 'SKILL.md');
+    const policyPath = path.join(tmpDir, 'hard-stops.md');
+    await writeFile(skillPath, '按 `./policies/hard-stops.md` 拦截\n', 'utf-8');
+    await writeFile(policyPath, '硬停止\n', 'utf-8');
+
+    const assets: Assets = {
+      langDirAssets: [
+        {
+          dir: 'skills',
+          target: 'skills',
+          routes: [],
+          files: [{ shortPath: 'coding/tweak/SKILL.md', fullPath: skillPath }],
+        },
+        {
+          dir: 'policies',
+          target: 'skills/{$SKILL$}/policies',
+          routes: [],
+          files: [{ shortPath: 'hard-stops.md', fullPath: policyPath }],
+        },
+      ],
+      langFileAssets: [],
+      sharedAssets: [],
+      sharedFileAssets: [],
+    };
+    expect(await findSkillAssetRefViolations(assets)).toEqual([]);
   });
 });
 

@@ -16,11 +16,22 @@ const projectRoot = path.resolve(__dirname, '../..');
 const assetsDir = path.join(projectRoot, 'assets');
 
 describe('manifest', () => {
-  it('reads asset manifest', async () => {
+  it('reads asset manifest（声明式 source/target 条目）', async () => {
     const manifest = await loadManifestConfig(assetsDir);
     expect(manifest.version).toBe('0.1.0');
-    expect(manifest.langContentDirs).toContain('skills');
+    expect(manifest.langContentDirs.map((entry) => entry.source)).toContain('skills');
+    expect(manifest.langContentDirs.find((entry) => entry.source === 'policies')?.target).toBe(
+      'skills/{$SKILL$}/policies',
+    );
     expect(manifest.ignoredFiles).toEqual(expect.arrayContaining(['README.md', '.DS_Store']));
+  });
+
+  it('readAssets 装配 policies 路由与 sharedFiles 声明', async () => {
+    const assets = await readAssets('zh');
+    const policies = assets.langDirAssets.find((a) => a.dir === 'policies');
+    expect(policies?.target).toBe('skills/{$SKILL$}/policies');
+    expect(policies?.routes.length).toBeGreaterThan(0);
+    expect(assets.sharedFileAssets.some((f) => f.shortPath === 'hooks.json')).toBe(true);
   });
 
   it('readAssets 收集 shared hooks 与 scripts', async () => {
@@ -53,11 +64,7 @@ describe('manifest', () => {
 
 describe('isIgnoredAssetPath', () => {
   it('精确 / basename / 目录树同名均命中', () => {
-    const ignored = normalizeIgnoredFiles([
-      'skills/README.md',
-      'skills/.DS_Store',
-      'README.md',
-    ]);
+    const ignored = normalizeIgnoredFiles(['skills/README.md', 'skills/.DS_Store', 'README.md']);
     expect(isIgnoredAssetPath('skills/README.md', ignored)).toBe(true);
     expect(isIgnoredAssetPath('skills/prd/README.md', ignored)).toBe(true);
     expect(isIgnoredAssetPath('skills/coding/design/.DS_Store', ignored)).toBe(true);
