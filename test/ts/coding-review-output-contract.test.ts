@@ -40,7 +40,7 @@ function section(content: string, start: string, end: string): string {
 
 describe('coding 评审报告直接落盘契约', () => {
   it('plan / design / tasks 技能版本按 minor 升级', async () => {
-    const expectedVersions = { plan: '0.10', design: '0.7', tasks: '0.9' };
+    const expectedVersions = { plan: '0.12', design: '0.7', tasks: '0.12' };
 
     for (const [skill, relativePath] of Object.entries(skillPaths)) {
       const content = await readAsset(relativePath);
@@ -60,7 +60,8 @@ describe('coding 评审报告直接落盘契约', () => {
         start: '#### 5.2 主审',
         end: '#### 5.3 同行评审',
         agent: 'openspec-artifact-review-agent',
-        report: 'plan-review-report.md',
+        // 报告名已从 openspec-artifact-review-report.md 改为 openspec-review-report.md
+        report: 'openspec-review-report.md',
         resultField: 'Verdict',
       },
       {
@@ -131,18 +132,22 @@ describe('coding 评审报告直接落盘契约', () => {
   it('plan 一次性禁止主代理写最终报告，分段保留跨段汇总例外', async () => {
     const content = await readAsset(skillPaths.plan);
     const review = section(content, '#### 5.2 主审', '#### 5.3 同行评审');
-    const once = section(review, '4. **派发（一次性）**', '5. **派发（分段');
-    const segmented = section(review, '5. **派发（分段', '6. **失败降级**');
-    const readback = section(review, '7. **回读校验与落盘边界**', '> 整体主审消化上限');
+    const once = section(review, '4.A **派发（一次性）**', '4.B **派发（分段');
+    const segmented = section(review, '4.B **派发（分段', '5. **失败降级**');
+    const readback = section(review, '6. **回读校验与落盘边界**', '主审回读校验通过');
 
     expect(once).toContain('由 `openspec-artifact-review-agent` 直接写入完整报告');
+    expect(once).toContain('openspec-review-report.md');
     expect(readback).toContain('**一次性**');
     expect(readback).toContain('报告只能由 `openspec-artifact-review-agent` 写入');
-    expect(segmented).toContain('主代理从三份报告提取 findings、合成最终 Verdict');
-    expect(segmented).toContain('plan-review-report.md');
-    expect(segmented).toContain('此最终汇总是主代理保留的落盘例外');
     expect(readback).toContain('**分段**');
-    expect(readback).toContain('不要求跨段 Verdict');
+    expect(readback).toContain('只核对该段 `change_id` / `Segment` 与本段 findings');
+    // 分段的跨段汇算是主代理唯一保留的落盘例外，报告名同一次性
+    expect(readback).toContain('主代理从三份报告提取 findings、合成最终 Verdict');
+    expect(readback).toContain('openspec/changes/<task_id>/reviews/openspec-review-report.md');
+    expect(readback).toContain('此最终汇总是主代理保留的落盘例外');
+    expect(segmented).toContain('openspec-review-report-<stage>.md');
+    expect(segmented).toContain('每段 SubAgent 只产出本段 findings，不产出跨段结论');
   });
 
   it('plan 批内审查由子代理落盘，有效回读后才写日志和计轮次', async () => {
@@ -154,7 +159,7 @@ describe('coding 评审报告直接落盘契约', () => {
     expect(dispatch.indexOf('mkdir -p')).toBeLessThan(dispatch.indexOf('load_skill'));
     expect(dispatch).toContain('`task_type`: `doc_review`');
     expect(dispatch).toContain(
-      'output_path: openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md',
+      'output_path: $WORK_ROOT/openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md',
     );
     expect(dispatch).toContain('由 `openspec-artifact-review-agent` 直接写入完整报告');
     expect(dispatch).toContain('除写入 `output_path` 指定的评审报告外');
@@ -315,7 +320,7 @@ describe('coding 评审报告直接落盘契约', () => {
 
     const env = {
       ...process.env,
-      WorkingDir: tmp,
+      workDir: tmp,
       Change: 't1',
       TemplateDir: path.join(tmp, 'tpl'),
       TasksLint: path.join(projectRoot, 'scripts/tasks-lint.mjs'),

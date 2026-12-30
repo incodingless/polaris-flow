@@ -8,8 +8,9 @@
  * 旧实现是 5 条硬编码的 `existsSync`（检查 `polaris.meta.yaml` / `polaris.record.yaml` /
  * `openspec/polaris.yaml` 等）。那些路径已失实，整块替换。
  */
-import type { InstallScope } from '../../core/assets/polaris-paths.js';
-import { loadPolarisConfig, type Languages } from '../../core/config/polaris-project-config.js';
+import type { InstallScope } from '../../core/domain/types.js';
+import { DEFAULT_LANGUAGE } from '../../core/domain/languages.js';
+import { loadPolarisConfig, type Languages } from '../../core/config/project-config.js';
 import { runDiagnostics, type DiagnosticStatus } from '../../core/doctor.js';
 
 export type CheckStatus = 'ok' | 'warn' | 'error';
@@ -43,10 +44,10 @@ async function resolveCheckContext(projectRoot: string): Promise<{
     const config = await loadPolarisConfig(projectRoot);
     return {
       scope: config?.scope === 'global' ? 'global' : 'project',
-      lang: config?.language ?? 'zh',
+      lang: config?.language ?? DEFAULT_LANGUAGE,
     };
   } catch {
-    return { scope: 'project', lang: 'zh' };
+    return { scope: 'project', lang: DEFAULT_LANGUAGE };
   }
 }
 

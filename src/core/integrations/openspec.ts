@@ -3,37 +3,20 @@
  * 负责全局 npm 安装、旧本地安装清理及按平台执行 openspec init。
  * `--tools` 使用 openspecToolId；落盘目标以 Platform.contextDir / skillsDir / commandsDir 为准。
  */
+import type { InstallScope } from '../domain/types.js';
 import { execFileSync } from 'child_process';
 import fs from 'fs';
 import { rm, readdir, stat } from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { PLATFORMS, type Platform, getPlatformContextDir } from '../platform/platforms.js';
-import { printCommandErrorDetails } from '../command-error.js';
+import { printCommandErrorDetails } from '../../utils/command-error.js';
 import { copyDirContents, copyFile, ensureDir, fileExists } from '../../utils/file-system.js';
 import { readJsonObjectOrEmpty } from '../../utils/json-io.js';
-import {
-  getNodeToolExecutable,
-  resolveCliExecutable,
-  resolveCliInstallTarget,
-} from '../deps/npm.js';
-import { getBaseDir } from './detect.js';
-import {
-  dependencyMinVersion,
-  dependencyPackageName,
-  dependencyRepo,
-  dependencyTimeoutMs,
-  requireDependency,
-  toRepoUrl,
-} from '../deps/registry.js';
-import { resolveInstallChannelConfig } from '../install/channels.js';
-import {
-  buildNpmGlobalInstallArgs,
-  installCliFromGitRepo,
-  installCliFromLocalDir,
-} from '../install/cli-installer.js';
-
-import type { InstallScope } from '../config/polaris-project-config.js';
+import { resolveCliExecutable } from '../deps/npm.js';
+import { getBaseDir } from '../platform/detect.js';
+import type { InstallChannelConfig } from '../deps/channels.js';
+import { ensureCliTool } from '../deps/cli-tool.js';
 
 /** OpenSpec CLI 认可的 tool id 集合 */
 const VALID_TOOL_IDS = new Set(PLATFORMS.map((p) => p.openspecToolId));
@@ -59,11 +42,9 @@ const ALL_OPENSPEC_WORKFLOWS = [
   'bulk-archive',
   'verify',
   'onboard',
+  // openspec 2.4+ 新增；缺了会在 init 输出里提示 "1 more workflow is available"
+  'update',
 ] as const;
-
-function getNpmExecutable(platform: NodeJS.Platform = process.platform): string {
-  return getNodeToolExecutable('npm', platform);
-}
 
 /** 返回 OpenSpec CLI 对某 toolId 写入的原生 context 目录（如 trae → `.trae`） */
 function getOpenSpecNativeContextDir(toolId: string): string {
@@ -73,6 +54,11 @@ function getOpenSpecNativeContextDir(toolId: string): string {
 /**
  * 构造 `openspec init` 调用参数。
  * `toolIds` 仅为 CLI `--tools` 值，不决定 polaris 平台落盘目录。
+ *
+ * `--scope project` 为固定值：openspec 2.4+ 缺省把 skills 装到 `~/.agents/skills/`
+ * （机器级共享，polaris 迁移 / 探测 / 清理体系的盲区）；显式声明 project 后 skills
+ * 落到 `[path]`（project→项目内、global→主目录）的平台原生目录，迁移逻辑得以恢复。
+ * 旧版 CLI 不认该参数时由 installOpenSpec 降级重试。
  */
 function buildOpenSpecInitInvocation(
   projectPath: string,
@@ -80,9 +66,13 @@ function buildOpenSpecInitInvocation(
   scope: InstallScope,
   homeDir = os.homedir(),
   includeProfileFlag = true,
+  includeScopeFlag = true,
 ): { command: string; args: string[] } {
   const targetPath = scope === 'global' ? homeDir : projectPath;
   const args = ['init', targetPath, '--tools', toolIds.join(',')];
+  if (includeScopeFlag) {
+    args.push('--scope', 'project');
+  }
   if (includeProfileFlag) {
     args.push('--profile', 'custom');
   }
@@ -202,13 +192,6 @@ function isCommandAvailable(command: string): boolean {
   return resolveCliExecutable(command) !== null;
 }
 
-function buildOpenSpecCliInstallArgs(registry?: string, prefix?: string): string[] {
-  // CLI 工具始终全局安装，避免在目标项目目录产生 node_modules；
-  // 全局目录不可写时 prefix 指向 ~/.polaris/cli（用户级安装）
-  const pkg = dependencyPackageName(requireDependency('openspec'));
-  return buildNpmGlobalInstallArgs(`${pkg}@latest`, registry, prefix);
-}
-
 /** 清理旧版 init 在目标项目误装的本地 OpenSpec CLI 产物 */
 async function cleanupLegacyLocalOpenSpecInstall(projectPath: string): Promise<void> {
   const openspecModulePath = path.join(projectPath, 'node_modules', '@fission-ai', 'openspec');
@@ -252,106 +235,28 @@ async function cleanupLegacyLocalOpenSpecInstall(projectPath: string): Promise<v
 }
 
 /**
- * 判断是否需要真正执行一次全局安装（纯函数，便于单测）。
- *
- * - 不负责安装（`shouldInstall=false`）：已装即 `ready`，否则 `missing`
- * - 已装且不要求升级：`ready`，跳过全局重装——项目侧初始化由调用方继续执行
- * - 其余：才走 npm → git → 本地三条通道装/升级
- *
- * 与 codegraph 的 `ensureCodegraphCli` 保持同一语义：init 不因「机器上早就有 CLI」
- * 而每次重装全局包，升级只在 `polaris update`（显式 `upgrade=true`）时发生。
- */
-function resolveOpenSpecCliAction(
-  alreadyInstalled: boolean,
-  shouldInstall: boolean,
-  upgrade: boolean,
-): 'ready' | 'missing' | 'install' {
-  if (!shouldInstall) return alreadyInstalled ? 'ready' : 'missing';
-  if (alreadyInstalled && !upgrade) return 'ready';
-  return 'install';
-}
-
-/**
- * 确保 OpenSpec CLI 可用。
+ * 确保 OpenSpec CLI 可用：三通道编排（npm → git 镜像 → 本地目录）在 `ensureCliTool`
+ * （core/deps/cli-tool.ts），本函数只做 openspec 语义的返回值映射：
+ * - 'ready'：可执行路径已解析（已装未升级 / 刚装上）
+ * - 'missing'：shouldInstall=false 且机器上没有（init 未选中该组件）
+ * - 'failed'：要求安装/升级但三条通道都没成（升级失败即使旧 CLI 在也报 failed）
+ * @param channel 安装通道配置（必填，调用方 resolve 一次后贯穿传入）
  * @param upgrade 为 true 时即使已安装也执行一次全局升级（`polaris update` 用）
  */
 async function ensureOpenSpecCli(
+  channel: InstallChannelConfig,
   shouldInstall = true,
   upgrade = false,
 ): Promise<'ready' | 'missing' | 'failed'> {
-  const alreadyInstalled = isCommandAvailable('openspec');
-  const action = resolveOpenSpecCliAction(alreadyInstalled, shouldInstall, upgrade);
-  if (action !== 'install') return action;
-  const label = alreadyInstalled ? 'Upgrading' : 'Installing';
-  console.warn(`    ${label} OpenSpec CLI (global)...`);
-
-  // 全局目录不可写时改装到用户目录，不要求 sudo（sudo 装出来的文件属主是 root）
-  const target = resolveCliInstallTarget();
-  if (target.kind === 'user') {
-    console.warn(`    ↳ 全局目录不可写，改装用户目录: ${target.prefix}/bin`);
-  }
-
-  const spec = requireDependency('openspec');
-  const channel = await resolveInstallChannelConfig();
-
-  // --- 1. npm 通道 ---
-  try {
-    execFileSync(
-      getNpmExecutable(),
-      buildOpenSpecCliInstallArgs(channel.npmRegistry, target.prefix),
-      {
-        stdio: 'inherit',
-        timeout: dependencyTimeoutMs(spec),
-        shell: process.platform === 'win32',
-      },
-    );
-    if (isCommandAvailable('openspec')) {
-      return 'ready';
-    }
-  } catch (error) {
-    console.warn(`    OpenSpec npm 安装失败，回退 git 镜像通道...`);
-    printCommandErrorDetails(error);
-  }
-
-  // --- 2. git 镜像通道 ---
-  const repo = dependencyRepo(spec);
-  if (repo) {
-    console.warn(`    ↳ git 镜像通道: ${repo} ...`);
-    const ok = await installCliFromGitRepo(
-      toRepoUrl(repo),
-      dependencyMinVersion(spec),
-      channel.githubMirror,
-      channel.npmRegistry,
-      target.prefix,
-    );
-    if (ok && isCommandAvailable('openspec')) {
-      return 'ready';
-    }
-  }
-
-  // --- 3. 本地目录通道 ---
-  const localPath = channel.localPaths.openspec;
-  if (localPath) {
-    if (!(await fileExists(localPath))) {
-      console.warn(`    ↳ 本地目录不存在: ${localPath}`);
-    } else {
-      console.warn(`    ↳ 本地目录通道: ${localPath} ...`);
-      const ok = installCliFromLocalDir(localPath, channel.npmRegistry, target.prefix);
-      if (ok && isCommandAvailable('openspec')) {
-        return 'ready';
-      }
-    }
-  }
-
-  // 三条通道都没装成。已装且未要求升级的情况在前面就返回 ready 了，走到这里必然是
-  // 「没装过」或「要求升级但升级失败」——后者不能当成功，否则 update 会把没装上的新版本
-  // 写进 lock，下次比对判 up-to-date，升级永远不再重试。
-  if (alreadyInstalled) {
-    console.warn('    OpenSpec upgrade failed, keeping the installed version');
-  } else {
-    console.error('    Failed to install OpenSpec CLI');
-  }
-  return 'failed';
+  const command = await ensureCliTool({
+    id: 'openspec',
+    bin: 'openspec',
+    channel,
+    shouldInstall,
+    upgrade,
+  });
+  if (command) return 'ready';
+  return shouldInstall ? 'failed' : 'missing';
 }
 
 /** 判断是否为 OpenSpec 技能目录名 */
@@ -459,6 +364,7 @@ async function relocateOpenSpecToPlatformDirs(
 /**
  * 按 polaris 平台列表安装 OpenSpec：CLI 用 openspecToolId，落盘对齐 Platform 目录配置。
  *
+ * @param channel 安装通道配置（必填，调用方 resolve 一次后贯穿传入）
  * @param upgradeCli 为 true 时即使 CLI 已装也重拉 @latest（`polaris update` 用）；
  *   init 传 false —— 已装即视为就绪，只做项目侧初始化
  */
@@ -466,6 +372,7 @@ async function installOpenSpec(
   projectPath: string,
   platforms: Platform[],
   scope: InstallScope,
+  channel: InstallChannelConfig,
   shouldInstallCli = true,
   upgradeCli = false,
 ): Promise<'installed' | 'failed' | 'skipped'> {
@@ -475,7 +382,7 @@ async function installOpenSpec(
 
   await cleanupLegacyLocalOpenSpecInstall(projectPath);
 
-  const cliStatus = await ensureOpenSpecCli(shouldInstallCli, upgradeCli);
+  const cliStatus = await ensureOpenSpecCli(channel, shouldInstallCli, upgradeCli);
   if (cliStatus === 'failed') {
     // 升级失败但既有 CLI 可用时，ensureOpenSpecCli 已说明，这里不再重复报「未安装」
     if (!isCommandAvailable('openspec')) {
@@ -508,35 +415,40 @@ async function installOpenSpec(
 
     configBackup = writeAllWorkflowsToDefaultConfig();
 
-    const invocation = buildOpenSpecInitInvocation(projectPath, toolIds, scope);
-    try {
-      execFileSync(invocation.command, invocation.args, {
-        cwd: projectPath,
-        env: openspecEnv.env,
-        stdio: ['inherit', 'inherit', 'pipe'],
-        timeout: 120_000,
-        shell: process.platform === 'win32',
-      });
-    } catch (firstError) {
-      const stderrText = (firstError as { stderr?: Buffer }).stderr?.toString() ?? '';
-      if (stderrText.includes('unknown option') && stderrText.includes('--profile')) {
-        console.warn('    OpenSpec does not support --profile flag, retrying without it...');
-        const fallbackInvocation = buildOpenSpecInitInvocation(
-          projectPath,
-          toolIds,
-          scope,
-          os.homedir(),
-          false,
-        );
-        execFileSync(fallbackInvocation.command, fallbackInvocation.args, {
+    // 旧版 CLI 可能不认 --scope / --profile：commander 一次只报第一个 unknown option，
+    // 按 stderr 逐级降级重试，直到成功、无可降级参数（抛回）或非参数错误（抛回）
+    let includeScope = true;
+    let includeProfile = true;
+    for (;;) {
+      const invocation = buildOpenSpecInitInvocation(
+        projectPath,
+        toolIds,
+        scope,
+        os.homedir(),
+        includeProfile,
+        includeScope,
+      );
+      try {
+        execFileSync(invocation.command, invocation.args, {
           cwd: projectPath,
           env: openspecEnv.env,
-          stdio: 'inherit',
+          stdio: ['inherit', 'inherit', 'pipe'],
           timeout: 120_000,
           shell: process.platform === 'win32',
         });
-      } else {
-        throw firstError;
+        break;
+      } catch (error) {
+        const stderrText = (error as { stderr?: Buffer }).stderr?.toString() ?? '';
+        if (!stderrText.includes('unknown option')) throw error;
+        if (includeScope && stderrText.includes('--scope')) {
+          includeScope = false;
+          console.warn('    OpenSpec does not support --scope flag, retrying without it...');
+        } else if (includeProfile && stderrText.includes('--profile')) {
+          includeProfile = false;
+          console.warn('    OpenSpec does not support --profile flag, retrying without it...');
+        } else {
+          throw error;
+        }
       }
     }
 
@@ -559,10 +471,7 @@ export {
   installOpenSpec,
   ensureOpenSpecCli,
   isCommandAvailable,
-  resolveOpenSpecCliAction,
   buildOpenSpecInitInvocation,
-  buildOpenSpecCliInstallArgs,
-  getNpmExecutable,
   getOpenSpecNativeContextDir,
   relocateOpenSpecToPlatformDirs,
 };

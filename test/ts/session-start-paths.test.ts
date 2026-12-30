@@ -10,9 +10,9 @@ import {
   formatSessionPathContext,
   toSessionRuntimeEnv,
   writeSessionSubagentProbeCache,
-} from '../../src/commands/hooks/session-start.js';
+} from '../../src/core/hooks/session-start.js';
 import type { SessionStartPaths } from '../../src/core/hooks/session-start.js';
-import { getSubagentProbeCachePath } from '../../src/core/assets/polaris-paths.js';
+import { getSubagentProbeCachePath } from '../../src/core/config/polaris-paths.js';
 
 describe('SessionStart path injection mapping', () => {
   const corePaths: SessionStartPaths = {
@@ -21,11 +21,13 @@ describe('SessionStart path injection mapping', () => {
     pluginRoot: path.join(path.resolve('/tmp/proj'), '.trae', 'skills', 'polaris'),
     skillsRoot: path.join(path.resolve('/tmp/proj'), '.trae', 'skills'),
     contextDir: '.trae',
+    workDirs: { t1: path.resolve('/tmp/proj/.worktree/t1') },
   };
 
   it('toSessionRuntimeEnv 不拼接路径，只映射字段名，并附带能力与缓存路径', () => {
     const env = toSessionRuntimeEnv(corePaths);
     expect(env.REPO_ROOT).toBe(corePaths.repoRoot);
+    expect(env.WORK_DIRS).toBe(JSON.stringify(corePaths.workDirs));
     expect(env.PLATFORM_ID).toBe(corePaths.platformId);
     expect(env.PLUGIN_ROOT).toBe(corePaths.pluginRoot);
     expect(env.SKILLS_ROOT).toBe(corePaths.skillsRoot);
@@ -66,6 +68,7 @@ describe('SessionStart path injection mapping', () => {
     });
     expect(text).toContain('PLATFORM_ID=trae');
     expect(text).toContain('PLUGIN_ROOT=');
+    expect(text).toContain(`WORK_DIRS=${env.WORK_DIRS}`);
     expect(text).toContain(`SKILLS_ROOT=${env.SKILLS_ROOT}`);
     expect(text).toContain('SKILLS_LAYOUT=flat');
     expect(text).toContain('.trae');
@@ -75,10 +78,10 @@ describe('SessionStart path injection mapping', () => {
     expect(text).toContain('ASK_TOOL_NAME=AskUserQuestion');
     expect(text).toContain(`SUBAGENT_PROBE_CACHE=${env.SUBAGENT_PROBE_CACHE}`);
     expect(text).toContain('subagent_agents_summary=count=2; ids=a,b');
-  // expect(text).toMatch(/prefer that cache/i);
+    // expect(text).toMatch(/prefer that cache/i);
     // 路径解析规则：SKILL.md 内 ./ 引用的解析锚点
-  // expect(text).toContain('Path resolution rules:');
-  //  expect(text).toMatch(/resolves against that SKILL\.md's own directory/i);
+    // expect(text).toContain('Path resolution rules:');
+    //  expect(text).toMatch(/resolves against that SKILL\.md's own directory/i);
     expect(text).toContain('${SKILLS_ROOT}/<skill-name>');
   });
 

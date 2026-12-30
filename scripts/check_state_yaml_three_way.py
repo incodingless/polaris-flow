@@ -18,8 +18,17 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = REPO_ROOT / "assets/shared/templates/state.example.yaml"
-TS_TASK_STATE = REPO_ROOT / "src/core/config/task-state.ts"
+TS_TASK_STATE = REPO_ROOT / "src/core/runtime/tasks/task-state.ts"
+# 类型定义文件（4.5 拆分后 TaskState 及其子段类型所在）；不存在时忽略（兼容旧布局）
+TS_TASK_STATE_TYPES = REPO_ROOT / "src/core/runtime/tasks/task-state-types.ts"
 CODING_DIR = REPO_ROOT / "assets/zh/skills/coding"
+
+def load_ts_text() -> str:
+    """TS 扫描源：task-state.ts（RMW 实现）+ task-state-types.ts（类型定义）拼接文本"""
+    text = TS_TASK_STATE.read_text(encoding="utf-8")
+    if TS_TASK_STATE_TYPES.exists():
+        text += "\n" + TS_TASK_STATE_TYPES.read_text(encoding="utf-8")
+    return text
 
 # ---------- 工具函数 ----------
 
@@ -32,7 +41,7 @@ def parse_simple_yaml_top_keys(yaml_path: Path):
     nested_workflow = set()
     in_runtime = False
     in_workflow = False
-    cur_workflow_sub = None  # 'tweak' | 'normal' | None
+    cur_workflow_sub = None  # workflow 下的嵌套子块（mode_change）
     for raw in text.splitlines():
         # 跳过注释和空行
         stripped = raw.strip()
@@ -76,12 +85,11 @@ def parse_simple_yaml_top_keys(yaml_path: Path):
 
 
 def parse_ts_runtime_subfield_map(ts_path: Path):
-    """从 task-state.ts 提取每个 TaskRuntimeState 子段（TaskRuntimeSpecifyState 等）的字段集合
+    """从 task-state（+task-state-types）提取每个 TaskRuntimeState 子段（TaskRuntimeSpecifyState 等）的字段集合
     返回 dict: {seg_name: set(fields)}"""
-    text = ts_path.read_text(encoding="utf-8")
+    text = load_ts_text()
     sub_types = {
         "specify": "TaskRuntimeSpecifyState",
-        "propose": "TaskRuntimeProposeState",
         "design": "TaskRuntimeDesignState",
         "plan": "TaskRuntimePlanState",
         "tasks": "TaskRuntimeTasksState",
@@ -102,8 +110,8 @@ def parse_ts_runtime_subfield_map(ts_path: Path):
 
 
 def parse_ts_workflow_fields(ts_path: Path):
-    """从 task-state.ts 提取扁平 TaskWorkflowState 的字段集合"""
-    text = ts_path.read_text(encoding="utf-8")
+    """从 task-state（+task-state-types）提取扁平 TaskWorkflowState 的字段集合"""
+    text = load_ts_text()
     m = re.search(r"export\s+type\s+TaskWorkflowState\s*=\s*\{([\s\S]*?)\n\}", text)
     if not m:
         return set()
@@ -111,8 +119,8 @@ def parse_ts_workflow_fields(ts_path: Path):
 
 
 def parse_ts_top_fields(ts_path: Path):
-    """从 task-state.ts 提取 TaskState 顶层字段"""
-    text = ts_path.read_text(encoding="utf-8")
+    """从 task-state（+task-state-types）提取 TaskState 顶层字段"""
+    text = load_ts_text()
     m = re.search(r"export\s+interface\s+TaskState\s*\{([\s\S]*?)\n\}", text)
     if not m:
         return set()
@@ -224,7 +232,10 @@ def main():
     for seg, sub in skill_workflow:
         if not sub:
             continue
-        # workflow 已扁平，两段路径（workflow.tweak.signals）一律是旧结构残留
+        # workflow.mode_change.{before,after,reason} 是合法的两段引用（嵌套子块，模板/TS 已定义）
+        if seg == "mode_change" and sub in {"before", "after", "reason"}:
+            continue
+        # 其余两段路径一律非法（workflow 的唯一嵌套子块是 mode_change）
         bad_workflow.append(f"{seg}.{sub}")
     if bad_workflow:
         print(f"❌ 技能 workflow.{sorted(bad_workflow)[:8]} 不在模板/TS（共 {len(bad_workflow)} 条）")

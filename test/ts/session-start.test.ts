@@ -12,6 +12,7 @@ import {
   createSessionId,
   injectReviewAgentModel,
   resolveReviewAgentModel,
+  resolveSessionWorkDirs,
   runSessionStart,
 } from '../../src/core/hooks/session-start.js';
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
@@ -213,6 +214,7 @@ describe('runSessionStart', () => {
       pluginRoot: path.posix.join(path.resolve(tmp), '.claude', 'skills', 'polaris'),
       skillsRoot: path.posix.join(path.resolve(tmp), '.claude', 'skills'),
       contextDir: '.claude',
+      workDirs: {},
       hostForm: null,
     });
   });
@@ -252,7 +254,75 @@ describe('runSessionStart', () => {
       pluginRoot: path.posix.join(path.resolve(tmp), '.claude', 'skills', 'polaris'),
       skillsRoot: path.posix.join(path.resolve(tmp), '.claude', 'skills'),
       contextDir: '.claude',
+      workDirs: {},
       hostForm: null,
     });
+  });
+});
+
+describe('resolveSessionWorkDirs', () => {
+  /** 直接写 workflow.yaml 游标文本 */
+  async function writeWorkflow(tmp: string, body: string): Promise<void> {
+    await writeFile(path.join(tmp, '.polaris', 'workflow.yaml'), body, 'utf-8');
+  }
+
+  /** 单条游标条目 */
+  const entry = (taskId: string, worktreePath: string): string =>
+    [
+      `  - task_id: ${taskId}`,
+      `    worktree_path: ${worktreePath}`,
+      `    started_at: '2026-12-19T00:00:00+08:00'`,
+    ].join('\n');
+
+  const lists = (coding: string): string =>
+    [
+      'coding_tasks:',
+      coding,
+      'requirement_tasks: []',
+      'testcase_tasks: []',
+      'prototype_tasks: []',
+      'debug_tasks: []',
+    ].join('\n');
+
+  it('无 workflow.yaml / 无在途任务 → 空 map', async () => {
+    const tmp = await makeProject();
+    expect(await resolveSessionWorkDirs(tmp)).toEqual({});
+  });
+
+  it('启用 worktree 的任务 → worktree 根；主仓任务 → 主仓根', async () => {
+    const tmp = await makeProject();
+    const wt = path.join(tmp, '.worktree', 't1');
+    await writeWorkflow(tmp, lists(entry('t1', wt) + '\n' + entry('t2', '')));
+    expect(await resolveSessionWorkDirs(tmp)).toEqual({
+      t1: wt,
+      t2: path.resolve(tmp),
+    });
+  });
+
+  it('跨 kind 任务一并收集', async () => {
+    const tmp = await makeProject();
+    const wt = path.join(tmp, '.worktree', 'd1');
+    await writeWorkflow(
+      tmp,
+      [
+        'coding_tasks:',
+        entry('t1', ''),
+        'requirement_tasks: []',
+        'testcase_tasks: []',
+        'prototype_tasks: []',
+        'debug_tasks:',
+        entry('d1', wt),
+      ].join('\n'),
+    );
+    expect(await resolveSessionWorkDirs(tmp)).toEqual({
+      t1: path.resolve(tmp),
+      d1: wt,
+    });
+  });
+
+  it('workflow.yaml 解析失败 → 空 map（非致命）', async () => {
+    const tmp = await makeProject();
+    await writeWorkflow(tmp, 'coding_tasks: [oops');
+    expect(await resolveSessionWorkDirs(tmp)).toEqual({});
   });
 });

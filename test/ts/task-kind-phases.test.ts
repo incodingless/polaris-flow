@@ -37,8 +37,8 @@ import {
   skillForPhase,
   writablePhaseList,
   type TaskKindLayout,
-} from '../../src/core/config/task-kind-layout.js';
-import { WORKFLOW_TASK_KINDS } from '../../src/core/config/workflow-state.js';
+} from '../../src/core/runtime/tasks/task-kind-layout.js';
+import { WORKFLOW_TASK_KINDS } from '../../src/core/config/workflow-yaml-config.js';
 import { getTaskStateTemplateSrc } from '../../src/core/assets/manifest.js';
 
 /** 契约 §五 的 phase 序列（主序列，不含旁路） */
@@ -93,7 +93,7 @@ describe('debug 族是三阶段（2026-09-17 合并）', () => {
   it('initialPhase 是 diagnose，且 initPatches 写 runtime.diagnose.*', () => {
     const debug = getTaskKindLayout('debug');
     expect(debug.initialPhase).toBe('diagnose');
-    expect(debug.initPatches.phase).toBe('diagnose');
+    expect(debug.initPatches['workflow.phase']).toBe('diagnose');
     expect(Object.keys(debug.initPatches)).toContain('runtime.diagnose.status');
     expect(Object.keys(debug.initPatches)).toContain('runtime.diagnose.started_at');
     // 六段时代遗留不得残留
@@ -398,14 +398,15 @@ describe('state 模板的阶段注释是单一表的镜像（A 案 G4）', () =>
    * 漏项比错值更隐蔽：读注释的人会以为某阶段不存在。
    */
   /**
-   * 取**顶格 `phase:` 上方最近的一条**「可选值 / 当前阶段」注释。
+   * 取 **`phase:`（workflow 节点内的游标）上方最近的一条**「可选值 / 当前阶段」注释。
    *
    * 不能简单地找第一条 `# 可选值:` —— 模板里 `language` 字段也有一条
    * （`en-英文 | zh-中文`），第一条匹配会解析出 `en` 这种假值。
+   * phase 游标已收编进 `workflow:` 节点（缩进两格），故匹配缩进后的 `phase:`。
    */
   function parsePhaseCodes(text: string): string[] {
     const lines = text.split('\n');
-    const phaseIdx = lines.findIndex((l) => /^phase:/.test(l));
+    const phaseIdx = lines.findIndex((l) => /^\s*phase:/.test(l));
     if (phaseIdx < 0) return [];
     for (let i = phaseIdx - 1; i >= 0; i--) {
       const line = lines[i]!;

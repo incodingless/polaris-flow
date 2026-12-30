@@ -18,7 +18,7 @@ create_time: "2026-06-25T02:05:29.066Z"
 task_id: ""
 
 # 任务类型（draft 扫描过滤用）
-kind: requirement
+task_kind: requirement
 
 # 需求名称
 req_name: ""
@@ -29,9 +29,13 @@ req_name_cn: ""
 # 需求编号前缀
 req_prefix: ""
 
-# 阶段
-# 可选值: idle-空闲 | discovery-澄清 | draft-草稿 | refine-完善 | ship-交付
-phase: idle
+####################
+# 工作流配置
+####################
+workflow:
+  # 阶段
+  # 可选值: idle-空闲 | discovery-澄清 | draft-草稿 | refine-完善 | ship-交付
+  phase: idle
 
 ####################
 # 产物信息 （运行态产物）
@@ -122,19 +126,3 @@ ship:
   # 同步状态
   # 可选值: synced-同步 | partial_failure-部分失败 | skipped_no_source-跳过无源 | skipped_worktree_retained-跳过工作树保留 | deferred_archive_conflict-延迟归档冲突 | n/a-未执行
   harness_sync: ""
-
-  # 归档目录
-  # 可选值: .polaris/archive/<change_id>（运行态快照；叙事随 openspec archive）
-  archive_dir: ""
-
-  # 归档状态
-  # 可选值: archived-归档 | deferred-延迟 | skipped-跳过 | failed-失败
-  archive: ""
-
-  # 归档路径
-  # 可选值: openspec/changes/<change_id>/archive.md
-  archive_path: ""
-
-  # 归档错误
-  # 可选值: 错误信息
-  archive_error: ""

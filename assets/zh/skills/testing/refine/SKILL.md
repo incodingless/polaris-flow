@@ -11,7 +11,7 @@ version: 0.3
 2. ❌ 禁止编造性能阈值——PRD 未声明指标时记入待确认清单并不做该项
 3. ❌ 禁止复制安全清单内容——只按技能名引用 `polaris{{SKN_SPR}}maintance{{SKN_SPR}}codereview` 的 `references/security-checklist.md`
 4. ❌ 禁止在本族内定义测试**执行**口径（探测 / 判定 / 覆盖率 / 基线）——唯一源在 `polaris{{SKN_SPR}}coding{{SKN_SPR}}verify`
-5. ❌ 禁止跳过 Step 6：**未派发评审、或评审未清零 Critical（阻塞级）时，不得推进 `phase=ship`**
+5. ❌ 禁止跳过 Step 6：**未派发评审、或评审未清零 Critical（阻塞级）时，不得推进 `workflow.phase=ship`**
 6. ❌ 禁止在评审前留未落盘的缺口——功能用例集与三类增量**均已落盘**才允许开始评审
 </HARD-STOP>
 
@@ -208,7 +208,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 2. 四份用例产物**均已落盘**（Step 5 完整性核对通过）；
 3. 独立评审**已实际执行**（subagent 或标注了降级的 inline），`testcase-review-report.md` 已落盘；
 4. 评审结论已判定：**Critical 清零**，或已有用户显式的风险接受记录；
-5. `state.yaml` 已推进 `phase=ship` 且 `refine.status=completed`，并写入 `refine.review_*`。
+5. `state.yaml` 已推进 `workflow.phase=ship` 且 `refine.status=completed`，并写入 `refine.review_*`。
 
 未同时满足五条，不得宣告本阶段完成。
 

@@ -7,34 +7,34 @@ import os from 'os';
 import path from 'path';
 
 import {
-  buildOpenSpecCliInstallArgs,
   buildOpenSpecInitInvocation,
   ensureOpenSpecCli,
   getOpenSpecNativeContextDir,
   relocateOpenSpecToPlatformDirs,
-  resolveOpenSpecCliAction,
 } from '../../src/core/integrations/openspec.js';
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
 
 /**
  * 三条获取通道全部换成桩：npm 通道按参数判定失败，git / 本地目录通道直接返回失败。
  * 唯一自变量是 `resolveCliExecutable`——它代表「机器上是否已有 CLI」。
+ * 通道配置不再由安装器内部 resolve，由调用方必填传入（见 AcquireContext.channel）。
  */
 const {
   execFileSyncMock,
   resolveCliExecutableMock,
   resolveCliInstallTargetMock,
-  channelConfigMock,
   gitChannelMock,
   localChannelMock,
 } = vi.hoisted(() => ({
   execFileSyncMock: vi.fn(),
   resolveCliExecutableMock: vi.fn(),
   resolveCliInstallTargetMock: vi.fn(),
-  channelConfigMock: vi.fn(),
   gitChannelMock: vi.fn(),
   localChannelMock: vi.fn(),
 }));
+
+/** 测试用的空通道配置：ensureOpenSpecCli 必填首参 */
+const CHANNEL = { localPaths: {} } as const;
 
 vi.mock('child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('child_process')>();
@@ -50,13 +50,8 @@ vi.mock('../../src/core/deps/npm.js', async (importOriginal) => {
   };
 });
 
-vi.mock('../../src/core/install/channels.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/core/install/channels.js')>();
-  return { ...actual, resolveInstallChannelConfig: channelConfigMock };
-});
-
-vi.mock('../../src/core/install/cli-installer.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/core/install/cli-installer.js')>();
+vi.mock('../../src/core/deps/cli-installer.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/core/deps/cli-installer.js')>();
   return {
     ...actual,
     installCliFromGitRepo: gitChannelMock,
@@ -72,37 +67,46 @@ function npmGlobalInstallAttempted(): boolean {
   });
 }
 
-describe('resolveOpenSpecCliAction', () => {
-  it('未安装且应安装时走安装通道', () => {
-    expect(resolveOpenSpecCliAction(false, true, false)).toBe('install');
-  });
-
-  it('未安装且不负责安装时记为 missing', () => {
-    expect(resolveOpenSpecCliAction(false, false, false)).toBe('missing');
-  });
-
-  it('已安装且不负责安装时视为 ready', () => {
-    expect(resolveOpenSpecCliAction(true, false, false)).toBe('ready');
-  });
-
-  it('已安装且未要求升级时跳过全局重装（init 不再每次都拉 @latest）', () => {
-    expect(resolveOpenSpecCliAction(true, true, false)).toBe('ready');
-  });
-
-  it('已安装且显式要求升级时仍走安装通道（update --only openspec）', () => {
-    expect(resolveOpenSpecCliAction(true, true, true)).toBe('install');
-  });
-});
-
 describe('openspec CLI install', () => {
-  it('always installs OpenSpec globally to avoid polluting target project', () => {
-    expect(buildOpenSpecCliInstallArgs()).toEqual(['install', '-g', '@fission-ai/openspec@latest']);
-  });
-
   it('buildOpenSpecInitInvocation 使用 openspecToolId，不使用 platform id', () => {
     const invocation = buildOpenSpecInitInvocation('/proj', ['trae'], 'project');
     expect(invocation.command).toBe('openspec');
-    expect(invocation.args).toEqual(['init', '/proj', '--tools', 'trae', '--profile', 'custom']);
+    expect(invocation.args).toEqual([
+      'init',
+      '/proj',
+      '--tools',
+      'trae',
+      '--scope',
+      'project',
+      '--profile',
+      'custom',
+    ]);
+  });
+
+  it('global scope 时 target 为主目录，仍固定 --scope project（防 skills 落 ~/.agents/skills）', () => {
+    const invocation = buildOpenSpecInitInvocation('/proj', ['trae'], 'global', '/fake/home');
+    expect(invocation.args).toEqual([
+      'init',
+      '/fake/home',
+      '--tools',
+      'trae',
+      '--scope',
+      'project',
+      '--profile',
+      'custom',
+    ]);
+  });
+
+  it('两个 flag 均关闭时全部省略（旧版 CLI 全降级路径）', () => {
+    const invocation = buildOpenSpecInitInvocation(
+      '/proj',
+      ['trae'],
+      'project',
+      '/fake/home',
+      false,
+      false,
+    );
+    expect(invocation.args).toEqual(['init', '/proj', '--tools', 'trae']);
   });
 });
 
@@ -194,7 +198,6 @@ describe('ensureOpenSpecCli 的全局安装语义', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resolveCliInstallTargetMock.mockReturnValue({ kind: 'global' });
-    channelConfigMock.mockResolvedValue({ localPaths: {} });
     gitChannelMock.mockResolvedValue(false);
     localChannelMock.mockReturnValue(false);
     execFileSyncMock.mockImplementation((_command: string, rawArgs?: unknown) => {
@@ -210,28 +213,28 @@ describe('ensureOpenSpecCli 的全局安装语义', () => {
   it('已装且未要求升级：直接 ready，一次全局安装都不发起', async () => {
     resolveCliExecutableMock.mockReturnValue('openspec');
 
-    await expect(ensureOpenSpecCli(true, false)).resolves.toBe('ready');
+    await expect(ensureOpenSpecCli(CHANNEL, true, false)).resolves.toBe('ready');
     expect(npmGlobalInstallAttempted()).toBe(false);
   });
 
   it('已装但要求升级、三条通道全失败：报 failed，即使旧 CLI 仍可用', async () => {
     resolveCliExecutableMock.mockReturnValue('openspec');
 
-    await expect(ensureOpenSpecCli(true, true)).resolves.toBe('failed');
+    await expect(ensureOpenSpecCli(CHANNEL, true, true)).resolves.toBe('failed');
     expect(npmGlobalInstallAttempted()).toBe(true);
   });
 
   it('未装且三条通道全失败：报 failed', async () => {
     resolveCliExecutableMock.mockReturnValue(null);
 
-    await expect(ensureOpenSpecCli(true, false)).resolves.toBe('failed');
+    await expect(ensureOpenSpecCli(CHANNEL, true, false)).resolves.toBe('failed');
   });
 
   it('不负责安装时只看现状：已装 ready、未装 missing，都不装', async () => {
     resolveCliExecutableMock.mockReturnValueOnce('openspec').mockReturnValueOnce(null);
 
-    await expect(ensureOpenSpecCli(false, false)).resolves.toBe('ready');
-    await expect(ensureOpenSpecCli(false, false)).resolves.toBe('missing');
+    await expect(ensureOpenSpecCli(CHANNEL, false, false)).resolves.toBe('ready');
+    await expect(ensureOpenSpecCli(CHANNEL, false, false)).resolves.toBe('missing');
     expect(npmGlobalInstallAttempted()).toBe(false);
   });
 });

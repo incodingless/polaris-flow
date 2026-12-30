@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { formatHostHookStdout } from '../../src/commands/hooks/handler/format-host-stdout.js';
+import { formatHostHookStdout } from '../../src/commands/runtime/hook/handler/format-host-stdout.js';
 
 describe('formatHostHookStdout', () => {
   it('Claude SessionStart → hookSpecificOutput 信封', () => {

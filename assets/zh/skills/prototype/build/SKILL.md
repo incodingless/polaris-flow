@@ -47,7 +47,7 @@ RTID_EXIT=$?
 - **多个匹配**：按 `./policies/decision-point.md` 列出候选让用户选择
 - **零匹配**：阻断，提示「未找到 构建 阶段的 active change，请先执行 /polaris{{SKN_SPR}}prototype{{SKN_SPR}}blueprint」
 
-> 若选择的任务已是 `phase=build`（中断续跑），可从中断点续跑；不得重新筛成「零匹配」。
+> 若选择的任务已是 `workflow.phase=build`（中断续跑），可从中断点续跑；不得重新筛成「零匹配」。
 > 若上次中断在 “构建” 中（`build.status=in_progress`），从中断点续跑；不得因「已是 build」而报零匹配。
 
 **入口校验**（已完成 → 阻断重跑）：
@@ -59,7 +59,7 @@ RTID_EXIT=$?
 输出：`[polaris-flow 原型] 开发原型: 任务标识=<task_id>`
 
 执行：
-1. 更新 `state.yaml`：`phase: build`，`build.status: in_progress`。
+1. 更新 `state.yaml`：`workflow.phase: build`，`build.status: in_progress`。
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
@@ -295,7 +295,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 3. 骨架与增删页面走的是 `scaffold.mjs`，未手工编辑区域标记外的内容
 4. 蓝图缺口已全部标记 `WEB-DESIGN-CHANGE-XXX` 并写进 `handoff.md`，**未私自改写蓝图**
 5. 已在 Step 5 的交付阻塞点发起询问并**等待用户选择**——选择前不推进 `ship`，也不得结束流程（评审结论不属本技能的退出条件）
-6. 用户选择 A 后已执行 **Step 6** 的推进与收尾（`phase: ship` 与 `build.status: completed` 已落盘、阶段完成提示已输出），交接材料已交出（选 B / C 时本条不适用）
+6. 用户选择 A 后已执行 **Step 6** 的推进与收尾（`workflow.phase: ship` 与 `build.status: completed` 已落盘、阶段完成提示已输出），交接材料已交出（选 B / C 时本条不适用）
 
 ---
 

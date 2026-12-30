@@ -2,10 +2,11 @@
 
 ## 核心原则
 
-- 拆分预检**必须**基于已形成的澄清摘要（目标、非目标、范围边界、关键未知项、验收场景草案），不得凭空拆分
+- 拆分预检**必须**基于**完整澄清成果**（澄清摘要 + Reframe 结论 + Options 方案与未选理由 + Premise 前提与 Top3），不得凭空拆分 —— 拆分切的是**问题域的子问题**，切分边界取决于经 Reframe 校准的问题定义；在薄输入上过早裁决，Reframe 修正定义后拆分方案整体作废
+- 拆分预检在**澄清全部完成后**执行（`specify` Step 4.1）：澄清完成前不判拆分，澄清过程中若明确发现拆分信号（Options 方案天然是多个子问题、前提暴露性质混合），记录进对应产物，供 4.1 判定时引用
 - 拆分决策是阻塞点，必须按 `./policies/decision-point.md` 协议暂停并等待用户选择
 - 不得在用户完成拆分选择前创建 `proposal.md`、`design.md` 或 `tasks.md`
-- 拆分落地 = **父子任务**：当前任务承接 1 项，其余 N-1 项写成 `pending_children`，由 `specify` 出口调独立脚本建成正式子任务（出生即正式、跳过 draft）；**禁止**直接调 `/opsx:new` 或 `task-entry` 建子任务
+- 拆分落地 = **承接模型**：当前任务（父 draft）经 specify 4.4 选定 1 个拆分项**就地承接**（Step 5–7 以它为对象，5.1 finalize `mv` 成该子任务名），其余 N-1 项写 `task_splitting.pending_children` 由 specify 8.1 拆分子任务步骤批量建成正式子任务（出生即正式、跳过 draft）；**禁止**直接调 `/opsx:new` 或 `task-entry` 建子任务
 
 ---
 
@@ -91,7 +92,7 @@
 
 **每个候选拆分项必须包含**上述 7 个字段，缺一不可。验收场景至少覆盖 1 个核心成功场景。
 
-> 🔴 **`requirement_type` 与「验收证据」是两个字段，不得合成一句描述**：前者是子任务 `state.yaml` 的落盘值（只认 `business` / `technical`），后者是给人看的验收方式（技术项再分 NFR / 建设 / 结构三形态）。混写成「技术需求（NFR）」这类值，会在建子任务时整批被拦。
+> 🔴 **`requirement.requirement_type` 与「验收证据」是两个字段，不得合成一句描述**：前者是子任务 `state.yaml` 的落盘值（只认 `business` / `technical`），后者是给人看的验收方式（技术项再分 NFR / 建设 / 结构三形态）。混写成「技术需求（NFR）」这类值，会在建子任务时整批被拦。
 
 ## 4. 用户决策点（阻塞点）
 
@@ -109,25 +110,25 @@
 
 | 选择 | 后续动作 |
 |------|---------|
-| A（拆分为 N 个） | 进入 **§5 拆分落地**：全部 N 项写 `pending_children`，父任务转为纯容器 |
+| A（拆分为 N 个） | 进入 **§5 拆分落地**：全部 N 项写 `task_splitting.pending_children`，随后 specify 4.4 选定活动任务（承接 1 项） |
 | B（保持单 change） | 记录「用户选择不拆分」及理由，继续 specify 后续步骤（§6） |
 | C（调整方案） | 合并用户调整说明，重新输出 §3 候选拆分清单，再次呈现 §4 决策点（**最多 3 轮**） |
 
 > 用户回复未使用 A/B/C 但语义明确时按对应分支处理。语义不明确时必须重新呈现选项，禁止主观判定。
 
-**禁止**：未收到用户明确选择前创建任何 OpenSpec artifacts 或进入 `specify` 阶段。
+**禁止**：未收到用户明确选择前创建任何 OpenSpec artifacts。
 
 ---
 
-## 5. 拆分落地：父任务纯容器，全部 N 项建成子任务
+## 5. 拆分落地：承接 1 项 + 其余建成子任务
 
 本技能**不循环建 change、不直接建任务**：建子任务走独立脚本（`split-children.mjs`，与 `specify-finalize.mjs` 同构的底层原语，不碰 `task-entry` 路由原语）。
 
-拆分落地为「**1 个父任务（纯容器）+ N 个子任务**」：父任务不承接任何子需求，只记录 `pending_children`（N 个子任务）并追踪其完成。
+拆分落地为「**承接模型**」：用户经 specify 4.4 从拆分清单中选定 **1 个活动任务**，当前任务（父 draft）的身份**就地转化为它**——后续 specify Step 5（finalize / 分支 / 工作位置）/ 6（意图）/ 7（判档）全部以它为对象；其余 N-1 项由 specify 8.1 拆分子任务步骤批量建成正式子任务。**不存在独立的「纯容器父任务」**——承接任务自己的 intention 就携带拆分决策（§6），它 ship 时档案随自己归档。
 
-### 5.1 全部拆分项写 pending_children
+### 5.1 全部拆分项写 task_splitting.pending_children（含承接项自身）
 
-用户选 A（拆 N 个）后，**全部 N 个拆分项**逐条写入当前任务 `state.yaml` 的 `pending_children`（走 `task-state-entry`，不直写 yaml）：
+用户选 A（拆 N 个）后，**全部 N 个拆分项**（**含 4.4 选定的承接项**）逐条写入当前任务 `state.yaml` 的 `task_splitting.pending_children`（走 `task-state-entry`，不直写 yaml）：
 
 | 字段 | 来源 |
 |---|---|
@@ -137,24 +138,27 @@
 | `goal` / `non_goal` / `acceptance` | 该拆分项的目标 / 非目标 / 验收场景 |
 | `depends_on` | 该拆分项**必须等其 ship 才能开工**的本批其他拆分项 id 数组（无依赖写空数组） |
 
-> 🔴 **`depends_on` 是唯一的顺序约束机制，不能只写在「推荐执行顺序」里**：后者是给人看的文字，AI 转交时不会读它；`depends_on` 会落子任务 `state.yaml`，由 `workflow-entry` 算出 `blocked_by` 供 `intake` 拦截。判据口径：
+> 🔴 **`depends_on` 是唯一的顺序约束机制，不能只写在「推荐执行顺序」里**：后者是给人看的文字，AI 转交时不会读它；`task_splitting.depends_on` 会落子任务 `state.yaml`，由 `workflow-entry` 算出 `blocked_by` 供 `intake` 拦截。判据口径：
 > - 只允许引用**同一批拆分项**（跨任务 / 引用已交付任务无完成判据，`split-children` 会整批阻断）；
 > - 禁自引用、禁成环（同样整批阻断）；
-> - 「依赖完成」= 该项已从父任务 `pending_children` 移除，即 `finish-child` 在它 ship 时执行；**不需要**在父任务上人工销账。
+> - 「依赖完成」= 该项已从清单持有任务（承接任务）的 `task_splitting.pending_children` 移除，即 `finish-child` 在它 ship 时执行；承接任务 ship 时也从清单移除自己。**不需要**人工销账。
 > 典型用法：技术项（抽实体 / 改契约）被业务项依赖 → 业务项 `depends_on: [<技术项 id>]`；彼此无依赖则不写。
 > 同时把这些项的完整参数输出到对话，供用户审阅（子任务建成后各自澄清时仍可纠正）。
 
-### 5.2 父任务的 clarify 流程缩短
+### 5.2 全局澄清成果的传导
 
-父任务是纯容器，不产出代码：
+承接模型下澄清成果**不是弃件**，按以下方式传导：
 
-- **跳过** Reframe / Options / Premise（3.2–3.4）—— 深度澄清下放给子任务。
-- **跳过**建 feature 分支（Step 4.2）—— 纯容器不产出代码。
-- `intention.md` 记录**拆分决策**（拆成哪 N 个 + 各自目标 / 验收 + 待建项表），不是某个子需求。
+- **承接任务**：其 intention = **本任务切片**（清单中自己的 goal / non_goal / acceptance）+ **全局澄清成果**（Reframe 结论 / 全局选型 / 全局前提）+「拆分决策」节（含待建项表）——它是清单的事实持有者与拆分决策档案
+- **其余子任务**（各自 clarify 时）以承接任务 intention 为基线做「继承 + 局部化」：
+  - Reframe 结论（整需求真正的问题定义）不重新发明——子任务的范围边界从自己切片出发
+  - Options 的全局性选型（技术栈 / 架构风格）直接继承；子任务局部的实现层决策点各自再定
+  - Premise 的全局前提 / Top3 为已验证基线，只补子任务局部的新前提
+- 清单是唯一的追踪真相：`depends_on` 指向承接任务时，承接任务 ship（从清单移除自己）即解锁；指向兄弟子任务时，对方 ship 解锁
 
 ### 5.3 出口
 
-本任务走完 finalize 后，5.5.0 拆分出口调 `split-children` 建 N 个正式子任务（**不清空** `pending_children`，它转为「未完成子任务追踪清单」）→ 父任务标记 `split_status=completed`、phase 停在 specify → 自动衔接回 `intake`，由 `intake` 逐个转交子任务。**父任务不归档** —— 归档由最后一个子任务 ship 时触发。
+承接任务走完 specify 5.1 finalize（父 draft `mv` 成活动任务名）后，`specify` Step 8.1（拆分子任务）调 `split-children` 按**全量清单**建子任务——承接任务目录已存在，脚本 `existing` 幂等跳过，只真正新建其余 N-1 个（**不清空** `task_splitting.pending_children`，它转为「未完成子任务追踪清单」）→ 承接任务标记 `task_splitting.split_status=completed` → **进 9.1 推进**（判档 7.2 与工作位置 5.3 均已在前面走完）→ 自动衔接回 `intake`：承接任务按新 phase 转交下一技能，其余子任务逐个转交。**无独立「归档父」动作**——承接任务的 intention（含拆分决策节）随其自身 ship 归档；每个成员 ship 时经 `finish-child` 从清单移除自己，清单清空即拆分收尾完成。
 
 ---
 
@@ -164,7 +168,7 @@
 
 ```markdown
 ### 拆分决策
-- 结论：保持单 change ｜ 拆分为 N 个（父任务 + N 个子任务）
+- 结论：保持单 change ｜ 拆分为 N 个（承接 1 项 + 其余建成子任务）
 - 依据：<用户确认的理由或评估依据>
 - 性质成分：<business 项 / technical 项各自列出；单一性质写「单一，无混合」>
 - 技术项验收方式：<指标（基线/目标/测量）｜ 结构等价回归 ｜ 实体+消费方；无技术项写「无」>
@@ -177,7 +181,7 @@
 | 2 | <slug> | <一句话> | <一句话> | <1 条核心场景> | <前置 id 或「无」> | business | normal |
 ```
 
-> 待建项与 `state.yaml` 的 `pending_children` **同源**：`pending_children` 是程序消费的权威来源，
+> 待建项与 `state.yaml` 的 `task_splitting.pending_children` **同源**：`task_splitting.pending_children` 是程序消费的权威来源，
 > 此表是给人读的镜像。两者必须一致（写后互相核对）；**「依赖」列 = `depends_on` 数组**，不是自由文字。
 
 ## 7. 断点恢复规则
@@ -190,13 +194,14 @@
 
 | 观察 | 停在 |
 |---|---|
-| `intention.md` 无「拆分决策」节、`state.yaml` 无 `pending_children` | 拆分裁决之前 → 从 §2 重跑预检 |
-| 有「拆分决策」节、`pending_children` 非空 | 已裁决、未建子任务 → 从 5.5 出口续（调脚本建子任务） |
-| `pending_children` 已清空、子任务已建 | 拆分已落地 → 从 `intake` 恢复转交 |
+| `intention.md` 无「拆分决策」节、`state.yaml` 无 `task_splitting.pending_children` | 拆分裁决之前 → 回 `specify` Step 4.2 重跑预检（输入 = Step 3 澄清成果，落盘产物为准） |
+| 有「拆分决策」节、`pending_children` 非空且 4.4 未选定活动任务 | 已裁决、未选定承接项 → 回 specify Step 4.4 选定 |
+| `pending_children` 非空且已选定（task_id = 清单中某项） | 承接已定 → 从 specify Step 5 续（finalize / 分支 / 工作位置 / 意图 / 判档以活动任务为对象），8.1 建其余子任务 |
+| `task_splitting.pending_children` 已清空、子任务已建 | 拆分已落地 → 从 `intake` 恢复转交 |
 
 ### 7.2 恢复动作
 
 - 拆分清单在对话中丢失、`intention.md` 也无记录 → 按 `./policies/ask-question-react.md` 重新呈现 §3 + §4，确认后再继续。
-- 子任务部分已建（脚本中途失败）→ 按「已建 vs `pending_children` 未建」差集续建；脚本幂等（`init` 的 `existing` 检测兜底）。
+- 子任务部分已建（脚本中途失败）→ 按「已建 vs `task_splitting.pending_children` 未建」差集续建；脚本幂等（`init` 的 `existing` 检测兜底）。
 
-**硬门**：拆分裁决未完成前，禁止进入 Reframe Check、Premise Challenge 及 Step 4 产出。
+**硬门**：澄清（`specify` Step 3）完成前不得进入拆分预检；拆分裁决未完成前，禁止 Step 5.2 起的意图文档产出与任何 OpenSpec artifacts。

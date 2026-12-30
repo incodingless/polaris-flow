@@ -36,7 +36,7 @@ node "$PLUGIN_ROOT/scripts/workflow-entry.mjs" get-active-changes --kind require
 - **多个匹配**：按 `./policies/decision-point.md` 列出候选让用户选择
 - **零匹配**：阻断，提示「未找到 ship 阶段的活动任务：标准/复杂档请先执行 /polaris{{SKN_SPR}}prd{{SKN_SPR}}refine，简单档（tweak）请先执行 /polaris{{SKN_SPR}}prd{{SKN_SPR}}draft」
 
-> 若选择的任务已是 `phase=ship`（中断续跑），可从中断点续跑；不得重新筛成「零匹配」。
+> 若选择的任务已是 `workflow.phase=ship`（中断续跑），可从中断点续跑；不得重新筛成「零匹配」。
 > 若上次中断在 ship 中（`ship.status=in_progress` / apply paused），从中断点续跑；不得因「已是 draft」而报零匹配。
 
 **入口校验**（已完成 → 阻断重跑）：

@@ -13,7 +13,7 @@
 | ID | 规则 | 适用 skill | 违规后果 |
 |----|------|-----------|---------|
 | H8 | 每次状态切换**必须**在回复中输出一行 `[polaris-flow] 进入阶段: <verb>` 或 `[polaris-flow] worktree: ...` 等可见状态行，让用户能可视化路径 | 所有 polaris-flow 技能的入口与关键步骤 | 重写当前回复 |
-| H9 | `state.yaml` 中 `isolation=worktree` 时，ship 阶段**必须**在代码提交到功能分支（Step 2.5 + Step 3 核对）之后完成 **两段式**：(1) **harness 产物合回**（`.polaris/metrics/*` / `overrides.log` / `state.yaml` 终态 / `intention.md` 修订 → 主仓 `.polaris/` 顶层 + `.polaris/archive/<change_id>/`）；(2) worktree 清理（`git worktree remove`，随后主目录 `git switch` 回功能分支）。**禁止**未执行产物合回就 `git worktree remove`（会蒸发本次 reflect/审计数据）；**禁止**在 ship 阶段删除功能分支或把它合并进 develop / main（合并由用户自己跑 `git flow feature finish`） | `ship`（Step 4） | 立即停止 |
+| H9 | `state.yaml` 中 `git.isolation=worktree` 时，ship 阶段**必须**在代码提交到功能分支（Step 2.5 + Step 3 核对）之后完成 **两段式**：(1) **harness 产物合回**（`.polaris/metrics/*` / `overrides.log` / `state.yaml` 终态 / `intention.md` 修订 → 主仓 `.polaris/` 顶层 + `.polaris/archive/<change_id>/`）；(2) worktree 清理（`git worktree remove`，随后主目录 `git switch` 回功能分支）。**禁止**未执行产物合回就 `git worktree remove`（会蒸发本次 reflect/审计数据）；**禁止**在 ship 阶段删除功能分支或把它合并进基线分支（合并由用户自行完成，本技能不做分支管理） | `ship`（Step 4） | 立即停止 |
 | H10 | 任何派发点 skill（`build` / `audit` / `verify`）在执行 subagent 派发之前，**必须**先调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-probe` 并传入 `platform`，等待返回；**禁止**跳过 Subagent Probe 直接派发 implementer/scorer/reviewer subagent | 所有派发点 skill | 立即停止 |
 | H11 | **`coding:ship`** 阶段**必须**在 Step 2 之前先按 `ship/policies/ship-lock.md` 在主仓 `.polaris/.locks/ship.lock` 上获取互斥锁；锁内容含 `change_id`+PID+启动时间；`trap EXIT INT TERM HUP` 自动释放；存在锁且 < 30min → 阻断；≥ 30min 视为 stale → 调用统一工具 `ask_user`（{{TOOL:ask_user}}）让用户显式确认清理。跨机器并发不在本约束 scope（lock 不入仓）。**适用范围仅限 `coding:ship`** —— `ship-lock.md` 只存在于 `assets/zh/skills/coding/ship/policies/`；`prototype:ship` 与 `testing:ship` 是同名技能但**不持本锁**（原型链与用例链的收尾不写 coding 的游标） | `coding:ship`（Step 1） | 立即停止 |
 | H12 | 任何对主仓 `.polaris/workflow.yaml` 的写操作（read-modify-write 全文重写）**必须**先按 `policies/workflow-lock.md` 获取 `.polaris/.locks/workflow.lock` 互斥锁；写后**必须**回读校验自己修改是否生效；锁内容含 `skill_name`+PID+启动时间；`trap` 自动释放；stale 阈值 5s（正常 RMW < 100ms）。ship 内嵌套使用时锁顺序固定为 ship.lock → workflow.lock，避免死锁。**注意**：本条款只管「写 `workflow.yaml` 的加锁与写后校验」；`$PLUGIN_ROOT` 缺失、workflow 脚本缺失等**环境依赖问题不属本条**，按各自技能的「环境前置」停止条件处理 | 凡经 `scripts/workflow-entry.mjs`（`append-active` / `update-active` / `delete-active`）或 `ship-cleanup.mjs` 写 `.polaris/workflow.yaml` 的位置 —— 即各族「建任务段 / 更新段 / 收尾段」三类技能 | 立即停止 |
@@ -23,7 +23,7 @@
 | H16 | **禁止**在任务执行期间修改 `.polaris/config.yaml` —— 它是项目级静态配置，应在任务开始前由人工配好，任务执行期**只读**。**唯一例外**：`coding:verify` 的命令确认点（Step 3 / Step 10）经用户**显式选择「固化到 config」**后写入 `test.commands.<slot>` + `test.source` + `test.confirmed_at`（worktree 模式写**主仓** config.yaml，是 coding 链路唯一的跨仓写）；用户选「仅本任务生效」时只写 state（`runtime.verify.*`），config 不得动。`test.timeout` / `flaky_policy` / `no_framework_policy` / `baseline` 等策略字段**无例外**，任何时候都只能人工改 | 所有 polaris-flow 技能（现实写侧来源 = `coding:verify`） | 立即停止 |
 
 > **编号约定**：Hard Stop 的 ID 一经退役即不复用，新条款另取新号（故本文自 H8 起编号）。
-> worktree 决策**不是**全局硬约束——由 `specify` 技能在其出口（Step 5.5 ②，判档之后、推进阶段之前）确定功能分支与隔离模式并落盘，不设独立的 worktree 技能；`plan` 及其后的技能只读取、不创建。
+> worktree 决策**不是**全局硬约束——由 `specify` 技能在其出口（Step 7.3，判档之后、推进阶段之前）确定功能分支与隔离模式并落盘，不设独立的 worktree 技能；`plan` 及其后的技能只读取、不创建。
 
 ## 自检话术（即将违规时必须先输出后停止）
 

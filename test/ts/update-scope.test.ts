@@ -7,7 +7,7 @@ import {
   UPDATE_TARGETS,
   isEmptyUpdatePlan,
   resolveUpdatePlan,
-} from '../../src/core/update/scope.js';
+} from '../../src/core/lifecycle/update/scope.js';
 
 const ALL_ASSETS = ['skills', 'commands', 'agents', 'rules', 'hooks'];
 const ALL_DEPS = ['openspec', 'superpowers', 'codegraph'];

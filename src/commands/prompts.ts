@@ -13,15 +13,18 @@
  * 2. 仅 `--skip-existing`：四者均 skip（按组件分别判断）
  * 3. 两者都传：OpenSpec / Superpowers / Codegraph → skip；Polaris → overwrite
  */
-import { checkbox, confirm, select } from '@inquirer/prompts';
+import type { InstallScope } from '../core/domain/types.js';
+import { DEFAULT_LANGUAGE } from '../core/domain/languages.js';
+import { checkbox, select } from '@inquirer/prompts';
 
 import { t } from './i18n/index.js';
-import type { InstallScope, Languages } from '../core/config/polaris-project-config.js';
-import type { ChannelComponentId } from '../core/install/channels.js';
-import { hasSkills } from '../core/integrations/detect.js';
+import type { Languages } from '../core/config/project-config.js';
+import type { ChannelComponentId } from '../core/deps/channels.js';
+import { hasSkills, openspecInstalledAnywhere } from '../core/platform/detect.js';
+import { hasCodegraphProjectIndex } from '../core/integrations/codegraph.js';
 import { DEPENDENCIES } from '../core/deps/registry.js';
 import { PLATFORMS, getPlatformSkillsDir, type Platform } from '../core/platform/platforms.js';
-import { MAIN_BRANCH_CHOICES, type MainBranch } from '../core/hooks/git-branch.js';
+import { MAIN_BRANCH_CHOICES, type MainBranch } from '../core/integrations/git/git-init.js';
 
 /** `--yes` 非交互下的主干分支名缺省值（交互时由用户在 main / master 中选） */
 export const DEFAULT_MAIN_BRANCH: MainBranch = 'main';
@@ -37,10 +40,8 @@ export type InitPromptOptions = {
   scope?: InstallScope;
   lang?: Languages;
   platforms?: string[];
-  /** 是否生成项目级 AGENTS.md（--agents 显式开；缺省交互询问 / --yes 下不生成） */
-  agents?: boolean;
   json?: boolean | string;
-  /** 三通道安装配置覆盖（--github-mirror / --npm-registry / --local-path，见 core/install/channels.ts） */
+  /** 三通道安装配置覆盖（--github-mirror / --npm-registry / --local-path，见 core/deps/channels.ts） */
   githubMirror?: string;
   npmRegistry?: string;
   localPaths?: Partial<Record<ChannelComponentId, string>>;
@@ -150,35 +151,6 @@ export async function promptOverwriteChoice(
   });
 }
 
-/** 交互询问是否生成 AGENTS.md（默认是） */
-export async function promptGenerateAgentsMd(lang?: string): Promise<boolean> {
-  return confirm({ message: t(lang, 'agentsMdPrompt'), default: true });
-}
-
-/** 交互询问已存在的 AGENTS.md 是否覆盖（默认否，防误删用户手改内容） */
-export async function promptOverwriteAgentsMd(lang?: string): Promise<boolean> {
-  return confirm({ message: t(lang, 'agentsMdOverwrite'), default: false });
-}
-
-/**
- * 解析是否生成 AGENTS.md：
- * - 仅 project 范围生成（global 无「项目」概念）
- * - `--agents` 显式开
- * - `--yes` 非交互缺省不生成（避免未经确认覆盖既有文件）
- * - 其余交互询问
- */
-export async function resolveAgentsMd(
-  options: InitPromptOptions,
-  scope: InstallScope,
-  lang?: string,
-): Promise<boolean> {
-  if (scope !== 'project') return false;
-  if (options.agents === true) return true;
-  if (options.agents === false) return false;
-  if (options.yes) return false;
-  return promptGenerateAgentsMd(lang);
-}
-
 /** 交互询问尚未纳入 git 的项目用什么主干分支名（main / master 二选一） */
 export async function promptMainBranch(lang?: string): Promise<MainBranch> {
   return select({
@@ -229,7 +201,7 @@ export async function selectLanguage(
   if (options.lang === 'zh' || options.lang === 'en') {
     return options.lang;
   }
-  if (options.yes) return fallback ?? 'zh';
+  if (options.yes) return fallback ?? DEFAULT_LANGUAGE;
   return promptSkillLanguage(langHint);
 }
 
@@ -264,9 +236,12 @@ export async function selectPlatforms(
  *
  * 交互只覆盖非 `optional` 依赖：少一个可选工具不该在 init 时拦人。
  * `--yes` / `--overwrite` 等非交互路径仍对全部依赖生效。
+ *
+ * @param projectPath 项目根目录（codegraph 的项目级索引判据用，与 scope 无关）
  */
 export async function buildInstallPlans(
   baseDir: string,
+  projectPath: string,
   platforms: Platform[],
   scope: InstallScope,
   options: InitPromptOptions,
@@ -274,13 +249,20 @@ export async function buildInstallPlans(
 ): Promise<PlatformPlan[]> {
   const plans: PlatformPlan[] = [];
   const promptable = DEPENDENCIES.filter((dep) => dep.requiredness !== 'optional');
+  // 项目级兜底判据：openspec / codegraph 的落盘产物不在（或不只在）当前平台 skills 目录
+  // ——openspec 技能可能装在其他平台目录或根下 openspec/，codegraph 的产物是项目 .codegraph
+  // 索引——单查 skills 目录会漏检并无声重装，这里按组件真实产物兜底查一次
+  const projectLevelPresence: Partial<Record<string, boolean>> = {
+    openspec: await openspecInstalledAnywhere(baseDir, scope),
+    codegraph: hasCodegraphProjectIndex(projectPath),
+  };
 
   for (const platform of platforms) {
     const skillsBaseDir = getPlatformSkillsDir(platform, scope, baseDir);
 
     const presence: Record<string, boolean> = {};
     for (const dep of DEPENDENCIES) {
-      presence[dep.id] = await hasSkills(skillsBaseDir, dep.id);
+      presence[dep.id] = projectLevelPresence[dep.id] || (await hasSkills(skillsBaseDir, dep.id));
     }
 
     const actions: Record<string, ComponentAction> = {};

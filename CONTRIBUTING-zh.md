@@ -224,36 +224,50 @@ polaris-handoff.sh <- polaris-state.sh (写入 handoff_context/handoff_hash)
 2. `assets/skills/polaris/scripts/polaris-yaml-validate.sh`：schema 校验与 `KNOWN_KEYS`。
 3. `test/ts/polaris-scripts.test.ts`：测试中的 YAML 示例与断言。
 
-## Changelog
 
-用户可见行为变化需要更新 `CHANGELOG.md`。新版本条目置顶，版本号必须与 `package.json` 一致。
+## Changelog 规范
 
-格式：
+用户可见行为变化需要更新 `CHANGELOG.md`。新版本条目置顶。格式：
 
 ```markdown
 ## What's Changed [x.y.z] - YYYY-MM-DD
 
-### Added
+> 最后更新：YYYY-MM-DD HH:MM
+
+### 新增
 
 - **功能名**: 描述做了什么以及为什么。
 
-### Changed
+### 修改
 
-### Fixed
+- **功能名**: 描述功能变更和原因。
 
-### Tests
+### 移除
 
-### Removed
+- **功能名**: 描述移除的功能和原因。   
 
-### Security
+### 修复
+
+- **功能名**: 描述修复的问题和原因。
+
+### 测试
+
+- **功能名**: 描述新增或变更的测试场景和覆盖范围。
+
+### 安全变更
+
+- **功能名**: 描述修复的安全问题和原因。
 ```
 
-规范：
-
-- 分组顺序：Added、Changed、Fixed、Tests、Removed、Security。
-- 每条以 `- **粗体关键词**: ` 开头。
-- 描述行为变化和原因，不写实现细节流水账。
-- `### Tests` 汇总覆盖场景，不逐条列测试用例。
+**规范**：
+- 每次代码产生变更你都应该在完成后写Changelog，并确定是否需要升级版本号，版本号只会比master分支的版本号大一个版本，你需要确定一下当前master的版本号后做决定；
+- 如果当前已经有了一个比master大的版本Changelog，则应该追加到同一个版本的Changelog条目下，而不是新起一个版本的Changelog条目；如果修改的是Skill内容，完成后追加Changelog条目；
+- 新版本条目置顶，版本号必须与 `package.json` 的 `version` 字段一致，且与 `CHANGELOG.md` 标题中的版本号一致；
+- 标题日期为版本首次发布日期；同一版本追加条目时刷新标题下「最后更新」行（本地时区 `YYYY-MM-DD HH:MM`），不动标题日期
+- 每条以 `- **粗体关键词**: ` 开头，后接具体变更内容
+- 分组顺序：新增 / 修改 / 移除 / 修复 / 测试 / 安全变更。
+- 描述侧重 **行为变更**（what + why），不写实现细节流水账。
+- `### 测试` 条目汇总新增测试覆盖的场景，不逐条列出测试用例
 
 ## 安全
 

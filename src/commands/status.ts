@@ -6,14 +6,13 @@
  */
 import path from 'path';
 
-import { resolveTaskStatePath } from '../core/assets/polaris-paths.js';
+import { getWorkflowConfigPath, resolveTaskStatePath } from '../core/config/polaris-paths.js';
+import type { WorkflowTaskKind } from '../core/domain/types.js';
 import {
-  getWorkflowStatePath,
   loadWorkflowFromCwd,
   type WorkflowTaskEntry,
-  type WorkflowTaskKind,
-} from '../core/config/workflow-state.js';
-import { loadTaskStateFromFile } from '../core/config/task-state.js';
+} from '../core/config/workflow-yaml-config.js';
+import { loadTaskStateFromFile } from '../core/runtime/tasks/task-state.js';
 import { resolveProjectLanguage, t, tf } from './i18n/index.js';
 
 export type StatusOptions = {
@@ -58,7 +57,7 @@ export async function runStatus(rawPath: string, options: StatusOptions = {}): P
       JSON.stringify(
         {
           mainRepo,
-          workflowPath: getWorkflowStatePath(mainRepo),
+          workflowPath: getWorkflowConfigPath(mainRepo),
           coding_tasks: codingTasks,
           requirement_tasks: requirementTasks,
           testcase_tasks: testcaseTasks,
@@ -88,7 +87,7 @@ export async function runStatus(rawPath: string, options: StatusOptions = {}): P
     for (const entry of entries) {
       const statePath = resolveTaskStatePath(mainRepo, kind, entry.task_id, entry.worktree_path);
       const taskState = await loadTaskStateFromFile(statePath);
-      const phase = String(taskState?.phase ?? '') || t(lang, 'statusUnknownPhase');
+      const phase = String(taskState?.workflow?.phase ?? '') || t(lang, 'statusUnknownPhase');
       const worktree = entry.worktree_path ? ` @ ${entry.worktree_path}` : '';
       console.log(`  • ${entry.task_id} [${phase}]${worktree}`);
     }

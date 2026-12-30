@@ -15,13 +15,13 @@ import {
   formatStateNextOutput,
   isAutoTransitionEnabled,
   runStateNext,
-} from '../../src/core/hooks/state-next.js';
+} from '../../src/core/runtime/tasks/state-next.js';
 import {
   emptyWorkflowState,
   saveWorkflowState,
   type WorkflowTaskEntry,
   type WorkflowTaskKind,
-} from '../../src/core/config/workflow-state.js';
+} from '../../src/core/config/workflow-yaml-config.js';
 
 async function tmpRepo(): Promise<string> {
   const dir = await import('fs/promises').then((fs) =>
@@ -45,7 +45,7 @@ async function seedState(
 ): Promise<void> {
   const dir = path.join(repo, '.polaris', segmentOf(kind), taskId);
   await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, 'state.yaml'), `phase: ${phase}\n`, 'utf-8');
+  await writeFile(path.join(dir, 'state.yaml'), `workflow:\n  phase: ${phase}\n`, 'utf-8');
 }
 
 /** 写一条游标条目 + 它的 state.yaml */
@@ -90,9 +90,7 @@ describe('findEntryByTaskId', () => {
 
   it('命中 debug_tasks 列表，返回 kind=debug', () => {
     const state = emptyWorkflowState();
-    state.debug_tasks = [
-      { task_id: 'd1', worktree_path: '', started_at: '', channel: 'bugfix' },
-    ];
+    state.debug_tasks = [{ task_id: 'd1', worktree_path: '', started_at: '', channel: 'bugfix' }];
     expect(findEntryByTaskId(state, 'd1')).toEqual({
       kind: 'debug',
       entry: {
@@ -115,7 +113,7 @@ describe('阶段→技能的映射不由本模块自持（A 案 G5）', () => {
    * 会让自动衔接逐段跳阶段且不报错 —— 这类"第二份真相"一旦复活，这里先红。
    */
   it('模块不再导出任何 phase→skill 表', async () => {
-    const mod = (await import('../../src/core/hooks/state-next.js')) as Record<string, unknown>;
+    const mod = (await import('../../src/core/runtime/tasks/state-next.js')) as Record<string, unknown>;
     expect('PHASE_TO_SKILL' in mod).toBe(false);
     expect('DEBUG_PHASE_TO_SKILL' in mod).toBe(false);
     expect('resolveNextSkillName' in mod).toBe(false);
@@ -132,7 +130,9 @@ describe('buildSkillName', () => {
 describe('isAutoTransitionEnabled', () => {
   it('config off → false；task false → false；缺省 → false（出厂 manual）', () => {
     expect(isAutoTransitionEnabled({ auto_transition: 'off' } as never, null)).toBe(false);
-    expect(isAutoTransitionEnabled(null, { auto_transition: false } as never)).toBe(false);
+    expect(isAutoTransitionEnabled(null, { workflow: { auto_transition: false } } as never)).toBe(
+      false,
+    );
     expect(isAutoTransitionEnabled(null, null)).toBe(false);
     expect(isAutoTransitionEnabled({ auto_transition: 'auto' } as never, null)).toBe(true);
   });
@@ -154,9 +154,12 @@ describe('isAutoTransitionEnabled', () => {
     ).toBe(false);
     // 任务级 auto 同样受联动约束
     expect(
-      isAutoTransitionEnabled({ context_compression: 'off' } as never, {
-        auto_transition: true,
-      } as never),
+      isAutoTransitionEnabled(
+        { context_compression: 'off' } as never,
+        {
+          workflow: { auto_transition: true },
+        } as never,
+      ),
     ).toBe(false);
   });
 });

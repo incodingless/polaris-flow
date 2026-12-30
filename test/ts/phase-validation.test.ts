@@ -18,16 +18,16 @@ import os from 'os';
 import path from 'path';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { getOverridesLogPath } from '../../src/core/assets/polaris-paths.js';
-import { checkPhaseWrite } from '../../src/core/hooks/phase-validation.js';
-import { runTaskStateEntry } from '../../src/core/hooks/task-state-entry.js';
+import { getOverridesLogPath } from '../../src/core/config/polaris-paths.js';
+import { checkPhaseWrite } from '../../src/core/runtime/phase-validation.js';
+import { runTaskStateEntry } from '../../src/core/runtime/tasks/task-state-entry.js';
 import { runWorkflowEntry } from '../../src/core/hooks/workflow-entry.js';
-import { workflowEntryCommand } from '../../src/commands/hooks/workflow-entry.js';
+import { workflowEntryCommand } from '../../src/commands/runtime/workflow-entry.js';
 import {
   emptyWorkflowState,
   loadWorkflowState,
   saveWorkflowState,
-} from '../../src/core/config/workflow-state.js';
+} from '../../src/core/config/workflow-yaml-config.js';
 
 async function tmpRepo(): Promise<string> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'polaris-phase-guard-'));

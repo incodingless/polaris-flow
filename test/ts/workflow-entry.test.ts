@@ -11,13 +11,13 @@ import {
   loadWorkflowState,
   parseWorkflowTaskKind,
   type WorkflowTaskKind,
-} from '../../src/core/config/workflow-state.js';
+} from '../../src/core/config/workflow-yaml-config.js';
 import {
   applyWorkflowOp,
   makeTaskEntry,
   runWorkflowEntry,
 } from '../../src/core/hooks/workflow-entry.js';
-import { acquireWorkflowLock } from '../../src/core/hooks/workflow-lock.js';
+import { acquireWorkflowLock } from '../../src/core/runtime/workflow-lock.js';
 
 async function tmpRepo(): Promise<string> {
   const dir = await import('fs/promises').then((fs) =>
@@ -48,7 +48,13 @@ async function appendTask(
     startedAt: '2026-07-21T00:00:00Z',
   });
   expect(result.exitCode).toBe(0);
-  await seedTaskFiles(repo, kind, taskId, { 'state.yaml': `phase: ${phase}\n` }, mtimeMs);
+  await seedTaskFiles(
+    repo,
+    kind,
+    taskId,
+    { 'state.yaml': `workflow:\n  phase: ${phase}\n` },
+    mtimeMs,
+  );
 }
 
 /**
@@ -127,11 +133,44 @@ describe('applyWorkflowOp', () => {
       startedAt: '2026-01-01T00:00:00Z',
     });
     expect(Object.keys(r.state.coding_tasks[0]).sort()).toEqual([
+      'branch',
       'channel',
       'started_at',
       'task_id',
       'worktree_path',
     ]);
+  });
+
+  it('update-active 可写 branch（entry_branch 校验）；不带 --set branch 时保留原值', () => {
+    const c = emptyWorkflowState();
+    let r = applyWorkflowOp(c, {
+      op: 'append-active',
+      skill: 't',
+      kind: 'coding',
+      taskId: 'draft-1',
+      startedAt: '2026-01-01T00:00:00Z',
+    });
+    expect(r.state.coding_tasks[0].branch).toBe('');
+
+    r = applyWorkflowOp(r.state, {
+      op: 'update-active',
+      skill: 't',
+      kind: 'coding',
+      whereTaskId: 'draft-1',
+      setBranch: 'feature/demo-task',
+    });
+    expect(r.state.coding_tasks[0].branch).toBe('feature/demo-task');
+    expect(r.verify.kind).toBe('entry_branch');
+
+    r = applyWorkflowOp(r.state, {
+      op: 'update-active',
+      skill: 't',
+      kind: 'coding',
+      whereTaskId: 'draft-1',
+      setWorktreePath: '/tmp/wt/draft-1',
+    });
+    expect(r.state.coding_tasks[0].branch).toBe('feature/demo-task');
+    expect(r.verify.kind).toBe('entry_worktree');
   });
 
   it('缺 kind 抛错；异种列表互不干扰', () => {
@@ -217,6 +256,29 @@ describe('runWorkflowEntry', () => {
     ]);
     // 历史遗留的 phase 键即使写进文件，也不会被读出来（normalize 忽略）
     expect('phase' in state.coding_tasks[0]).toBe(false);
+  });
+
+  it('normalize 保留条目 branch 字段；历史条目缺省空串', async () => {
+    const repo = await tmpRepo();
+    const wfPath = path.join(repo, '.polaris', 'workflow.yaml');
+    await writeFile(
+      wfPath,
+      [
+        'coding_tasks:',
+        '  - task_id: t-branch',
+        '    branch: feature/legacy-1',
+        '    worktree_path: ""',
+        '    started_at: 2026-12-29T00:00:00Z',
+        '  - task_id: t-nobranch',
+        '    worktree_path: ""',
+        '    started_at: 2026-12-29T00:00:00Z',
+        '',
+      ].join('\n'),
+      'utf-8',
+    );
+    const state = await loadWorkflowState(repo);
+    expect(state.coding_tasks[0].branch).toBe('feature/legacy-1');
+    expect(state.coding_tasks[1].branch).toBe('');
   });
 
   it('append-active 幂等：重复注册同一 task_id 不产生重复条目，也不改动已有条目', async () => {
@@ -350,21 +412,21 @@ describe('runWorkflowEntry', () => {
       repo,
       'coding',
       'c-full',
-      { 'state.yaml': 'phase: plan\nworkflow:\n  mode: strict\n' },
+      { 'state.yaml': 'workflow:\n  phase: plan\n  mode: strict\n' },
       Date.now(),
     );
     await seedTaskFiles(
       repo,
       'coding',
       'c-tweak',
-      { 'state.yaml': 'phase: plan\nworkflow:\n  mode: tweak\n' },
+      { 'state.yaml': 'workflow:\n  phase: plan\n  mode: tweak\n' },
       Date.now(),
     );
     await seedTaskFiles(
       repo,
       'coding',
       'c-ship',
-      { 'state.yaml': 'phase: ship\nworkflow:\n  mode: tweak\n' },
+      { 'state.yaml': 'workflow:\n  phase: ship\n  mode: tweak\n' },
       Date.now(),
     );
 
@@ -421,14 +483,16 @@ describe('runWorkflowEntry', () => {
       'p-root',
       {
         'state.yaml': [
-          'phase: specify',
-          'split_status: completed',
-          'pending_children:',
-          '  - task_id: c-api',
-          '    requirement_type: technical',
-          '  - task_id: c-ui',
-          '    requirement_type: business',
-          '    depends_on: [c-api]',
+          'workflow:',
+          '  phase: specify',
+          'task_splitting:',
+          '  split_status: completed',
+          '  pending_children:',
+          '    - task_id: c-api',
+          '      requirement_type: technical',
+          '    - task_id: c-ui',
+          '      requirement_type: business',
+          '      depends_on: [c-api]',
           '',
         ].join('\n'),
       },
@@ -438,14 +502,20 @@ describe('runWorkflowEntry', () => {
       repo,
       'coding',
       'c-ui',
-      { 'state.yaml': 'phase: specify\nparent_task_id: p-root\ndepends_on: [c-api]\n' },
+      {
+        'state.yaml':
+          'workflow:\n  phase: specify\ntask_splitting:\n  parent_task_id: p-root\n  depends_on: [c-api]\n',
+      },
       2,
     );
     await seedTaskFiles(
       repo,
       'coding',
       'c-api',
-      { 'state.yaml': 'phase: specify\nparent_task_id: p-root\ndepends_on: []\n' },
+      {
+        'state.yaml':
+          'workflow:\n  phase: specify\ntask_splitting:\n  parent_task_id: p-root\n  depends_on: []\n',
+      },
       3,
     );
 
@@ -473,12 +543,14 @@ describe('runWorkflowEntry', () => {
       'p-root',
       {
         'state.yaml': [
-          'phase: specify',
-          'split_status: completed',
-          'pending_children:',
-          '  - task_id: c-ui',
-          '    requirement_type: business',
-          '    depends_on: [c-api]',
+          'workflow:',
+          '  phase: specify',
+          'task_splitting:',
+          '  split_status: completed',
+          '  pending_children:',
+          '    - task_id: c-ui',
+          '      requirement_type: business',
+          '      depends_on: [c-api]',
           '',
         ].join('\n'),
       },
@@ -519,6 +591,7 @@ describe('runWorkflowEntry', () => {
     expect(row?.mode_label).toBe('');
     expect(row?.skill).toBeNull();
     expect(row?.skill_label).toBe('');
+    expect(row?.work_dir).toBe('');
   });
 
   it('--format full：worktree 任务从 worktree 内读 state.yaml（主仓副本已改名）', async () => {
@@ -538,7 +611,7 @@ describe('runWorkflowEntry', () => {
       wtRepo,
       'coding',
       'c-wt',
-      { 'state.yaml': 'phase: plan\nworkflow:\n  mode: normal\n' },
+      { 'state.yaml': `workflow:\n  phase: plan\n  mode: normal\nwork_dir: ${wtRepo}\n` },
       Date.now(),
     );
 
@@ -555,6 +628,8 @@ describe('runWorkflowEntry', () => {
     expect(row.state_path).toBe(path.join(wtRepo, '.polaris', 'tasks', 'c-wt', 'state.yaml'));
     expect(row.phase).toBe('plan');
     expect(row.state_readable).toBe(true);
+    // 工作根唯一真相 = state.yaml 顶层 work_dir（worktree 模式 = worktree 根）
+    expect(row.work_dir).toBe(wtRepo);
     // 关键：游标在 specify，但真实阶段在 state.yaml（plan）→ 应按真实阶段派给 plan 技能
     expect(row.skill).toBe('plan');
   });
@@ -582,6 +657,131 @@ describe('runWorkflowEntry', () => {
     expect(row.phase).toBe('');
     expect(row.skill).toBeNull();
     expect(row.state_readable).toBe(false);
+  });
+
+  it('--format full：worktree 已移除（悬空指针）→ 回退主仓 tasks/<id> 副本', async () => {
+    const repo = await tmpRepo();
+    // 不创建 = worktree 已被 ship 移除，游标条目尚未清理
+    const goneWt = path.join(repo, 'no-such-worktree');
+    await runWorkflowEntry({
+      op: 'append-active',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      taskId: 'c-orph1',
+      startedAt: '2026-07-21T00:00:00Z',
+    });
+    await runWorkflowEntry({
+      op: 'update-active',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      whereTaskId: 'c-orph1',
+      setWorktreePath: goneWt,
+    });
+    // ship Step 5 写出的主仓 tasks/<id> 副本（task-state-entry 只 set 指定字段，work_dir 仍是 worktree 根）
+    await seedTaskFiles(
+      repo,
+      'coding',
+      'c-orph1',
+      { 'state.yaml': `workflow:\n  phase: ship\n  mode: normal\nwork_dir: ${goneWt}\n` },
+      Date.now(),
+    );
+
+    const result = await runWorkflowEntry({
+      op: 'get-active-changes',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      format: 'full',
+    });
+
+    const row = (result.rows ?? [])[0];
+    expect(row.state_readable).toBe(true);
+    expect(row.state_path).toBe(path.join(repo, '.polaris', 'tasks', 'c-orph1', 'state.yaml'));
+    expect(row.phase).toBe('ship');
+    expect(row.skill).toBe('ship');
+    // worktree 已删，state 顶层 work_dir 不可用 → 工作根回落主仓根
+    expect(row.work_dir).toBe(repo);
+  });
+
+  it('--format full：worktree 已移除且 tasks 副本缺失 → 回退 archive/<id> 合回态', async () => {
+    const repo = await tmpRepo();
+    const goneWt = path.join(repo, 'no-such-worktree');
+    await runWorkflowEntry({
+      op: 'append-active',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      taskId: 'c-orph2',
+      startedAt: '2026-07-21T00:00:00Z',
+    });
+    await runWorkflowEntry({
+      op: 'update-active',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      whereTaskId: 'c-orph2',
+      setWorktreePath: goneWt,
+    });
+    // 主仓 tasks/<id> 不存在（worktree-create 时已改名 snapshot、Step 5 未跑），
+    // 唯一存活副本 = harness-sync 合回的 archive/<id>/state.yaml
+    const archiveDir = path.join(repo, '.polaris', 'archive', 'c-orph2');
+    await mkdir(archiveDir, { recursive: true });
+    await writeFile(
+      path.join(archiveDir, 'state.yaml'),
+      `workflow:\n  phase: ship\n  mode: normal\nwork_dir: ${goneWt}\n`,
+      'utf-8',
+    );
+
+    const result = await runWorkflowEntry({
+      op: 'get-active-changes',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      format: 'full',
+    });
+
+    const row = (result.rows ?? [])[0];
+    expect(row.state_readable).toBe(true);
+    expect(row.state_path).toBe(path.join(repo, '.polaris', 'archive', 'c-orph2', 'state.yaml'));
+    expect(row.phase).toBe('ship');
+    expect(row.skill).toBe('ship');
+    expect(row.work_dir).toBe(repo);
+  });
+
+  it('--format full：worktree 目录存在但 state 缺失 → 不回退，维持 state_readable=false', async () => {
+    const repo = await tmpRepo();
+    const wtRepo = await tmpRepo(); // 目录存在（worktree 还在，state 缺失 = 损坏，不许猜）
+    await runWorkflowEntry({
+      op: 'append-active',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      taskId: 'c-broken',
+      startedAt: '2026-07-21T00:00:00Z',
+    });
+    await runWorkflowEntry({
+      op: 'update-active',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      whereTaskId: 'c-broken',
+      setWorktreePath: wtRepo,
+    });
+
+    const result = await runWorkflowEntry({
+      op: 'get-active-changes',
+      skill: 'test',
+      kind: 'coding',
+      repoRoot: repo,
+      format: 'full',
+    });
+
+    const row = (result.rows ?? [])[0];
+    expect(row.state_readable).toBe(false);
+    expect(row.state_path).toBe(path.join(wtRepo, '.polaris', 'tasks', 'c-broken', 'state.yaml'));
+    expect(row.skill).toBeNull();
   });
 
   it('get-active-changes 默认格式仍为 task_id 数组（不读 state.yaml、不含 rows）', async () => {
@@ -666,14 +866,14 @@ describe('runWorkflowEntry', () => {
       repo,
       'requirement',
       'workorder-dispatch',
-      { 'state.yaml': 'phase: discovery\n', 'req_baseline.md': '# 近\n' },
+      { 'state.yaml': 'workflow:\n  phase: discovery\n', 'req_baseline.md': '# 近\n' },
       newer,
     );
     await seedTaskFiles(
       repo,
       'requirement',
       'traffic-file-restore',
-      { 'state.yaml': 'phase: discovery\n' },
+      { 'state.yaml': 'workflow:\n  phase: discovery\n' },
       older,
     );
 
@@ -698,21 +898,21 @@ describe('runWorkflowEntry', () => {
       repo,
       'requirement',
       'still-discovering-recent',
-      { 'state.yaml': 'phase: discovery\n' },
+      { 'state.yaml': 'workflow:\n  phase: discovery\n' },
       newer,
     );
     await seedTaskFiles(
       repo,
       'requirement',
       'already-draft',
-      { 'state.yaml': 'phase: draft\n' },
+      { 'state.yaml': 'workflow:\n  phase: draft\n' },
       Date.parse('2026-09-30T00:00:00Z'),
     );
     await seedTaskFiles(
       repo,
       'requirement',
       'still-discovering-old',
-      { 'state.yaml': 'phase: discovery\n' },
+      { 'state.yaml': 'workflow:\n  phase: discovery\n' },
       older,
     );
 
@@ -744,7 +944,7 @@ describe('runWorkflowEntry', () => {
       repo,
       'requirement',
       'has-state',
-      { 'state.yaml': 'phase: discovery\n' },
+      { 'state.yaml': 'workflow:\n  phase: discovery\n' },
       older,
     );
 
@@ -783,7 +983,13 @@ describe('runWorkflowEntry', () => {
     await appendTask(repo, 'testcase', 'recent-case', 'draft');
     await appendTask(repo, 'testcase', 'stale-case', 'draft');
     await seedTaskFiles(repo, 'testcase', 'recent-case', { 'testcase_plan.md': '# 近\n' }, newer);
-    await seedTaskFiles(repo, 'testcase', 'stale-case', { 'state.yaml': 'phase: draft\n' }, older);
+    await seedTaskFiles(
+      repo,
+      'testcase',
+      'stale-case',
+      { 'state.yaml': 'workflow:\n  phase: draft\n' },
+      older,
+    );
     // 若误读 .polaris/tasks/，recent-case 会变成最旧（无文件）
     await seedTaskFiles(
       repo,

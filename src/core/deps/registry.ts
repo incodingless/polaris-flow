@@ -8,7 +8,7 @@
  *   `CHANNEL_COMPONENT_IDS` 三份清单各写一遍，加一个依赖要改三处）。
  *
  * **不收录 Polaris 自身**：框架自带的 skills / commands 随 npm 包分发，由
- * `core/install.ts` 按平台落盘，没有「获取」这一步。它的已装判据单独定义在
+ * `platform/` 各安装器按平台落盘，没有「获取」这一步。它的已装判据单独定义在
  * `probe.ts` 的 `POLARIS_SELF_PROBE`，与本表无关。
  *
  * ## 增补依赖怎么做
@@ -184,7 +184,30 @@ export const SUPERPOWERS_MARKERS = [
   'writing-plans',
   'test-driven-development',
   'subagent-driven-development',
-  'request-code-review',
+  'requesting-code-review',
+] as const;
+
+/**
+ * superpowers 全量技能目录名。npx skills CLI 与 git 镜像 / 本地保底通道都把技能
+ * 平铺落平台 skills 根（`<ctx>/skills/<name>/`），目录无公共前缀，做根 `.gitignore`
+ * 放行时只能逐个列出；上游新增技能时需同步本表（漏了只会导致该技能保持被忽略）。
+ */
+export const SUPERPOWERS_SKILL_NAMES = [
+  'brainstorming',
+  'diagnosing-superpowers',
+  'dispatching-parallel-agents',
+  'executing-plans',
+  'finishing-a-development-branch',
+  'receiving-code-review',
+  'requesting-code-review',
+  'subagent-driven-development',
+  'systematic-debugging',
+  'test-driven-development',
+  'using-git-worktrees',
+  'using-superpowers',
+  'verification-before-completion',
+  'writing-plans',
+  'writing-skills',
 ] as const;
 
 /**
@@ -202,7 +225,7 @@ export const BUNDLED_REF_MARKER = '.polaris-bundled-ref';
  * 顺序即 init 的获取顺序：先 CLI（工作流依赖它们）再技能。
  * 改这个数组就是改 polaris 的外部依赖集合——不要在其他文件里另立组件名单。
  *
- * Polaris 自身不在此表：它随 npm 包分发，由 `core/install.ts` 逐平台落盘。
+ * Polaris 自身不在此表：它随 npm 包分发，由 `platform/` 各安装器逐平台落盘。
  */
 export const DEPENDENCIES: DependencySpec[] = [
   {

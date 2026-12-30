@@ -1,7 +1,7 @@
 /**
  * 流程定义 API（`/api/workflow*`）。
  *
- * 数据源是 `src/core/config/task-kind-layout.ts` 的阶段表与产物表 —— **单一真相**。
+ * 数据源是 `src/core/runtime/tasks/task-kind-layout.ts` 的阶段表与产物表 —— **单一真相**。
  * 旧实现读 CLI 内置的 `config/tasks.yaml`（openspec 时代的 8 步流程定义），
  * 该文件在本仓并不存在，已随 polaris-cli 退役，故整块替换。
  */
@@ -10,14 +10,15 @@ import {
   getKindGroups,
   getKindLabel,
   getKindPhases,
-} from '../../core/config/task-kind-layout.js';
+  groupPhasesByUi,
+} from '../../core/runtime/tasks/task-kind-layout.js';
+import type { WorkflowTaskKind } from '../../core/domain/types.js';
 import {
   parseWorkflowTaskKind,
   WORKFLOW_TASK_KINDS,
   WORKFLOW_TASK_KIND_HELP,
   workflowTaskKindErrorMessage,
-  type WorkflowTaskKind,
-} from '../../core/config/workflow-state.js';
+} from '../../core/config/workflow-yaml-config.js';
 
 export type PhasePayload = {
   code: string;
@@ -73,7 +74,7 @@ export function getWorkflowListResponse(): { kinds: KindWorkflowPayload[] } {
   };
 }
 
-/** GET /api/workflow/:kind/phases —— 按 UI 分组返回阶段定义 */
+/** GET /api/workflow/:kind/phases —— 按 UI 分组返回阶段定义（分组聚合走 core 单一实现） */
 export function getWorkflowPhases(kindRaw: string):
   | {
       kind: WorkflowTaskKind;
@@ -85,17 +86,8 @@ export function getWorkflowPhases(kindRaw: string):
   if (!kind) {
     return kindError(kindRaw);
   }
-  // 旁路阶段单独成组（default 组里不出现），便于前端按需渲染
-  const mainPhases = toPhases(kind).filter((p) => !p.bypass);
-  const bypassPhases = toPhases(kind).filter((p) => p.bypass);
-
-  const groups = getKindGroups(kind).map((name) => ({
-    name,
-    phases: mainPhases.filter((p) => p.group === name),
-  }));
-  if (bypassPhases.length > 0) {
-    groups.push({ name: '旁路', phases: bypassPhases });
-  }
+  // 旁路阶段由 groupPhasesByUi 单独成组（default 组里不出现），便于前端按需渲染
+  const groups = groupPhasesByUi(kind, toPhases(kind));
 
   return { kind, label: getKindLabel(kind), groups };
 }

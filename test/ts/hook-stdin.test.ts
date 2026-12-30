@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { parseHookStdinJson } from '../../src/commands/hooks/handler/hook-stdin-parser.js';
+import { parseHookStdinJson } from '../../src/commands/runtime/hook/handler/read-host-stdin.js';
 
 describe('parseHookStdinJson', () => {
   it('Claude SessionStart', () => {

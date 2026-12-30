@@ -3,29 +3,38 @@
  */
 import type { Command } from 'commander';
 
-import { configGetCommand } from '../commands/config.js';
-import { hostHookCommand, sessionStartCommand } from '../commands/hooks/host-hook.js';
-import { stateNextCommand } from '../commands/hooks/state.js';
-import { workflowEntryCommand } from '../commands/hooks/workflow-entry.js';
-import { taskEntryCommand } from '../commands/hooks/task-entry.js';
-import { taskStateEntryCommand } from '../commands/hooks/task-state-entry.js';
-import { splitChildrenCommand } from '../commands/hooks/split-children.js';
-import { finishChildCommand } from '../commands/hooks/finish-child.js';
+import { configGetCommand } from '../commands/runtime/config.js';
+import { hostHookCommand, sessionStartCommand } from '../commands/runtime/hook/host-hook.js';
+import { stateNextCommand } from '../commands/runtime/state-next.js';
+import { workflowEntryCommand } from '../commands/runtime/workflow-entry.js';
+import { taskEntryCommand } from '../commands/runtime/task-entry.js';
+import { taskStateEntryCommand } from '../commands/runtime/task-state-entry.js';
+import { draftCreateCommand } from '../commands/runtime/draft-create.js';
+import { intentionValidateCommand } from '../commands/runtime/intention-validate.js';
+import { specifyBranchPrecheckCommand } from '../commands/runtime/specify-branch-precheck.js';
 import {
-  constitutionValidityCommand,
-  draftCreateCommand,
-  featureBranchCreateCommand,
-  harnessSyncCommand,
-  hotfixBranchCreateCommand,
-  gitBranchMergeCommand,
-  shipCleanupCommand,
+  finishChildCommand,
+  splitChildrenCommand,
   taskFinalizeCommand,
   taskInitCommand,
-  tasksLintCommand,
-  intentionValidateCommand,
-  worktreeCreateCommand,
-  worktreeCommitRemoveCommand,
-} from '../commands/hooks/hooks-rest.js';
+} from '../commands/runtime/task-lifecycle.js';
+import { tasksLintCommand } from '../commands/runtime/tasks-lint.js';
+import { constitutionValidityCommand } from '../commands/runtime/constitution-validity.js';
+import { harnessSyncCommand } from '../commands/runtime/harness-sync.js';
+import { shipCleanupCommand } from '../commands/runtime/ship-cleanup.js';
+import { worktreeCreateCommand, worktreeRemoveCommand } from '../commands/runtime/worktree.js';
+import {
+  featureBranchCreateCommand,
+  gitBranchCheckoutCommand,
+  gitBranchListCommand,
+  gitBranchMergeCommand,
+  gitCommitCommand,
+  gitStashPushCommand,
+  gitWorkspaceStatusCommand,
+  hotfixBranchCreateCommand,
+  hotfixFinishCommand,
+  hotfixVersionSuggestCommand,
+} from '../commands/runtime/git-flow.js';
 
 /** hooks/scripts 薄包装经 `_polaris-cli.mjs` 追加的平台选项 */
 const PLATFORM_OPTION = ['--platform <id>', 'platform id (claude|cursor|trae)'] as const;
@@ -101,7 +110,7 @@ export function registerRuntimeCommands(program: Command): void {
     .option(...PLATFORM_OPTION)
     .option(
       '--set <kv...>',
-      'update-active: worktree-path=...',
+      'update-active: worktree-path=... | branch=...',
       (val, prev: string[]) => {
         prev.push(val);
         return prev;
@@ -246,6 +255,10 @@ export function registerRuntimeCommands(program: Command): void {
     .requiredOption('--kind <kind>', 'task kind: coding|requirement|testcase|prototype|debug')
     .requiredOption('--as <skill>', 'caller name (family-relative; always intake)')
     .option('--mode <mode>', 'workflow mode; written only when creating (tweak|normal|strict)')
+    .option(
+      '--requirement-type <type>',
+      'requirement nature (intake scan verdict); required and written only when creating coding tasks (business|technical)',
+    )
     .option('--task-id <id>', 're-run for a candidate chosen by the user')
     .option(
       '--create',
@@ -259,6 +272,7 @@ export function registerRuntimeCommands(program: Command): void {
         kind: string;
         as: string;
         mode?: string;
+        requirementType?: string;
         taskId?: string;
         create?: boolean;
         startedAt?: string;
@@ -268,6 +282,7 @@ export function registerRuntimeCommands(program: Command): void {
           kind: options.kind,
           as: options.as,
           mode: options.mode,
+          requirementType: options.requirementType,
           taskId: options.taskId,
           create: options.create,
           startedAt: options.startedAt,
@@ -288,6 +303,19 @@ export function registerRuntimeCommands(program: Command): void {
     });
 
   program
+    .command('specify-branch-precheck')
+    .description(
+      'Specify 4.2 precheck: recorded-branch idempotency, branch model derive, main-checkout owner scan (JSON)',
+    )
+    .argument('<repo_root>', 'main repo root')
+    .requiredOption('--state-path <path>', 'draft (or finalized) task state.yaml absolute path')
+    .requiredOption('--task-id <id>', 'task id confirmed in specify 4.1')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string, options: { statePath: string; taskId: string }) => {
+      await specifyBranchPrecheckCommand(repoRoot, options);
+    });
+
+  program
     .command('split-children')
     .description('Specify: build formal child tasks from parent pending_children')
     .argument('<repo_root>', 'project root')
@@ -299,12 +327,15 @@ export function registerRuntimeCommands(program: Command): void {
 
   program
     .command('finish-child')
-    .description('Ship: remove self from parent pending_children, archive parent when last')
+    .description(
+      'Ship: remove self from splitting pending_children (carrier removes itself; parent archive is legacy defense)',
+    )
     .argument('<repo_root>', 'project root')
     .argument('<child_task_id>', 'child task id')
+    .argument('[main_repo]', 'main repo root (cursor location; defaults to repo_root)')
     .option(...PLATFORM_OPTION)
-    .action(async (repoRoot: string, childTaskId: string) => {
-      await finishChildCommand(repoRoot, childTaskId);
+    .action(async (repoRoot: string, childTaskId: string, mainRepo?: string) => {
+      await finishChildCommand(repoRoot, childTaskId, mainRepo);
     });
 
   program
@@ -327,22 +358,27 @@ export function registerRuntimeCommands(program: Command): void {
 
   program
     .command('worktree-create')
-    .description('Create isolated git worktree for a task on its existing feature branch')
+    .description('Create an isolated git worktree checking out the given branch')
     .argument('<task_id>', 'task id')
     .argument('<main_repo_root>', 'main repo root')
+    .option(
+      '--branch <branch>',
+      'local branch to check out in the worktree (default: git-flow feature branch <prefix><task_id>)',
+    )
     .option(...PLATFORM_OPTION)
-    .action(async (taskId: string, mainRepoRoot: string) => {
-      await worktreeCreateCommand(taskId, mainRepoRoot);
+    .action(async (taskId: string, mainRepoRoot: string, options: { branch?: string }) => {
+      await worktreeCreateCommand(taskId, mainRepoRoot, options);
     });
 
   program
-    .command('worktree-commit-remove')
-    .description('Commit all changes in a worktree then git worktree remove')
+    .command('worktree-remove')
+    .description(
+      'Remove a committed worktree (blocks on dirty tree to prevent code loss; idempotent)',
+    )
     .argument('<worktree_path>', 'worktree absolute or relative path')
-    .requiredOption('-m, --message <msg>', 'commit message')
     .option(...PLATFORM_OPTION)
-    .action(async (worktreePath: string, options: { message: string }) => {
-      await worktreeCommitRemoveCommand(worktreePath, options.message);
+    .action(async (worktreePath: string) => {
+      await worktreeRemoveCommand(worktreePath);
     });
 
   program
@@ -361,12 +397,37 @@ export function registerRuntimeCommands(program: Command): void {
 
   program
     .command('hotfix-branch-create')
-    .description('Create hotfix/<issue_id> from main/master and check it out')
-    .argument('<issue_id>', 'issue id (e.g. PROJ-123)')
+    .description(
+      'Create hotfix/<version> from main/master and check it out (classic git-flow: branch named by version)',
+    )
+    .argument('<version>', 'hotfix version (e.g. 1.3.1)')
     .argument('<repo_root>', 'repository root')
     .option(...PLATFORM_OPTION)
-    .action(async (issueId: string, repoRoot: string) => {
-      await hotfixBranchCreateCommand(issueId, repoRoot);
+    .action(async (version: string, repoRoot: string) => {
+      await hotfixBranchCreateCommand(version, repoRoot);
+    });
+
+  program
+    .command('hotfix-finish')
+    .description(
+      'Classic git-flow hotfix finish: merge into main, tag on main, back-merge develop and release/* (when present), delete the hotfix branch; local only, no push',
+    )
+    .argument('<version>', 'hotfix version (e.g. 1.3.1)')
+    .argument('<repo_root>', 'repository root')
+    .option(...PLATFORM_OPTION)
+    .action(async (version: string, repoRoot: string) => {
+      await hotfixFinishCommand(version, repoRoot);
+    });
+
+  program
+    .command('hotfix-version-suggest')
+    .description(
+      'Read-only: suggest the next hotfix version (latest version tag on main, last segment +1)',
+    )
+    .argument('<repo_root>', 'repository root')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string) => {
+      await hotfixVersionSuggestCommand(repoRoot);
     });
 
   program
@@ -377,6 +438,56 @@ export function registerRuntimeCommands(program: Command): void {
     .option(...PLATFORM_OPTION)
     .action(async (sourceBranch: string, repoRoot: string) => {
       await gitBranchMergeCommand(sourceBranch, repoRoot);
+    });
+
+  program
+    .command('git-branch-list')
+    .description('List local branches (optionally filtered by prefix) as JSON')
+    .argument('<repo_root>', 'repository root')
+    .option('--prefix <prefix>', 'only list branches starting with this prefix')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string, options: { prefix?: string }) => {
+      await gitBranchListCommand(repoRoot, options);
+    });
+
+  program
+    .command('git-branch-checkout')
+    .description('Switch to an existing local branch (blocks on dirty worktree)')
+    .argument('<branch>', 'existing local branch to switch to')
+    .argument('<repo_root>', 'repository root')
+    .option(...PLATFORM_OPTION)
+    .action(async (branch: string, repoRoot: string) => {
+      await gitBranchCheckoutCommand(branch, repoRoot);
+    });
+
+  program
+    .command('git-workspace-status')
+    .description('Snapshot repo workspace status (git-flow init, current branch, dirty) as JSON')
+    .argument('<repo_root>', 'repository root')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string) => {
+      await gitWorkspaceStatusCommand(repoRoot);
+    });
+
+  program
+    .command('git-stash-push')
+    .description('Stash working tree changes including untracked files (no-op when clean)')
+    .argument('<repo_root>', 'repository root')
+    .option('-m, --message <msg>', 'stash message for later identification')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string, options: { message?: string }) => {
+      await gitStashPushCommand(repoRoot, options);
+    });
+
+  program
+    .command('git-commit')
+    .description('Commit all changes on the current branch (no-op when clean; local only, no push)')
+    .argument('<subject>', 'commit subject (first line)')
+    .argument('<repo_root>', 'repository root')
+    .option('--body <body>', 'commit body (second -m paragraph)')
+    .option(...PLATFORM_OPTION)
+    .action(async (subject: string, repoRoot: string, options: { body?: string }) => {
+      await gitCommitCommand(subject, repoRoot, options);
     });
 
   program

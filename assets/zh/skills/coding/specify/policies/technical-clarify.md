@@ -1,6 +1,6 @@
 # 技术澄清（`technical` 需求的澄清细则）
 
-> **触发**：`state.yaml` 顶层 `requirement_type = technical`（本技能只读，不覆盖；由 `intake` 准入时落盘）。
+> **触发**：`state.yaml` 的 `requirement.requirement_type = technical`（本技能只读，不覆盖；由 `intake` 准入时落盘）。
 > **正交于档位**：`workflow.mode` 决定澄清**强度**（tweak=轻量调研 / normal·strict=完整探索），
 > 本细则决定澄清**对象**（技术契约 vs 用户功能），两者正交、可组合。
 > **替代范围**：仅替换 Step 3 探索环节与 `intention.md`「验收场景」的**澄清对象维度**，不改变强度与步骤结构。
@@ -29,7 +29,7 @@
 | 发布物 | 交付物是什么（包 / 模块 / 变更 + changelog）？ |
 | **指标**（仅 NFR 形态） | 现状基线是多少、怎么测的？目标值（单位 + 阈值）？用什么工具 / 环境复测？允许劣化的边界在哪里？ |
 
-> 形态（NFR / 建设 / 结构）由本技能从澄清摘要的目标与范围判定，`state.yaml` 只记 `requirement_type`、不记形态；一需求可含多个形态，按需取问题。
+> 形态（NFR / 建设 / 结构）由本技能从澄清摘要的目标与范围判定，`state.yaml` 只记 `requirement.requirement_type`、不记形态；一需求可含多个形态，按需取问题。
 
 ## 三、轻量调研档（tweak）的替换
 

@@ -1,12 +1,162 @@
 /**
- * init / resolveAction 单元测试。
+ * init / resolveAction 单元测试。末组用例回归「三 flag 接通贯穿」：
+ * --github-mirror / --npm-registry / --local-path 构造 overrides 后只 resolve 一次，
+ * 同一份 channel 实例贯穿到所有 acquireDependency 调用。
  */
-import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'child_process';
+import { mkdir, mkdtemp, rm } from 'fs/promises';
+import os from 'os';
+import path from 'path';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { loadI18n } from '../../src/commands/i18n/index.js';
 import { resolveAction } from '../../src/commands/prompts.js';
-import { classifyInitSummary, evaluateRootGuard, runInit } from '../../src/commands/init.js';
+import { initGitIfMissing, runInit } from '../../src/commands/init.js';
+import { classifyInitSummary } from '../../src/core/lifecycle/install/init-summary.js';
+import { evaluateRootGuard } from '../../src/core/lifecycle/install/root-guard.js';
 import type { InitPromptOptions } from '../../src/commands/prompts.js';
 import type { InitPlatformResult } from '../../src/commands/init.js';
+import { getGlobalPolarisConfigPath } from '../../src/core/config/polaris-paths.js';
+
+const { acquireDependencyMock, resolveDependencyVersionMock, resolveChannelMock } = vi.hoisted(
+  () => ({
+    acquireDependencyMock: vi.fn(),
+    resolveDependencyVersionMock: vi.fn(),
+    resolveChannelMock: vi.fn(),
+  }),
+);
+
+/** init 依赖获取的 mock：拿到「同一份 channel 实例」的锚点 */
+const CHANNEL = {
+  githubMirror: 'https://mirror.example.test/',
+  npmRegistry: 'https://registry.example.test/',
+  localPaths: { openspec: '/local/openspec' },
+};
+
+vi.mock('../../src/core/deps/install-dependency.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/core/deps/install-dependency.js')>();
+  return {
+    ...actual,
+    acquireDependency: acquireDependencyMock,
+    resolveDependencyVersion: resolveDependencyVersionMock,
+  };
+});
+
+vi.mock('../../src/core/deps/channels.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/core/deps/channels.js')>();
+  return {
+    ...actual,
+    resolveInstallChannelConfig: resolveChannelMock,
+    // generatePolarisGlobalConfig 保留既有 install 段时读取；mock 避免触碰真实 ~/.polaris
+    readInstallSectionFromFile: vi.fn().mockResolvedValue({ localPaths: {} }),
+  };
+});
+
+vi.mock('../../src/core/lifecycle/install/index.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/core/lifecycle/install/index.js')>();
+  return {
+    ...actual,
+    initializePolarisCommonLayout: vi
+      .fn()
+      .mockResolvedValue({ worktree: { status: 'created', path: '/tmp/.worktree' } }),
+    initPolarisConfig: vi.fn().mockResolvedValue(undefined),
+    installPolarisForPlatform: vi.fn().mockResolvedValue({
+      skills: { copied: 1, skipped: 0 },
+      commands: { copied: 0, skipped: 0 },
+      agents: { copied: 0, skipped: 0 },
+      rules: { copied: 0, skipped: 0 },
+      hooks: { installed: true },
+      installedFiles: { skills: [], commands: [], agents: [], rules: [], hooks: [] },
+      gitignore: null,
+    }),
+    writeInstallState: vi.fn().mockResolvedValue(undefined),
+    resolveHooksConfigPath: vi.fn().mockReturnValue('/tmp/hooks.json'),
+  };
+});
+
+vi.mock('../../src/core/platform/mcp/trae-mcp.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/core/platform/mcp/trae-mcp.js')>();
+  return { ...actual, installSharedMcpForTrae: vi.fn().mockResolvedValue(null) };
+});
+
+vi.mock('../../src/core/config/managed-projects.js', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../src/core/config/managed-projects.js')>();
+  return { ...actual, registerProject: vi.fn().mockReturnValue({ status: 'registered' }) };
+});
+
+vi.mock('../../src/core/config/polaris-paths.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/core/config/polaris-paths.js')>();
+  return {
+    ...actual,
+    // 全局配置写到测试临时目录，不碰真实 ~/.polaris/polaris.yaml
+    getGlobalPolarisConfigPath: vi.fn().mockReturnValue('/tmp/polaris-init-test/polaris.yaml'),
+  };
+});
+
+const tempDirs: string[] = [];
+
+beforeAll(async () => {
+  // 代建路径会经 t() 取提示文案，须先加载 i18n
+  await loadI18n();
+});
+
+afterEach(async () => {
+  for (const dir of tempDirs.splice(0)) {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/** 建临时目录并登记清理；gitRepo=true 时初始化为 git 仓库 */
+async function makeTargetDir(gitRepo: boolean): Promise<string> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'polaris-init-gitif-'));
+  tempDirs.push(dir);
+  if (gitRepo) {
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+  }
+  return dir;
+}
+
+/** 空日志收集器 */
+function makeLog(): { lines: string[]; log: (message: string) => void } {
+  const lines: string[] = [];
+  return { lines, log: (message: string) => lines.push(message) };
+}
+
+describe('initGitIfMissing', () => {
+  it('git 仓库目录（任意范围）→ existing，零输出、不代建仓', async () => {
+    const dir = await makeTargetDir(true);
+    const { lines, log } = makeLog();
+
+    const globalState = await initGitIfMissing(dir, { yes: true }, 'zh', log);
+    expect(globalState.status).toBe('existing');
+    const projectState = await initGitIfMissing(dir, { yes: true }, 'zh', log);
+    expect(projectState.status).toBe('existing');
+    expect(lines).toEqual([]);
+  });
+
+  it('非 git 目录（global 范围）+ --yes → 一律代建仓库（主干 main，裁定 2026-12-22）', async () => {
+    const dir = await makeTargetDir(false);
+    const { log } = makeLog();
+
+    const state = await initGitIfMissing(dir, { yes: true }, 'zh', log);
+
+    expect(state.status).toBe('initialized');
+    expect(state.mainBranch).toBe('main');
+    execFileSync('git', ['status', '--porcelain'], { cwd: dir }); // .git 存在即不抛错
+  });
+
+  it('非 git 目录（project 范围）+ --yes → 代建仓库（主干 main）', async () => {
+    const dir = await makeTargetDir(false);
+    const { log } = makeLog();
+
+    const state = await initGitIfMissing(dir, { yes: true }, 'zh', log);
+
+    expect(state.status).toBe('initialized');
+    expect(state.mainBranch).toBe('main');
+    execFileSync('git', ['status', '--porcelain'], { cwd: dir });
+  });
+});
 
 describe('evaluateRootGuard', () => {
   it('普通用户（uid ≠ 0）一律放行', () => {
@@ -62,6 +212,55 @@ describe('resolveAction', () => {
 describe('init', () => {
   it('exports runInit', () => {
     expect(typeof runInit).toBe('function');
+  });
+});
+
+describe('init 三 flag 接通贯穿', () => {
+  beforeEach(() => {
+    acquireDependencyMock.mockResolvedValue({ status: 'installed' });
+    resolveDependencyVersionMock.mockResolvedValue('1.0.0');
+    resolveChannelMock.mockResolvedValue(CHANNEL);
+  });
+
+  it('三 flag 构造 overrides 后只 resolve 一次，同一份 channel 实例贯穿全部 acquireDependency', async () => {
+    const dir = await makeTargetDir(false);
+    // generatePolarisGlobalConfig 的落点（polaris-paths mock 指到这里），父目录须先存在
+    const globalConfigPath = path.join(dir, 'global-config', 'polaris.yaml');
+    await mkdir(path.dirname(globalConfigPath), { recursive: true });
+    vi.mocked(getGlobalPolarisConfigPath).mockReturnValue(globalConfigPath);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    try {
+      const options: InitPromptOptions = {
+        yes: true,
+        platforms: ['claude'],
+        json: true,
+        githubMirror: CHANNEL.githubMirror,
+        npmRegistry: CHANNEL.npmRegistry,
+        localPaths: CHANNEL.localPaths,
+      };
+      const result = await runInit(dir, options);
+
+      // Polaris 与依赖都装成，说明整条链路在 mock 隔离下走通
+      expect(result.platforms).toEqual(['claude']);
+      expect(result.results[0]?.polaris).toBe('installed');
+
+      // overrides 只 resolve 一次，且三 flag 原样进入 resolver
+      expect(resolveChannelMock).toHaveBeenCalledTimes(1);
+      expect(resolveChannelMock).toHaveBeenCalledWith({
+        githubMirror: CHANNEL.githubMirror,
+        npmRegistry: CHANNEL.npmRegistry,
+        localPaths: CHANNEL.localPaths,
+      });
+
+      // 每个依赖的获取入口拿到的都是同一份 channel 实例（贯穿，不是各取各的）
+      expect(acquireDependencyMock.mock.calls.length).toBeGreaterThanOrEqual(5);
+      for (const [, ctx] of acquireDependencyMock.mock.calls) {
+        expect(ctx.channel).toBe(CHANNEL);
+      }
+    } finally {
+      logSpy.mockRestore();
+    }
   });
 });
 

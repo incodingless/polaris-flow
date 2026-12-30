@@ -19,6 +19,7 @@ import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { addProject, listProjects } from '../../src/dashboard/api/projects.js';
+import { registerProject } from '../../src/core/config/managed-projects.js';
 
 let registryDir: string;
 let registryFile: string;
@@ -52,17 +53,16 @@ afterAll(() => {
 
 describe('addProject（D4：必须是 polaris-flow 项目）', () => {
   it('空别名 / 空路径 / 目录不存在 → 各自报错', async () => {
-    expect(addProject(JSON.stringify({ name: '', path: '/tmp' })).error).toBeTruthy();
-    expect(addProject(JSON.stringify({ name: 'x', path: '' })).error).toBeTruthy();
+    expect(addProject({ name: '', path: '/tmp' }).error).toBeTruthy();
+    expect(addProject({ name: 'x', path: '' }).error).toBeTruthy();
     expect(
-      addProject(JSON.stringify({ name: 'x', path: path.join(os.tmpdir(), 'definitely-missing') }))
-        .error,
+      addProject({ name: 'x', path: path.join(os.tmpdir(), 'definitely-missing') }).error,
     ).toMatch(/目录不存在/);
   });
 
   it('目录存在但未 polaris init → 拒绝，并给出可操作提示', async () => {
     const dir = await plainDir('uninit');
-    const res = addProject(JSON.stringify({ name: '未初始化', path: dir }));
+    const res = addProject({ name: '未初始化', path: dir });
 
     expect(res.project).toBeUndefined();
     expect(res.error).toMatch(/不是 polaris-flow 项目/);
@@ -74,7 +74,7 @@ describe('addProject（D4：必须是 polaris-flow 项目）', () => {
 
   it('已 init 的目录 → 成功，且返回的视图带 stale=false', async () => {
     const dir = await initProject('ok');
-    const res = addProject(JSON.stringify({ name: '正常项目', path: dir }));
+    const res = addProject({ name: '正常项目', path: dir });
 
     expect(res.error).toBeUndefined();
     expect(res.project?.name).toBe('正常项目');
@@ -88,21 +88,65 @@ describe('addProject（D4：必须是 polaris-flow 项目）', () => {
 
   it('重复路径 → 拒绝', async () => {
     const dir = await initProject('dup');
-    addProject(JSON.stringify({ name: 'a', path: dir }));
-    const second = addProject(JSON.stringify({ name: 'b', path: dir }));
+    addProject({ name: 'a', path: dir });
+    const second = addProject({ name: 'b', path: dir });
     expect(second.error).toMatch(/已存在/);
     expect(listProjects('').projects).toHaveLength(1);
   });
 
-  it('坏 JSON → 报错而不是抛异常', () => {
-    expect(addProject('{oops').error).toBeTruthy();
+  it('空对象 → 报错而不是抛异常（JSON 解析已上移传输层）', () => {
+    expect(addProject({}).error).toBeTruthy();
+  });
+});
+
+describe('registerProject（init 成功后的自动登记）', () => {
+  it('已 init 的目录 → 登记，listProjects 可见且成为默认项目；别名缺省取目录名', async () => {
+    const dir = await initProject('auto');
+    const res = registerProject({ path: dir });
+
+    expect(res.error).toBeUndefined();
+    expect(res.status).toBe('registered');
+    expect(res.project?.name).toBe(path.basename(dir));
+    expect(res.project?.id).toBeTruthy();
+    expect(res.project?.createdAt).toBeTruthy();
+
+    const listed = listProjects('');
+    expect(listed.projects).toHaveLength(1);
+    expect(listed.projects[0]?.path).toBe(dir);
+    expect(listed.defaultProjectId).toBe(res.project?.id);
+  });
+
+  it('未 init 的目录 → 拒绝登记，且不落表', async () => {
+    const dir = await plainDir('uninit');
+    const res = registerProject({ path: dir });
+
+    expect(res.error).toMatch(/不是 polaris-flow 项目/);
+    expect(listProjects('').projects).toHaveLength(0);
+  });
+
+  it('同路径重复 init → 幂等：status=exists，不新增条目、不改已有别名', async () => {
+    const dir = await initProject('dup');
+    registerProject({ path: dir, name: '用户起的别名' });
+
+    const second = registerProject({ path: dir });
+    expect(second.status).toBe('exists');
+    expect(second.project?.name).toBe('用户起的别名');
+
+    const listed = listProjects('');
+    expect(listed.projects).toHaveLength(1);
+  });
+
+  it('显式传 name → 用显式别名', async () => {
+    const dir = await initProject('named');
+    const res = registerProject({ path: dir, name: '  自定义名  ' });
+    expect(res.project?.name).toBe('自定义名');
   });
 });
 
 describe('listProjects 的 stale 判定', () => {
   it('目录被删 → stale 且原因为「目录不存在」，条目仍在且不被自动删除', async () => {
     const dir = await initProject('gone');
-    const added = addProject(JSON.stringify({ name: '会消失', path: dir }));
+    const added = addProject({ name: '会消失', path: dir });
     await rm(dir, { recursive: true, force: true });
 
     const listed = listProjects('');
@@ -117,7 +161,7 @@ describe('listProjects 的 stale 判定', () => {
 
   it('目录还在但不再是 polaris-flow 项目 → stale 且原因说明缺哪个文件', async () => {
     const dir = await initProject('deinit');
-    addProject(JSON.stringify({ name: '被反初始化', path: dir }));
+    addProject({ name: '被反初始化', path: dir });
     await rm(path.join(dir, '.polaris', 'config.yaml'));
 
     const listed = listProjects('');
@@ -127,7 +171,7 @@ describe('listProjects 的 stale 判定', () => {
 
   it('stale 是每次读时算的：目录恢复后立刻变回正常，无需任何清理动作', async () => {
     const dir = await initProject('recover');
-    addProject(JSON.stringify({ name: '会回来', path: dir }));
+    addProject({ name: '会回来', path: dir });
     await rm(path.join(dir, '.polaris', 'config.yaml'));
     expect(listProjects('').projects[0]?.stale).toBe(true);
 

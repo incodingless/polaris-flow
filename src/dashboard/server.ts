@@ -7,7 +7,6 @@
  *
  * 就绪后自动打开浏览器；`--api-only` 可只起 API，供 `dashboard/` 内的 vite dev server 做 HMR 开发。
  */
-import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -15,8 +14,10 @@ import { fileURLToPath } from 'node:url';
 
 import { handleRequest } from './router.js';
 import { serveStatic } from './static.js';
+import { openBrowser } from '../utils/open-path.js';
 import { t, tf } from '../commands/i18n/index.js';
-import type { Languages } from '../core/config/polaris-project-config.js';
+import { DEFAULT_LANGUAGE } from '../core/domain/languages.js';
+import type { Languages } from '../core/config/project-config.js';
 
 export type StartDashboardOptions = {
   /** 服务端口 */
@@ -39,31 +40,12 @@ export function resolveWebRoot(fromUrl: string = import.meta.url): string {
   return path.resolve(path.dirname(fileURLToPath(fromUrl)), '..', '..', 'dist', 'web');
 }
 
-/** 用系统默认方式打开浏览器；失败静默忽略（不阻断服务） */
-export function openBrowser(url: string): void {
-  const cmd =
-    process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open';
-  try {
-    const child = spawn(cmd, [url], {
-      stdio: 'ignore',
-      detached: true,
-      shell: process.platform === 'win32',
-    });
-    child.on('error', () => {
-      /* 打不开浏览器不影响服务 */
-    });
-    child.unref();
-  } catch {
-    /* 同上 */
-  }
-}
-
 /**
  * 启动工作台。服务进入监听状态后返回；进程因 http server 持有句柄而继续存活。
  */
 export async function startDashboard(options: StartDashboardOptions): Promise<void> {
   const { port } = options;
-  const lang = options.lang ?? 'zh';
+  const lang = options.lang ?? DEFAULT_LANGUAGE;
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error(tf(lang, 'dashboardInvalidPort', { port }));
   }
@@ -74,11 +56,7 @@ export async function startDashboard(options: StartDashboardOptions): Promise<vo
 
   // 产物缺失时提前失败，不静默降级成「只起 API」
   if (!apiOnly && !existsSync(path.join(webRoot, 'index.html'))) {
-    throw new Error(
-      lang === 'zh'
-        ? `未找到前端产物：${webRoot}\n  请先构建：pnpm run build（或 pnpm run build:web）`
-        : `Frontend build not found: ${webRoot}\n  Build it first: pnpm run build (or pnpm run build:web)`,
-    );
+    throw new Error(tf(lang, 'dashboardWebRootMissing', { path: webRoot }));
   }
 
   const server = createServer((req, res) => {

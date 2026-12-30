@@ -12,17 +12,13 @@ import {
   getSubagentScanRelativeDirs,
   parseAgentFrontmatterHead,
   scanSubagents,
-} from '../../src/core/subagent/scan-agents.js';
-import { getSubagentProbeCachePath } from '../../src/core/assets/polaris-paths.js';
+} from '../../src/core/platform/agent/scan-agents.js';
+import { getSubagentProbeCachePath } from '../../src/core/config/polaris-paths.js';
 
 /**
  * 在临时 repo 写入 agent md。
  */
-async function writeAgent(
-  repo: string,
-  relPath: string,
-  body: string,
-): Promise<void> {
+async function writeAgent(repo: string, relPath: string, body: string): Promise<void> {
   const abs = path.join(repo, relPath);
   await mkdir(path.dirname(abs), { recursive: true });
   await writeFile(abs, body, 'utf-8');
@@ -104,11 +100,7 @@ describe('scanSubagents', () => {
 
   it('qoder 不扫，返回 []', async () => {
     const repo = await mkdtemp(path.join(os.tmpdir(), 'polaris-scan-'));
-    await writeAgent(
-      repo,
-      path.join('.agents', 'x.md'),
-      '---\ndescription: X\n---\n',
-    );
+    await writeAgent(repo, path.join('.agents', 'x.md'), '---\ndescription: X\n---\n');
     expect(await scanSubagents(repo, 'qoder')).toEqual([]);
   });
 
@@ -155,11 +147,7 @@ describe('buildSubagentProbeSnapshot / applyProbeFilters', () => {
       path.join('.agents', 'spec.md'),
       '---\ndescription: Spec\ntask_types: doc_review\n---\n',
     );
-    await writeAgent(
-      repo,
-      path.join('.agents', 'gen.md'),
-      '---\ndescription: Gen\n---\n',
-    );
+    await writeAgent(repo, path.join('.agents', 'gen.md'), '---\ndescription: Gen\n---\n');
     const snap = await buildSubagentProbeSnapshot(repo, 'claude');
     const filtered = applyProbeFilters(snap, {
       task_type: 'doc_review',

@@ -5,22 +5,23 @@
  * 用 `isCommandAvailable` 只看 PATH 会漏掉 init 装到 `~/.polaris/cli/bin` 的 CLI
  * （全局 npm 目录不可写时的落点），从而把已装的组件误报成缺失。
  */
+import type { InstallScope } from './domain/types.js';
 import { createRequire } from 'module';
 
 import { fileExists } from '../utils/file-system.js';
 import { readJsonObjectOrEmpty } from '../utils/json-io.js';
 import { isCommandAvailable } from './integrations/openspec.js';
 import { getBundledSkillsSourceDir } from './integrations/bundled-skills.js';
-import { detectPlatforms, getBaseDir, hasSkills, readCliVersion } from './integrations/detect.js';
+import { detectPlatforms, getBaseDir, findInstalledPlatforms } from './platform/detect.js';
+import { readCliVersion } from './integrations/detect.js';
 import { probeDependency } from './deps/probe.js';
 import { DEPENDENCIES, type DependencyRequiredness, type LocalFallback } from './deps/registry.js';
 import { resolveCliExecutable } from './deps/npm.js';
-import { compareVersions, extractSemver } from './deps/version.js';
-import { isConcreteVersion } from './update/dep-version.js';
-import { getInstallStatePath, readInstallState } from './install/install-state.js';
+import { compareVersions, extractSemver, isConcreteVersion } from './domain/version.js';
+import { getInstallStatePath, readInstallState } from './lifecycle/install/install-state.js';
 import { PLATFORMS, getPlatformSkillsDir } from './platform/platforms.js';
-import type { InstallScope } from './config/polaris-project-config.js';
-import type { Languages } from './config/polaris-project-config.js';
+import type { Languages } from './config/project-config.js';
+import { DEFAULT_LANGUAGE } from './domain/languages.js';
 
 const require = createRequire(import.meta.url);
 const { engines } = require('../../package.json') as { engines?: { node?: string } };
@@ -191,7 +192,7 @@ function describeFallback(fallback: LocalFallback): string {
 async function checkDependencies(
   projectPath: string,
   scope: InstallScope = 'project',
-  lang: Languages = 'zh',
+  lang: Languages = DEFAULT_LANGUAGE,
 ): Promise<DiagnosticItem[]> {
   const baseDir = getBaseDir(scope, projectPath);
   const detected = await detectPlatforms(projectPath);
@@ -368,21 +369,9 @@ async function checkInstallState(projectPath: string, lang: Languages): Promise<
 async function checkPolarisSkills(
   projectPath: string,
   scope: InstallScope = 'project',
-  lang: Languages = 'zh',
+  lang: Languages = DEFAULT_LANGUAGE,
 ): Promise<DiagnosticItem> {
-  const baseDir = getBaseDir(scope, projectPath);
-  const detected = await detectPlatforms(projectPath);
-  let installedCount = 0;
-
-  for (const platform of PLATFORMS) {
-    if (!detected.has(platform.id)) {
-      continue;
-    }
-    const skillsBaseDir = getPlatformSkillsDir(platform, scope, baseDir);
-    if (await hasSkills(skillsBaseDir, 'polaris')) {
-      installedCount++;
-    }
-  }
+  const installedCount = (await findInstalledPlatforms(projectPath, scope)).length;
 
   if (installedCount > 0) {
     return {
@@ -408,7 +397,7 @@ async function checkPolarisSkills(
 export async function runDiagnostics(
   projectPath: string,
   scope: InstallScope = 'project',
-  lang: Languages = 'zh',
+  lang: Languages = DEFAULT_LANGUAGE,
 ): Promise<DiagnosticItem[]> {
   const checks: DiagnosticItem[] = [];
 

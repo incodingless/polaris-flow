@@ -21,7 +21,7 @@
 | 消费点 | 判据来源 | 回答 |
 |--------|--------|------|
 | `coding/intake` **Step 2** | `intake/policies/entry-tiering.md` | **入口粗判**：只用于"选哪个入口技能"，不落盘为权威判定 |
-| `coding/specify` **Step 5.5（出口）** | `specify/policies/implementation-complexity.md` | 🔴 **权威判档**：`workflow.mode` 的唯一变更点（升 / 降都在这里） |
+| `coding/specify` **Step 6.4.1 / 7.2（出口）** | `specify/policies/implementation-complexity.md` | 🔴 **权威判档**：6.4.1 分级初判、7.2 折算 `workflow.mode`（唯一变更点，升 / 降都在这里） |
 | `coding/verify` **Step 9** | `verify/policies/complexity-review.md` | **复核** `risk_level`（只升不降） |
 
 > 三判定点分工正交：**入口粗判**（选技能）→ **出口权威判档**（定档位；过了 `specify` 即冻结）→ **verify 复核**（定验证强度）。

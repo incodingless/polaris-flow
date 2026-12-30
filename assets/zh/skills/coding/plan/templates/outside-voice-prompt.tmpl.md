@@ -8,6 +8,7 @@
 同行交叉结论：找主审漏掉或判错的问题。
 
 Change: {{CHANGE_ID}}
+workDir: {{WORK_DIR}}
 Stage: {{STAGE}}
 PrimaryReport: {{PRIMARY_REPORT_PATH}}
 

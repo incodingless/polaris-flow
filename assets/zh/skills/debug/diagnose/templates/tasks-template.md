@@ -74,7 +74,7 @@
 
 ## N. Documentation Sync (REQUIRED — 必须为最后一组)
 
-- [ ] N.1 同步 `diagnose-brief.md`：回填根因证据链、复现原始输出、影响面、回归范围、历史同类
+- [ ] N.1 同步 `diagnose-brief.md`：回填复现原始输出、排查过程与假设、历史同类（根因结论与修复方向不写 brief，归 rca-report.md 与 tasks.md）
 - [ ] N.2 同步本 `tasks.md`：把已完成但仍为 `[ ]` 的条目标记为 `[x]`（只改状态，不改任务描述文字）
 - [ ] N.3 `mkdir -p` 建出 `.polaris/tasks/<issue_id>/` 后生成 `verification.md`（按 `debug:patch` 模板）
 - [ ] N.4 写 `.polaris/metrics/<UTC-YYYYMMDD-HHMMSS>-metrics.json` 骨架

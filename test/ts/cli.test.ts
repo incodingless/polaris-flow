@@ -27,7 +27,7 @@ describe('CLI smoke', () => {
       encoding: 'utf-8',
     });
 
-    for (const cmd of ['init', 'status', 'dashboard', 'doctor', 'update', 'uninstall']) {
+    for (const cmd of ['init', 'status', 'dashboard', 'doctor', 'update', 'uninstall', 'remove']) {
       expect(output).toContain(cmd);
     }
     for (const cmd of ['host-hook', 'workflow-entry', 'task-state-entry', 'worktree-create']) {

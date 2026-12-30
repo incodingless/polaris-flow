@@ -5,7 +5,7 @@
 ```text
 Change: <Change>
 Batch: <Batch>
-Working directory: <WorkingDir>
+workDir: <WorkDir>
 Frozen: <Frozen>
 RequirementType: <business|technical>
 Language: <Language>

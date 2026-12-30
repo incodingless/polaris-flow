@@ -20,26 +20,37 @@ Polaris Flow 是一站式工作流平台，不是单纯的 CLI 壳。本仓库�
 
 ## 架构分层
 
-```
-src/cli/        → Commander 入口，只做命令注册
-src/commands/   → 命令编排（交互、选项解析、输出格式化）
-src/core/       → 平台无关业务逻辑（可单测）
-src/utils/      → 文件 I/O 等通用工具
-src/dashboard/  → Dashboard API（传输层：路由、静态托管；业务语义一律下沉 src/core/）
-dashboard/      → Dashboard 前端子工程（Vue + Vite，自带 package.json/lockfile，不参与 pnpm workspace）
-assets/         → 发布到 npm 的 skills、hooks等资产，由 init 分发到用户项目
-```
-
-仓库结构（单仓）：
+### 仓库结构（单仓）：
 
 ```
 polaris-flow/
 ├── src/            # CLI、命令编排、core、Dashboard API
-├── dashboard/      # Dashboard 前端子工程；由 devops/build.js 构建到 dist/web
-├── assets/         # 发布到 npm 的 skills / hooks 等资产
+├── dashboard/      # Dashboard 前端子工程（Vue + Vite，自带 package.json/lockfile，不参与 pnpm workspace）；由 devops/build.js 构建到 dist/web
+├── assets/         # 发布到 npm 的 skills、hooks等资产，由 init 分发到用户项目
 ├── devops/         # 维护者构建/发布/打包脚本（build/publish/package 等）
 └── dist/           # 构建产物：dist/*（后端 tsc）、dist/web（前端 vite）
 ```
+
+#### backend 目录结构
+| 目录 | 说明 |
+| --- | --- |
+| `src/` | 平台相关代码（可单独测试） |
+| `src/cli/` |  Commander 入口，只做命令注册 |
+| `src/commands/` | 命令编排（交互、选项解析、输出格式化） |
+| `src/commands/runtime/` |  polaris-flow 运行时命令包装（hooks 更名而来，git-flow/config 并入） |
+| `src/core/config/` |  配置与运行时状态读写：config.yaml / state.yaml / workflow.yaml / projects.json / 路径常量 |
+| `src/core/assets/` |  发布资产解析：manifest 源路径、目标路径映射（resolveInstallDest）、资产过滤 |
+| `src/core/platform/` | 平台 harness 全家桶：平台定义/探测/工具表 + skill/command/agent/rule/hook 安装实现 + mcp/subagent/rule 配置 |
+| `src/core/install/` |  安装流水线：orchestrator、目录初始化动作、安装状态、init 汇总、root-guard |
+| `src/core/hooks/` |  polaris-flow 各命令的核心实现（可单测 body） |
+| `src/core/runtime/` |  任务运行时行为：排他锁、task-lifecycle、checkbox、phase 校验、worktree 容器 |
+| `src/core/update/` |  更新域：指纹、prune、scope、dep-version |
+| `src/core/deps/` |  依赖获取基础设施：registry、通道解析、npm/github 执行器、版本、自更新 |
+| `src/core/integrations/` |  外部框架集成：git 域、superpowers、openspec、codegraph、bundled-skills |
+| `src/core/domain/` |  共享叶类型 |
+| `src/dashboard/` |  Dashboard 前端子工程，对接 frontend 静态资源 |
+| `src/utils/` |  通用工具 |
+| `test/` | 平台相关代码测试（可单独测试） |
 
 依赖方向：`cli → commands → core → utils`，禁止反向依赖。
 
@@ -53,6 +64,8 @@ polaris-flow/
 ## 编码
 - 必须为代码文件添加文件注释用于说明代码用途及定位
 - 必须为函数或方法添加注释用于说明函数用途
+- 遵守SOLD、DRY、kISS、YAGNI、LOD原则
+- 必须使用 TypeScript 编写代码，遵守 TypeScript 最佳编程实践
 
 ## 测试
 
@@ -101,11 +114,11 @@ pnpm test           # 单元测试
 
 保留 `.sh` 的边界（均为非运行时链，各自执行环境本就自带 shell）：
 
-- `install.sh`（根目录）= Linux 用户分发入口，Linux 正常自带 bash，保留
+- `scripts/install.sh` / `scripts/install.ps1` = 用户分发入口（打包时由 package.sh 拷入离线包），保留
 - `devops/*.sh` = 维护者构建 / 发布 / 打包，开发者本机有 shell，保留
 - `test/shell/*.sh` = 测试脚本，保留
 
-新增脚本先判「运行时 vs 非运行时」：运行时（hook / 技能 / scorer / 安装辅助）→ `.mjs`；仅落在 `install.sh` / `devops/` / `test/shell/` 三类非运行时链才允许 `.sh`。
+新增脚本先判「运行时 vs 非运行时」：运行时（hook / 技能 / scorer / 安装辅助）→ `.mjs`；仅落在 `scripts/`（分发入口）/ `devops/` / `test/shell/` 三类非运行时链才允许 `.sh`。
 
 脚本必须跨平台兼容（macOS / Linux / Windows Git Bash）：
 
@@ -114,13 +127,12 @@ pnpm test           # 单元测试
 - 所有可选 grep 结果加 `|| true` 防止 `pipefail` 误杀
 - 新增脚本必须加入 `beforeEach` 的拷贝列表和 manifest.json
 
-脚本位置（按「面向谁」分三类，不要混放）：
+脚本位置（按「面向谁」分类，不要混放）：
 
-- **根目录** = 用户分发入口：`install.sh` / `install.ps1`（用户单独下载执行）
-- **`devops/`** = 维护者的构建·发布·打包脚本：`dev.sh`（入口：状态看板 + 命令菜单）、`build.js` / `build.sh`（构建）、`publish.sh`（发布到 Nexus）、`package.sh`（离线安装包打包）、`prepublish-check.js`（发布前密钥扫描）、`polaris-preseed.cjs`（bundle 预种）、`sync-bundled-skills.mjs`（附带技能版本检查与升级）
+- **`scripts/`** = 用户分发入口与内部工具：`install.sh` / `install.ps1`（用户分发入口，package.sh 打包时拷入离线包根）、`check_state_yaml_three_way.py`（state 模板/TS 类型/技能引用三方一致性校验，已接入 CI）
+- **`devops/`** = 维护者的构建·发布·打包脚本：`dev.sh`（入口：状态看板 + 命令菜单）、`build.js` / `build.sh`（构建）、`publish.sh`（发布到 Nexus）、`package.sh`（离线安装包打包，产物输出到 `releases/`；`--full-offline` 打纯离线包——构建 polaris 本体并用 `bundle-deps.mjs` 把三件 npm 包的依赖闭包打进 tgz，安装不依赖 Nexus）、`bundle-deps.mjs`（把 npm tgz 的运行时依赖闭包打成自包含 tgz）、`prepublish-check.js`（发布前密钥扫描）、`polaris-preseed.cjs`（bundle 预种）、`sync-bundled-skills.mjs`（附带技能版本检查与升级）
 - **`devops/vendor/`** = **外部引入组件的本地后备副本**（`superpowers/`、`bundled-skills/`、`tgz/`）：优先从 GitHub / npm 拉取，本地副本只为网络慢或下载超时时保住一次安装成功率；**不提交 git**（`.gitignore: devops/vendor/*`）。`package.sh` 负责把它们打进 `release/components/` 随离线包分发。
-- **`scripts/`** = 运行时安装辅助与内部工具：`postinstall.js`（npm 钩子）、`check_state_yaml_three_way.py`（state 校验）等
-- 判据：用户单独下载执行的放根目录；维护者构建/发布/打包放 `devops/`；运行时安装辅助与内部工具放 `scripts/`
+- 判据：用户分发入口与内部工具放 `scripts/`；维护者构建/发布/打包放 `devops/`
 
 ## 脚本依赖关系
 
@@ -138,27 +150,10 @@ skill 优化时只写中文版本（`assets/zh/skills/`）；英文版（`assets
 - 修饰词性质的 `proactive/active` → “主动式”，如 `proactive context compression` → “主动式上下文压缩”，不写作“主动压缩门”
 - 英文版保持原术语（如 Debug Gate），仅中文版需要遵循本规范
 
-## Changelog 规范
+## 代码检索规则
 
-每次代码产生变更你都应该在完成后写Changelog，并确定是否需要升级版本号，版本号只会比master分支的版本号大一个版本，你需要确定一下当前master的版本号后做决定
+本项目已建立 CodeGraph 代码知识图谱（.codegraph/）。
 
-如果当前已经有了一个比master大的版本Changelog，则应该追加到同一个版本的Changelog条目下
-
-如果修改的是Skill内容，完成后追加Changelog
-
-文件：`CHANGELOG.md`，新版本条目置顶。
-
-```
-## What's Changed [x.y.z] - YYYY-MM-DD
-
-### Added / Changed / Fixed / Tests / Removed / Security
-
-- **功能名**: 描述做了什么以及为什么
-```
-
-要点：
-- 版本号与 `package.json` 的 `version` 字段一致
-- 每条以 `- **粗体关键词**: ` 开头，后接具体变更内容
-- 按类型分组：Added → Changed → Fixed → Tests → Removed → Security
-- 描述侧重 **行为变更**（what + why），不是实现细节
-- `### Tests` 条目汇总新增测试覆盖的场景，不逐条列出测试用例
+- 凡是涉及代码探索的任务（查找符号定义、调用链、影响面分析、理解模块结构、跨文件定位），必须优先调用 codegraph 的 MCP 工具（如 codegraph_explore），而不是先用 grep/glob/逐个读文件。
+- 仅当 codegraph 返回为空、索引缺失或工具不可用时，才回退到常规文件检索，并提示我运行 codegraph sync 更新索引。
+- 精确读取某个已知文件的具体内容时，可直接读文件，无需走图谱。

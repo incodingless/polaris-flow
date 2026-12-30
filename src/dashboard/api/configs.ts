@@ -4,10 +4,11 @@
  * 数据源换成 polaris-flow 的现行配置：`.polaris/*.yaml`（`config.yaml` / `workflow.yaml` 等）。
  * 旧实现扫的是 `openspec/polaris.yaml` 与 `openspec/schemas/**`，那是 openspec 时代的配置布局。
  */
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
-import { getPolarisDir } from '../../core/assets/polaris-paths.js';
+import { getPolarisDir } from '../../core/config/polaris-paths.js';
+import { mtimeIso } from '../../utils/time.js';
 
 export type ConfigEntry = { path: string; name: string; mtime: string };
 
@@ -30,16 +31,16 @@ export function listConfigs(projectRoot: string): ConfigEntry[] {
     if (!entry.isFile() || !/\.ya?ml$/.test(entry.name)) {
       continue;
     }
-    const relPath = path.posix.join('.polaris', entry.name);
-    try {
-      results.push({
-        path: relPath,
-        name: entry.name,
-        mtime: statSync(path.join(polarisDir, entry.name)).mtime.toISOString(),
-      });
-    } catch {
+    const mtime = mtimeIso(path.join(polarisDir, entry.name));
+    if (!mtime) {
       // 单个文件取不到 stat 时跳过，不影响其余
+      continue;
     }
+    results.push({
+      path: path.posix.join('.polaris', entry.name),
+      name: entry.name,
+      mtime,
+    });
   }
 
   return results.sort((a, b) => a.path.localeCompare(b.path));
