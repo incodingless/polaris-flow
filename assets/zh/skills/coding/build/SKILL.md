@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}build
 description: "按已评审的实施计划 tasks.md 完成编码实现。由 intake 转交后执行本阶段；用户直接提出按计划写代码、实施某个 change、开始编码的诉求时，从入口技能（tweak / normal / strict）进入。不要用于：改需求（走 specify）、改计划（走 tasks）、验收与测试（走 verify）。"
-version: 0.9
+version: 0.10
 ---
 
 # Polaris 工作流 - 阶段：构建（build）
@@ -230,7 +230,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 - `build_mode=inline` → 进 4.B（inline 单次）。
 - `build_mode=subagent_dispatch` → 进 4.A；4.A 内按 `runtime.build.batch_dispatch` 决定单批还是逐批派发。
 
-> **组级时间记录（批次时间行）**：执行过程中，`tasks.md` 每个 `## N.` 组标题下会维护一行 `> 批次时间：开始 <时间戳> · 完成 <时间戳>` —— implementer 按 implementer-prompt 的「批次时间行」节落笔（单批 / 逐批均适用），inline 由主代理按 4.B 同口径落笔。主代理（`subagent_dispatch` 时）**不重复写**；仅在出口校验失败纠正越界时，同步移除受影响组的「完成」段。该行只是进度记账：不参与勾选校验、`tasks-lint` 不校验它。
+> **组级时间记录（批次时间行）**：执行过程中，`tasks.md` 每个 `## N.` 组标题下会维护一行 `> 批次时间：开始 <时间戳> · 完成 <时间戳>` —— implementer 按 implementer-prompt 的「批次时间行」节落笔（单批 / 逐批均适用），inline 由主代理按 4.B 同口径落笔。主代理（`subagent_dispatch` 时）**不重复写**；仅在出口校验失败纠正越界时，同步移除受影响组的「完成」段。该行只是进度记账：不参与勾选校验、`tasks-lint` 不校验它。  
+> **任务级时间日志（execution-log.md）**：执行过程中，implementer / inline 主代理另在 `openspec/changes/<task_id>/execution-log.md` 为每条二级任务（`N.M`，含 Documentation Sync 平铺项）维护一行 `| 任务 | 开始 | 完成 | 状态 |` —— 开始执行前写「开始 + in_progress」，全部子步骤勾完后补「完成 + done」，paused / errored 原样留痕。implementer 按 implementer-prompt 的「任务时间日志」节落笔（单批 / 逐批均适用），inline 由主代理按 4.B 同口径落笔，主代理（`subagent_dispatch` 时）不重复写。tasks 阶段**不生成**该文件，首次执行时创建；不参与勾选校验、`tasks-lint` 不校验它。
 
 #### 4.A — `subagent_dispatch`（派 subagent 执行）
 
@@ -296,7 +297,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 3. **本批出口强校验**（主代理；方案 D3 命门，自律不可靠）：
    - 本批 `N.1 ~ N.M` 全部已勾选？
    - 无越界：未勾选 `> N.M` 的后续批次任务；未改动本批 Files 之外的文件？
-   - 越界 → **阻断**：列出越界项，纠正（撤销越界勾选 / 回退越界改动；若受影响组的「批次时间行」已含「· 完成 <时间戳>」，一并移除完成段）后再继续；不静默吞掉。
+   - 越界 → **阻断**：列出越界项，纠正（撤销越界勾选 / 回退越界改动；若受影响组的「批次时间行」已含「· 完成 <时间戳>」，一并移除完成段；越界任务在 `execution-log.md` 的日志行一并删除）后再继续；不静默吞掉。
 
 4. 落盘批次游标（走脚本，**禁止**直接编辑 `state.yaml`）：
 
@@ -321,7 +322,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 2. 调用 `/opsx:apply <task_id>`
 3. 每开始一个 task 前输出：`[Constitution C] Task <N.M>: 适用原则 = ...`
 4. **批次时间行**（与 implementer 同口径，见 Step 4 开头的「组级时间记录」）：每组第一个 task 开始前取 `date +%Y-%m-%dT%H:%M:%S%z`，在该组 `## N.` 标题行下一行插入 `> 批次时间：开始 <时间戳>`（已存在则沿用，不重复插入）；该组全部 `[x]` 后原位更新补「· 完成 <时间戳>」。这是 apply 流程内对 tasks.md 唯一允许的额外写入
-5. **禁止**在 apply 流程外另写业务实现
+5. **任务时间日志**（与 implementer 同口径，见 Step 4 开头的「任务级时间日志」）：每条 task 开始执行前在 `openspec/changes/<task_id>/execution-log.md` 追加一行 `| <N.M> <任务名> | <时间戳> | — | in_progress |`（文件不存在先创建标题与表头；该任务已有行则沿用开始时间）；该 task 全部子步骤 `[x]` 后原位更新补「完成 + done」；paused / errored 时原位改状态列
+6. **禁止**在 apply 流程外另写业务实现
 
 完成后进 Step 5。
 

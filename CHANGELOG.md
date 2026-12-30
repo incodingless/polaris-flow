@@ -2,9 +2,11 @@
 
 ## What's Changed [0.23.1] - 2026-12-30
 
-> 最后更新时间：2026-12-30 16:26
+> 最后更新时间：2026-12-30 17:09
 
 ### 修改
+
+- **build 新增任务级执行时间日志 `execution-log.md`（每条二级任务 N.M 的开始 / 完成记账）**: 既有「批次时间行」只记 `## N.` 组级时间，批内任务无独立开始 / 完成记录。现 build 执行时 implementer / inline 主代理另在 `openspec/changes/<task_id>/execution-log.md` 为每条二级任务（含 Documentation Sync 平铺项）维护一行 `| 任务 | 开始 | 完成 | 状态 |`——开始执行前写「开始 + in_progress」（续跑已有行沿用开始时间），全部子步骤勾完后原位更新补「完成 + done」，paused / errored 原位改状态列留痕；文件由 build 首次执行时创建（tasks 阶段不生成、plan / tasks 覆写不得预写，文件已存在 = build 已开始），时间戳一律 `date +%Y-%m-%dT%H:%M:%S%z` 现取。tasks.md 不动（批次时间行保留作组级 + 中断恢复信号，避免与 apply 的 checkbox 更新双写冲突）。落点：implementer-prompt.md 新增「任务时间日志」节并同步「边界」三处（越界任务日志行一并清理）；build SKILL Step 4 组级时间记录块追加任务级日志说明、4.A.2 越界纠正补日志行清理、4.B inline 新增第 5 步（原第 5 步顺延）；tasks-template 执行批次规则补 bullet、契约表 build 行补句。build SKILL 0.9 → 0.10。tasks-lint 不校验该文件（纯进度记账，同批次时间行）。
 
 - **coding 工作流技能一致性修复——9 处链路断裂 / 规则冲突收口（核对清单 `docs/plans/2026-12-30-skill-optimize.md` 全量落地）**: ① verify 入口校验加「适用档」列——tweak 档整行豁免四件套检查（四件套由 ship Step 5.5 事后补齐），Step 5 意图验收同步做 tweak / skip_specs 档位适配（验收基线改 `intention.md`）；② ship 产物补齐源 `change-brief.md` → `intention.md`（change-brief 全仓无任何生成方，属旧版单体技能遗留；`artifact-backfill.md` 整文重写为 intention → 四件套 12 节映射，删除升档路径与「tweak 侧同名副本」说明，孤儿模板 `ship/templates/intention-template.md` 删除，`task-state-types.ts` / `state.example.yaml` 注释同步）；③ 重构准入统一为「M12 未就绪期间拒绝阻断」（requirement-admission 的 §二注 / §六步 5 / 成分清单 / 落盘规则 / §七.3 / §八 / §九 七处对齐 intake SKILL 的 block 口径，混合成分含重构项整单拒绝；§四 表头错行顺带修复）；④ tasks strict 档 TDD 统一为档位派生 `prefer_tdd`（HARD-GATE 档位表 / 禁令 / 续跑 / 退出条件 4 处，Step 3 档位表原为唯一正确处）；⑤ design 入口评审报告名 `plan-review-report.md` → `openspec-review-report.md`（原名全仓无产出方，该闸门永不命中）；⑥ skip_specs 合法路径贯通 design / tasks / verify 三入口闸门（读 `.openspec.yaml`）及 tasks 必读清单 / 5.1 覆盖表 / 主审 materials；⑦ ship 退出条件删除不存在的 Step 6.5 与交付摘要「发布物」行；⑧ retro 读 `.polaris/config.yaml` 的 `mode` → `kind`（verify 8.4 警告的对侧收口）；⑨ plan 模板末组标题「文档同步」→ `Documentation Sync`（tasks-lint 正则 `/Documentation Sync/i` 对中文标题必 FAIL）。
 - **strict 档 Outside Voice 统一为强制执行（plan 5.3 口径为准）**: design 5.2（HARD-GATE / 5.2 / 5.3 消化）与 tasks 7.2（HARD-GATE / 档位分叉表 / 7.2 / 退出条件）删除「询问后可选」decision-point，改为不呈现跳过选项、宿主无独立 subagent → 阻断或用户显式降档；修订轮 OV 改为主审重跑后直接重派（首轮已强制运行，废除「仅当上一轮 OV 已运行」的条件分支）。

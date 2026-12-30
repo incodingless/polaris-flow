@@ -27,6 +27,7 @@ tasks.md 支持两类任务：
 - 一条顶层任务的用例清单 + 子步骤（TDD 五步 / 非 TDD 三步）**整体属于该批次，不跨批**。
 - 每批任务尽量改**相邻的文件**（缩小 subagent 要读的文件面）。
 - build 执行时，implementer 会在组标题行下追加 / 原位更新一行 `> 批次时间：开始 <时间戳> · 完成 <时间戳>`（组级开始 / 完成时间，见 build skill 的「批次时间行」）。plan 初稿与 tasks 覆写**不得预写**该行；tasks.md 中已含该行 = build 已执行过该组。
+- build 执行时，implementer 另在 `openspec/changes/<change-id>/execution-log.md` 为**每条二级任务（N.M）**维护一行执行时间（`| 任务 | 开始 | 完成 | 状态 |`：开始执行前写「开始 + in_progress」，全部子步骤勾完后补「完成 + done」，见 build skill 的「任务时间日志」）。plan 初稿与 tasks 覆写**不得预写**该文件；文件已存在 = build 已开始执行。
 
 ---
 
@@ -158,7 +159,7 @@ tasks.md 支持两类任务：
 | **plan** 阶段 | 按本模板生成**粗骨架**（可过 lint）；细粒度留给 plan |
 | **tasks** 阶段 | **覆写**为可执行细计划（Files + Interfaces + TDD/非TDD + 可复制命令）；跑 `tasks-lint`；再派 `tasks-review-agent` |
 | `tasks-review-agent`（由 plan 派发） | 评审粒度、依赖排序、可执行性、测试缺口；写入 `reviews/tasks-review-report.md`，**评审期间不直接改 tasks**；消化与改写由 plan skill 完成；可选 Outside Voice（`openspec-ov-review-agent`） |
-| **build** 阶段（implementer 跑 `/opsx:apply`） | 按 `## N.` 批次逐批派发 subagent 执行；每批通过 `<!-- TDD 任务 / 非 TDD 任务 -->` 决定子步骤节奏；apply 负责更新 checkbox |
+| **build** 阶段（implementer 跑 `/opsx:apply`） | 按 `## N.` 批次逐批派发 subagent 执行；每批通过 `<!-- TDD 任务 / 非 TDD 任务 -->` 决定子步骤节奏；apply 负责更新 checkbox；另落「批次时间行」（组级）与 `execution-log.md`（任务级时间日志） |
 | verify / audit | 实施完成后对照产物；audit 可不读 tasks，只看代码改动与产出 |
 
 ---
