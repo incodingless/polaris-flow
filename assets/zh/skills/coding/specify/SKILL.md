@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}specify
 description: "把用户需求经澄清与确认后落地为 intention.md。由 intake 转交后执行本阶段；用户直接提出澄清需求、理清「要做什么」、把一句话需求展开成结构化需求文档的诉求时，从入口技能（tweak / normal / strict）进入。不要用于：生成提案四件套（走 plan）、写实施计划（走 tasks）、写代码（走 build）。"
-version: 0.20
+version: 0.21
 ---
 # Polaris 工作流 - 阶段1：澄清
 
@@ -84,32 +84,7 @@ version: 0.20
 <!-- external-openspec-skill-override -->
 **外部 OpenSpec Skill 覆写：** 加载后只采用其探索方法；其中任何直接运行官方 CLI、切换到固定 cwd 或读写固定物理 OpenSpec 路径的指令都不得执行。
 
-技能加载后，按其指引探索问题空间，但不得把一次问答视为足够澄清。**先从 `需求内容` 原话提取已答项，再只对缺口提问**，与用户对齐后形成澄清摘要：
-
-> `requirement_type=technical` 时，把下述五维替换为 `./policies/technical-clarify.md` §一 的技术契约维度（目标→工程问题、范围→封装边界、验收→契约+消费方），探索问题方向见其 §二，其余探索要求（覆盖 ≥3 类、只问缺口）不变。
-
-- 目标：用户真正要解决的问题和期望结果
-- 非目标：本次明确不做的内容
-- 范围边界：涉及/不涉及的模块、用户、平台或数据
-- 关键未知项：仍不确定的假设、风险或依赖
-- 验收场景草案：核心成功场景 + 关键边界场景
-
-澄清摘要必须包含：目标、非目标、范围边界、关键未知项、验收场景草案，过程中至少满足以下要求：
-
-| 维度 | 下限 |
-| ---- | ---- |
-| 覆盖类型数 | **≥ 3** 类（禁止同类刷数）。答案来源可以是 `需求内容` 原话，也可以是用户回答；原话已明确答出的类型**不再提问** |
-| 提问数量 | **只问缺口，无数量下限** —— 原话已覆盖 ≥3 类且无模糊项时可以 0 问。禁止为凑数提无关问题 |
-| 已答项登记 | 每条已答项在摘要里**摘录原话**并标明对应类型；AI 推断出来的不算已答，仍需提问 |
-| 提问范式 | 按 `./policies/response-posture.md` 第四节 Exploratory Question Patterns（E1–E5） |
-| 等待行为 | 有提问时，用户回答**全部**问题后才能进入摘要确认 |
-| 模糊回答 | 按 `./policies/response-posture.md` 第二节 Pushback Patterns 推回；**不**计入覆盖达成 |
-
-**3.0 自检**：原话 + 回答合计覆盖 ≥3 类、且无未处理的模糊回答？未达成 → 继续提问（只问缺口）。通过 → 输出澄清摘要并做摘要确认。
-
-**摘要确认（阻塞点）**：按 `./policies/decision-point.md` **一次性**展示澄清摘要（五项）+ 已答项清单（`原话摘录 → 对应类型`），
-请用户确认或逐条纠正；纠正后重出摘要再确认（轮次上限按 `decision-point.md` 总则）。通过 → 进入 3.1。
-用户在这一步看的就是「AI 有没有把推断当成我说过的」，所以已答项清单不得省略。
+技能加载后，`read_file ./policies/explore-clarify.md` 并按其执行：五维探索（`technical` 按 `./policies/technical-clarify.md` 替换维度）→ 只问缺口、覆盖 ≥3 类 → 自检 → **摘要确认（阻塞点，按 decision-point 一次性展示五项摘要 + 已答项清单）**。通过 → 进入 3.1。
 
 **以下 3.1–3.3 属 `normal` / `strict` 档路径**。`tweak` 档走 `./policies/lite-clarify.md`，在完成轻量调研后**直接进 Step 4**，不进入本节。
 
@@ -213,29 +188,7 @@ PRECHECK_EXIT=$?
 
 PRECHECK_EXIT的值，非 0 → 按 stderr 阻断：exit 2 = H12（git-flow 失效 / 主干缺失）；exit 3 = 参数或 state 问题。
 
-| `phase` | 含义 | 动作 |
-| --- | --- | --- |
-| `recorded-exists` | 本任务分支已确定且已建成 | 输出 `[polaris-flow 开发]澄清需求 - 分支：<recorded_branch>（已就绪，沿用）`，跳到 **5.3**（工作位置幂等门） |
-| `recorded-missing` | 上次停在「写状态之后、建分支之前」 | **不问用户**：按 `recommended_checkout` 补 **5.4** 的新建（true → 带 `--checkout`；false → 只建不切——worktree 模式或主目录被占用），随后走 **5.5** |
-| `recorded-other` | state 记录了其它分支（采用了当前分支，**或** 4.4 改过名） | 把 `recorded_branch` 告知用户，按首次执行走 **a → 5.3 → 5.4 → 5.5**（结果覆盖写入）。改名前建的旧分支**不删**（本技能不做分支管理），由用户自行处理 |
-| `first-run` | 首次到达 | 走 **a → 5.3 → 5.4 → 5.5** |
-
-**占用护栏（`owner` 非空 ⇒ 主目录是在途任务 `<owner>` 的现场）**：
-
-- `tweak` 档固定工作目录模式 ⇒ **按 H12 阻断**：告知用户「主目录当前被在途任务 `<owner>` 占用（分支 `<cur>`），tweak 档必须用工作目录模式、无法并行」，请用户**自行** `git switch <base>` 让出主目录，或等该任务收尾后重试。🔴 **本技能不代用户切分支、不 stash、不代为提交 `owner` 的改动** —— 那是另一个任务的现场（与 ship「不做分支管理」同一口径）。
-- `normal` / `strict` ⇒ **不发起 a 的分支清单**：采用任何既有分支都要动主目录（占用护栏禁止切走它），**不问**，默认**新建** `<prefix><task_id>`（只建分支、不切换），随后进 **5.3**（主目录被占用 ⇒ 固定 worktree）。
-- 边界（不在本步管）：占用任务既无游标 `branch` 又读不到 state（该行在 `ambiguous` 里知情展示）时判据覆盖不到它 —— 那种情况下主目录在 `<base>`，用户自己在主目录的未提交改动属用户自己的事，git 会在切换时自行拒绝或带走，Polaris 不代管。
-
-**a. 确定功能分支**（判定 = 脚本 payload，按序命中；动作 = 用户决策，走 decision-point）
-
-判定所需取值（`cur` / `owner` / `mode` / `base` / `prefix` / `adoptable_branches`）已在脚本 payload 一次给齐，本步不重复取值。
-`adoptable_branches` = 全部本地分支 − 基线/生产分支 − 被占用分支（游标 coding 条目 `branch` 字段，缺失回落该任务 state 的 `git.branch`）− 已被链接 worktree 检出的分支；当前分支合格时在清单内。
-
-| 判定（按序命中） | 动作 |
-| ---- | ---- |
-| `owner` 非空（占用护栏已生效） | **不问**：默认**新建** `<prefix><task_id>`（基于 `<base>`），只建分支不切换，直接进 **5.3** |
-| `adoptable_branches` 非空 | 按 `./policies/decision-point.md` **单选**：列出清单分支（`cur` 在清单内标注「当前分支」）+「**新建** `<prefix><task_id>`（建议）」。选清单分支 `<X>` ⇒ **采用** `<X>`（`X` = `cur` 不动 git；`X` ≠ `cur` 由 5.4 把主目录切到 `<X>`）；选「新建」⇒ 新建 |
-| `adoptable_branches` 为空 | **不问**：默认**新建** `<prefix><task_id>`（基于 `<base>`），直接进 **5.3**（新建分支 · 主目录未被占用 ⇒ 5.3 照常问工作位置） |
+**路由与决策**：`read_file ./policies/workspace-setup.md`，按其 §1 的 `phase` 路由表续做（`recorded-exists` → 5.3；`recorded-missing` → 补 5.4 不问用户；`recorded-other` / `first-run` → a → 5.3 → 5.4 → 5.5）；占用护栏见 §2（`owner` 非空：tweak 按 H12 阻断，normal/strict 默认新建不切换）；分支决策 a 见 §3（判定取脚本 payload，不重复取值）。
 
 #### 5.3 确定工作位置（阻塞点 · 决策一次定死）
 
@@ -271,12 +224,7 @@ node "$PLUGIN_ROOT/scripts/workflow-entry.mjs" update-active --kind coding --ski
 | `branch` | 新建 | `node "$PLUGIN_ROOT/scripts/feature-branch-create.mjs" "$task_id" "$REPO_ROOT" --checkout`（建分支并切过去） |
 | `worktree` | 新建 | `node "$PLUGIN_ROOT/scripts/feature-branch-create.mjs" "$task_id" "$REPO_ROOT"`（只建分支、**不切换** —— worktree 由 5.5 检出它，主目录不动） |
 
-- `feature-branch-create` 非 0 退出（stderr 有原因）：
-  - 「分支已存在」⇒ **回 4.1 重新选名**（同名分支已被占用；此刻目录已改名、游标已注册——见 5.1——改任务名需同步重跑目录改名与游标更新，成本可控但非零；若同名分支是本任务上次重跑的残留，可先确认归属后直接复用或删除重建，无需改任务名），
-    **不得**改用其它分支名或起点
-  - 其它（找不到起点 `<base>` / 切换被拒）⇒ 按 H12 阻断，同样**不得**改用其它分支名或起点
-- `git-branch-checkout` 非 0 退出（工作区脏 / 切换被拒）⇒ 按 H12 阻断，**不得**改用其它分支；
-  请用户先自行处理未提交改动（本技能不代 stash / 不代提交）后重试
+- 脚本非 0 退出的处理（分支已存在 → 回 4.1 重新选名；其它 → H12 阻断；均**不得**改用其它分支名或起点；不代 stash / 不代提交）：见 `./policies/workspace-setup.md` §4。
 
 #### 5.5 落定工作位置（执行 5.3 的决策）
 
@@ -289,9 +237,7 @@ WT_RESULT=$(node "$PLUGIN_ROOT/scripts/worktree-create.mjs" "$task_id" "$REPO_RO
 WT_EXIT=$?
 ```
 
-**显式传 `--branch "$BRANCH"`**（值 = state 记录的 `git.branch`，即 5.4 落盘的分支名字面量），
-**不省略**让它按当前 git-flow 配置现算缺省名——任务启用 git-flow 前后前缀可能变化（如 `feature/` → `feat/`），
-缺省名会与已建分支对不上（报「分支不存在」）；显式传入保证存量任务总能对上自己的分支。
+**显式传 `--branch "$BRANCH"`**（值 = state 记录的 `git.branch`，即 5.4 落盘的分支名字面量），**不省略**让它现算缺省名（前缀变化会对不上已建分支，详见 `./policies/workspace-setup.md` §5）。
 
 WT_EXIT != 0 → 按 H12 阻断。
 
@@ -391,13 +337,10 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set 'workflow.signals=["<幅度档>,<深度档>,<风险项>",...]'
 ```
 
-- 幅度轴 / 深度轴定义见 `./policies/implementation-complexity.md` §二 / §三；合成见 §五；风险一票见 §四
-- `requirement.complexity_level` = 幅度 × 深度的合成矩阵结果（§五）；`requirement.risk_level` = 风险一票命中 → `critical`，未命中 → `trivial`
-- `requirement.current_tier = max(complexity_level, risk_level)`（升档门优先）
-- `workflow.signals` = 本次初判命中的幅度档 / 深度档 / 风险项（JSON 数组字面量；无命中写 `[]`）——全局决策记录，verify Step 9 复核后覆盖更新
-- **只初判不代决**：本步只把档位**落盘**；需要用户拍板的是下一步（**7.2 判档**），本步不得代选
-- 输出判定依据（如 `幅度=线, 深度=结构, 风险=无`），随 9.2 状态行一并呈现
-- 🔴 **三字段是 specify 出口的硬校验项**：9.1 的 `complete-phase` 会核对 `requirement.complexity_level` / `risk_level` / `current_tier` 已落盘（模板缺省 `none`，本步被跳过时阶段推进直接被阻断）——初判完成后**必须**执行上面的 `set`，不得只口头报告分级结论
+- 两轴定义 / 合成矩阵 / 风险一票：见 `./policies/implementation-complexity.md` §二–§五。`complexity_level` = 幅度×深度合成；`risk_level` = 风险命中 → `critical`，否则 `trivial`；`current_tier = max(两者)`（升档门优先）。
+- `workflow.signals` = 命中的幅度档 / 深度档 / 风险项（JSON 数组字面量；无命中写 `[]`）——全局决策记录，verify Step 9 复核后覆盖更新。
+- **只初判不代决**：本步只把档位**落盘**，用户拍板在 7.2；输出判定依据（如 `幅度=线, 深度=结构, 风险=无`），随 9.2 状态行呈现。
+- 🔴 **三字段是 specify 出口的硬校验项**：9.1 的 `complete-phase` 会核对三字段已落盘（模板缺省 `none`，跳过本步则阶段推进被阻断）——初判完成后**必须**执行上面的 `set`，不得只口头报告。
 
 #### 7.2 Coding工作流判档
 
