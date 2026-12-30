@@ -2,9 +2,11 @@
 
 ## What's Changed [0.23.1] - 2026-12-30
 
-> 最后更新时间：2026-12-30 17:09
+> 最后更新时间：2026-12-30 17:35
 
 ### 修改
+
+- **build Step 2 normal 档询问口径修正（`build_mode` 固定派发，其余选项合并一轮）**: normal 档 `build_mode` 不询问、直接取 `subagent_dispatch`（工作流唯一合法值，按 decision-point「说明原因后直接采用，不为它单独创建停顿点」）；原档位行「分两轮询问（2.3 是否要问取决于 2.1 的答案）」是 `build_mode` 仍在询问时代的陈旧措辞——2.1 既不询问，2.2 `review_mode` 与 2.3 `batch_dispatch` 互不依赖且均适用，按 decision-point「相邻且可同时回答的选择必须合并」**合并一轮**发出（2.2 展示选项 + 分级映射 + 单选确认；2.3 单选）。连带修正内容提取重构（build-mode.md / batch-execution.md 拆分）后的错位交叉引用：SKILL 2.2 语义引用 §2 → §3（原指向 batch_dispatch 节）、2.3 引用 §3 → §2（原指向 review_mode 节）、build-mode.md §4 两条续跑自引用（review_mode / batch_dispatch）同步换位；写入块「第 2 轮答案到齐后再写」→「答案到齐后再写」；「仅 normal 档询问 / 不得预写 build_mode」→「normal / strict 档涉及询问 / 不得预写对应字段（normal 档的 build_mode 为档位直接取值，不在此限）」。build SKILL 0.11 → 0.12。
 
 - **build 新增任务级执行时间日志 `execution-log.md`（每条二级任务 N.M 的开始 / 完成记账）**: 既有「批次时间行」只记 `## N.` 组级时间，批内任务无独立开始 / 完成记录。现 build 执行时 implementer / inline 主代理另在 `openspec/changes/<task_id>/execution-log.md` 为每条二级任务（含 Documentation Sync 平铺项）维护一行 `| 任务 | 开始 | 完成 | 状态 |`——开始执行前写「开始 + in_progress」（续跑已有行沿用开始时间），全部子步骤勾完后原位更新补「完成 + done」，paused / errored 原位改状态列留痕；文件由 build 首次执行时创建（tasks 阶段不生成、plan / tasks 覆写不得预写，文件已存在 = build 已开始），时间戳一律 `date +%Y-%m-%dT%H:%M:%S%z` 现取。tasks.md 不动（批次时间行保留作组级 + 中断恢复信号，避免与 apply 的 checkbox 更新双写冲突）。落点：implementer-prompt.md 新增「任务时间日志」节并同步「边界」三处（越界任务日志行一并清理）；build SKILL Step 4 组级时间记录块追加任务级日志说明、4.A.2 越界纠正补日志行清理、4.B inline 新增第 5 步（原第 5 步顺延）；tasks-template 执行批次规则补 bullet、契约表 build 行补句。build SKILL 0.9 → 0.10。tasks-lint 不校验该文件（纯进度记账，同批次时间行）。
 
