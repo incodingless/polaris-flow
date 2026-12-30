@@ -343,7 +343,7 @@ C01 / C02 / C03 在菜单里**声明**对应档位（等价于直跑 thin 命令
 
 1. 加载上表对应的入口技能，严格按技能内定义的流程执行（交接口径见 3.3 与第四步）
 2. **阶段之间的衔接落点是 `intake`**，不是"下一个阶段技能"：各阶段技能在自己的出口调用
-   `polaris-flow state next <change-name>` 读配置（`config.yaml` 与任务 `state.yaml` 的 `auto_transition`）判定衔接方式 ——
+   `polaris-flow state next <change-name>` 读配置（`config.yaml` 与任务 `state.yaml` 的 `workflow.auto_transition`）判定衔接方式 ——
    - **`auto`** → 先压缩上下文，**再加载 `polaris{{SKN_SPR}}coding{{SKN_SPR}}intake`**（由它按 `phase` 定位并转交下一阶段技能）；
      `state next` 给出的技能名只用于**提示语与恢复清单**，不再作调用目标
    - **`manual`** → 停下并提示用户**新开会话、从入口技能重新进入**

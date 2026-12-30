@@ -10,12 +10,18 @@
  * 本模块因此**只**负责「有哪些在途任务」；涉及阶段的读（`--format full` / `--phase` 过滤）
  * 会去读对应任务的 state.yaml。
  */
-import { execFileSync } from 'child_process';
 import { readdir, stat } from 'fs/promises';
 import path from 'path';
 
-import { getTaskKindDir, resolveTaskStatePath } from '../assets/polaris-paths.js';
+import {
+  getTaskArchiveDir,
+  getTaskKindDir,
+  getTaskKindStatePath,
+  getWorkflowConfigPath,
+  resolveTaskStatePath,
+} from '../config/polaris-paths.js';
 import { localIso } from '../../utils/time.js';
+import { resolveGitRoot } from '../../utils/git-run.js';
 import {
   modeLabel,
   normalizeMode,
@@ -23,12 +29,11 @@ import {
   phaseLabel,
   skillForModePhase,
   skillLabel,
-} from '../config/task-kind-layout.js';
-import { loadTaskStateFromFile } from '../config/task-state.js';
+} from '../runtime/tasks/task-kind-layout.js';
+import { loadTaskStateFromFile } from '../runtime/tasks/task-state.js';
 import {
   ensureWorkflowStateFile,
   getTaskList,
-  getWorkflowStatePath,
   loadWorkflowState,
   parseWorkflowTaskKind,
   saveWorkflowState,
@@ -36,9 +41,10 @@ import {
   workflowTaskKindErrorMessage,
   type WorkflowState,
   type WorkflowTaskEntry,
-  type WorkflowTaskKind,
-} from '../config/workflow-state.js';
-import { acquireWorkflowLock, WorkflowLockError } from './workflow-lock.js';
+} from '../config/workflow-yaml-config.js';
+import type { WorkflowTaskKind } from '../domain/types.js';
+import { acquireWorkflowLock, WorkflowLockError } from '../runtime/workflow-lock.js';
+import type { HookCommandResult } from './result.js';
 
 export type WorkflowEntryOp =
   'get-active-changes' | 'append-active' | 'update-active' | 'rename-active' | 'delete-active';
@@ -57,6 +63,8 @@ export type WorkflowEntryArgs = {
   from?: string;
   to?: string;
   setWorktreePath?: string;
+  /** update-active：写入条目 `branch`（任务占用的工作分支；specify 5.4 落盘） */
+  setBranch?: string;
   /** debug 族通道：bugfix | hotfix（append-active 时写入 entry） */
   channel?: string;
   /**
@@ -80,9 +88,7 @@ export type WorkflowEntryArgs = {
   };
 };
 
-export type WorkflowEntryResult = {
-  exitCode: number;
-  message?: string;
+export type WorkflowEntryResult = HookCommandResult & {
   /** get-active-changes：完整条目 */
   tasks?: WorkflowTaskEntry[];
   /** get-active-changes：仅 task_id 列表 */
@@ -100,13 +106,18 @@ export type WorkflowDispatchRow = {
   task_id: string;
   /** 通用 locator：空 = 任务在主仓；非空 = 任务目录在 worktree 内 */
   worktree_path: string;
+  /**
+   * **工作根（唯一真相）** = 该任务 state.yaml 顶层 `work_dir`（worktree-create / specify 5.5 写入）。
+   * 为空（历史任务 / specify 尚未落定）→ 调用方（`intake`）按 `worktree_path` 回退：非空 → worktree 根，否则主仓根。
+   */
+  work_dir: string;
   /** 该任务 state.yaml 的绝对路径（读端定位结果，便于排查"读不到"） */
   state_path: string;
   /** `state.yaml` 的顶层 `phase`（语义 = 接下来要执行的阶段）；读不到时为空串 */
   phase: string;
   /** `phase` 的中文显示名（阶段表 `KindPhaseDef.name`）；未登记时为空串 */
   phase_label: string;
-  /** `state.yaml` 的 `workflow.mode`（`tweak` / `normal` / `strict`；历史 `full` 已归一；旧数据可能为空串） */
+  /** `state.yaml` 的 `workflow.mode`（`tweak` / `normal` / `strict`；历史 `full` 已归一；旧数据可能为空串或模板缺省 `none`） */
   mode: string;
   /** `mode` 的中文显示名（`WORKFLOW_MODE_LABELS`）；未登记时为空串 */
   mode_label: string;
@@ -116,12 +127,12 @@ export type WorkflowDispatchRow = {
   skill_label: string;
   /** `state.yaml` 顶层 `parent_task_id`（拆分子任务反向指向父任务）；无则为空串 */
   parent_task_id: string;
-  /** `state.yaml` 顶层 `split_status`（`completed` = 拆分父任务已拆完、等待子任务完成）；无则为空串 */
+  /** `state.yaml` 顶层 `split_status`（`completed` = 承接任务已建完全部兄弟子任务、等待拆分清单清空）；无则为空串 */
   split_status: string;
   /** `state.yaml` 顶层 `depends_on`（拆分出的子任务才有；非子任务为空数组） */
   depends_on: string[];
   /**
-   * **未完成**的前置依赖 = `depends_on` ∩ 父任务 `pending_children`。
+   * **未完成**的前置依赖 = `depends_on` ∩ 清单持有任务（承接任务）的 `pending_children`。
    * 非空 ⇒ 该子任务的前置还没 ship，调用方（`intake`）必须标注并**禁止转交**；空 ⇒ 可开工。
    */
   blocked_by: string[];
@@ -130,24 +141,17 @@ export type WorkflowDispatchRow = {
 };
 
 type VerifySpec = {
-  kind: 'has_tid' | 'no_tid' | 'entry_worktree';
+  kind: 'has_tid' | 'no_tid' | 'entry_worktree' | 'entry_branch';
   val: string;
   taskKind: WorkflowTaskKind;
 };
 
-/** 解析主仓根：显式路径或 git toplevel */
+/** 解析主仓根：显式路径优先；否则解析 git 仓库根（utils 单点） */
 export function resolveRepoRoot(explicit?: string, cwd: string = process.cwd()): string | null {
   if (explicit) {
     return path.resolve(explicit);
   }
-  try {
-    return execFileSync('git', ['rev-parse', '--show-toplevel'], {
-      cwd,
-      encoding: 'utf-8',
-    }).trim();
-  } catch {
-    return null;
-  }
+  return resolveGitRoot(cwd);
 }
 
 /**
@@ -194,6 +198,7 @@ export function applyWorkflowOp(
       }
       list.push({
         task_id: args.taskId,
+        branch: '',
         worktree_path: args.worktreePath ?? '',
         // 缺省取当前时间（与 task-entry create 的 `startedAt ?? new Date()` 同约定），调用方无需再拼 `$(date -u …)`
         started_at: args.startedAt ?? localIso(),
@@ -216,14 +221,14 @@ export function applyWorkflowOp(
       }
       const cur = list[idx];
       const newWt = args.setWorktreePath ?? cur.worktree_path;
-      list[idx] = { ...cur, worktree_path: newWt };
+      const newBranch = args.setBranch ?? cur.branch;
+      list[idx] = { ...cur, branch: newBranch, worktree_path: newWt };
       return {
         state: setTaskList(state, taskKind, list),
-        verify: {
-          kind: 'entry_worktree',
-          val: `${args.whereTaskId}|${newWt}`,
-          taskKind,
-        },
+        verify:
+          args.setBranch !== undefined
+            ? { kind: 'entry_branch', val: `${args.whereTaskId}|${newBranch}`, taskKind }
+            : { kind: 'entry_worktree', val: `${args.whereTaskId}|${newWt}`, taskKind },
       };
     }
     case 'rename-active': {
@@ -283,6 +288,11 @@ export async function verifyWorkflowFile(repoRoot: string, spec: VerifySpec): Pr
       const hit = list.find((e) => e.task_id === tid);
       return Boolean(hit && hit.worktree_path === wantWt);
     }
+    case 'entry_branch': {
+      const [tid, wantBranch] = spec.val.split('|');
+      const hit = list.find((e) => e.task_id === tid);
+      return Boolean(hit && hit.branch === wantBranch);
+    }
     default:
       return false;
   }
@@ -341,14 +351,13 @@ export async function sortByUpdatedAt(
 /**
  * 子任务的**未完成**前置依赖。
  *
- * 判据唯一出处 = `finish-child`：子任务 ship 时把自己从父任务 `pending_children` 移除，
- * 所以「还留在父清单里」⇔ 未 ship ⇔ 未完成。不新增任何完成标记字段（避免两处真相）。
+ * 判据唯一出处 = `finish-child`：拆分成员 ship 时把自己从清单移除（承接任务从自己的清单、
+ * 其余子任务从承接任务的清单），所以「还留在清单里」⇔ 未 ship ⇔ 未完成。
+ * 不新增任何完成标记字段（避免两处真相）。
  *
- * 父任务读不到（无父 / 已被最后一个子任务触发归档）→ 一律视为无阻断：
- * 父归档意味着 `pending_children` 已空，此时不可能还有未完成的前置。
- *
- * 拆分父任务是**纯容器、不建 worktree**（`specify` 5.5.0 直接退出），故其 state 恒在主仓，
- * `resolveTaskStatePath` 传空 worktree 路径即可。
+ * 承接任务（父）的 state 可能随 worktree 模式落在 worktree 内（纯容器旧模型恒在主仓，
+ * 承接模型下它是真任务、8.3 可选 worktree）：先试主仓路径，失败再查游标取其
+ * `worktree_path` 重读；仍读不到 → 一律视为无阻断（任务已归档 ⇒ 清单已清空）。
  */
 async function computeBlockedBy(
   repoRoot: string,
@@ -359,14 +368,23 @@ async function computeBlockedBy(
   if (!parentTaskId || parentTaskId === 'none' || dependsOn.length === 0) {
     return [];
   }
-  const parentState = await loadTaskStateFromFile(
+  let parentState = await loadTaskStateFromFile(
     resolveTaskStatePath(repoRoot, kind, parentTaskId, ''),
   );
+  if (!parentState) {
+    const wfState = await loadWorkflowState(repoRoot);
+    const parentEntry = getTaskList(wfState, kind).find((e) => e.task_id === parentTaskId);
+    if (parentEntry) {
+      parentState = await loadTaskStateFromFile(
+        resolveTaskStatePath(repoRoot, kind, parentTaskId, parentEntry.worktree_path),
+      );
+    }
+  }
   if (!parentState) {
     return [];
   }
   const pendingIds = new Set(
-    (parentState.pending_children ?? []).map((c) => (c.task_id ?? '').trim()),
+    (parentState.task_splitting?.pending_children ?? []).map((c) => (c.task_id ?? '').trim()),
   );
   return dependsOn.filter((id) => pendingIds.has(id));
 }
@@ -376,7 +394,13 @@ async function computeBlockedBy(
  *
  * 阶段**不来自游标**（游标里没有该字段），而来自 `state_path` 指向的那个文件；
  * 位置由条目的 `worktree_path` 决定（见 `resolveTaskStatePath`）。
- * 中文显示名一律由阶段表 / 通道表派生，**调用方不复制映射**。
+ *
+ * **悬空指针兜底**：条目 `worktree_path` 非空但 worktree 目录已不存在（ship 移除 worktree
+ * 之后、游标条目删除之前中断）→ 按序回退主仓 `.polaris/tasks/<id>/state.yaml`（Step 5
+ * 写出的副本）→ `.polaris/archive/<id>/state.yaml`（sync 合回态）；命中回退时工作根回落
+ * 主仓根（state 顶层 `work_dir` 仍指已删除的 worktree，不可用）。判据是「worktree 目录
+ * 不存在」而非「state 读不到」——worktree 还在但 state 缺失 = 损坏，维持 `state_readable=false`
+ * 阻断（不许猜，见 `resolveTaskStatePath` doc 的历史故障）。
  *
  * 导出供 `task-entry` 复用 —— 两侧必须给出**同一份**运行态形状。
  */
@@ -387,19 +411,42 @@ export async function buildDispatchRow(
   worktreePath: string,
 ): Promise<WorkflowDispatchRow> {
   const statePath = resolveTaskStatePath(repoRoot, kind, taskId, worktreePath);
-  const state = await loadTaskStateFromFile(statePath);
-  const phase = String(state?.phase ?? '');
+  let state = await loadTaskStateFromFile(statePath);
+  let resolvedPath = statePath;
+  let workDir = String(state?.work_dir ?? '');
+  const wt = (worktreePath ?? '').trim();
+  if (!state && wt && !(await pathExists(wt))) {
+    const fallbacks = [
+      getTaskKindStatePath(repoRoot, kind, taskId),
+      path.join(getTaskArchiveDir(repoRoot, taskId), 'state.yaml'),
+    ];
+    for (const fallbackPath of fallbacks) {
+      const fallbackState = await loadTaskStateFromFile(fallbackPath);
+      if (fallbackState) {
+        state = fallbackState;
+        resolvedPath = fallbackPath;
+        workDir = repoRoot;
+        break;
+      }
+    }
+  }
+  const phase = String(state?.workflow?.phase ?? '');
   // 归一到现行名（历史 `full` → `strict`）—— 让 `mode` 与 `mode_label` 指向同一个值；
-  // 与 `state.yaml` 里同名的 `verify_mode` 无关（那是验证强度，另一个维度）。
+  // 与 `state.yaml` 里 `workflow.verify_mode` 同名的只是验证强度快照（另一个维度）。
   const mode = normalizeMode(String(state?.workflow?.mode ?? ''));
   const skill = skillForModePhase(kind, phase);
-  const parentTaskId = String(state?.parent_task_id ?? '');
-  const dependsOn = Array.isArray(state?.depends_on) ? state.depends_on.map(String) : [];
+  const parentTaskId = String(state?.task_splitting?.parent_task_id ?? '');
+  const dependsOn = Array.isArray(state?.task_splitting?.depends_on)
+    ? state.task_splitting.depends_on.map(String)
+    : [];
   const blockedBy = await computeBlockedBy(repoRoot, kind, parentTaskId, dependsOn);
   return {
     task_id: taskId,
     worktree_path: worktreePath ?? '',
-    state_path: statePath,
+    // 工作根唯一真相：state.yaml 顶层 `work_dir`（读不到 state 时为空串，由调用方回退推导；
+    // 命中悬空指针兜底时为 repoRoot —— worktree 已删，顶层值不可用）
+    work_dir: workDir,
+    state_path: resolvedPath,
     phase,
     phase_label: phaseLabel(kind, phase),
     mode,
@@ -407,11 +454,21 @@ export async function buildDispatchRow(
     skill,
     skill_label: skillLabel(kind, skill ?? ''),
     parent_task_id: parentTaskId,
-    split_status: String(state?.split_status ?? ''),
+    split_status: String(state?.task_splitting?.split_status ?? ''),
     depends_on: dependsOn,
     blocked_by: blockedBy,
     state_readable: state !== null,
   };
+}
+
+/** 路径（文件/目录）是否存在；stat 失败一律视为不存在 */
+async function pathExists(p: string): Promise<boolean> {
+  try {
+    await stat(p);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -435,7 +492,6 @@ async function runGetActiveChanges(args: WorkflowEntryArgs): Promise<WorkflowEnt
     taskKind = requireKind(args.kind);
   } catch (err) {
     if (err instanceof WorkflowEntryParamError) {
-      console.error(`[workflow-entry] 阻断：${err.message}`);
       return { exitCode: 3, message: err.message };
     }
     throw err;
@@ -464,12 +520,11 @@ async function runGetActiveChanges(args: WorkflowEntryArgs): Promise<WorkflowEnt
   const tasks = needState ? sorted.filter((e) => hitIds.has(e.task_id)) : sorted;
 
   if (args.format === 'full') {
-    console.log(JSON.stringify(hit));
-    return { exitCode: 0, tasks, taskIds: hit.map((r) => r.task_id), rows: hit };
+    return { exitCode: 0, payload: hit, tasks, taskIds: hit.map((r) => r.task_id), rows: hit };
   }
 
-  console.log(JSON.stringify(tasks.map((e) => e.task_id)));
-  return { exitCode: 0, tasks, taskIds: tasks.map((e) => e.task_id) };
+  const taskIds = tasks.map((e) => e.task_id);
+  return { exitCode: 0, payload: taskIds, tasks, taskIds };
 }
 
 /**
@@ -506,10 +561,11 @@ export async function runWorkflowEntry(args: WorkflowEntryArgs): Promise<Workflo
     lock = await acquireWorkflowLock(repoRoot, args.skill, args.lockOptions);
   } catch (err) {
     if (err instanceof WorkflowLockError) {
-      console.error(`[polaris-flow] 阻断：${err.message}`);
-      console.error(`  锁内容: ${err.holder}`);
-      console.error(`  请手动检查 ${err.lockPath} 持有者后清理`);
-      return { exitCode: 1, message: err.message };
+      return {
+        exitCode: 1,
+        message: err.message,
+        lines: [`  锁内容: ${err.holder}`, `  请手动检查 ${err.lockPath} 持有者后清理`],
+      };
     }
     throw err;
   }
@@ -523,7 +579,6 @@ export async function runWorkflowEntry(args: WorkflowEntryArgs): Promise<Workflo
       applied = applyWorkflowOp(loaded, args);
     } catch (err) {
       if (err instanceof WorkflowEntryParamError) {
-        console.error(`[workflow-entry] 阻断：${err.message}`);
         return { exitCode: 3, message: err.message };
       }
       throw err;
@@ -533,21 +588,21 @@ export async function runWorkflowEntry(args: WorkflowEntryArgs): Promise<Workflo
 
     const ok = await verifyWorkflowFile(repoRoot, applied.verify);
     if (!ok) {
-      console.error(
-        `[workflow-entry] 写后校验失败(kind=${applied.verify.kind} val=${applied.verify.val})`,
-      );
-      console.error(
-        `[workflow-entry] 期望状态未在 workflow.yaml 中观察到,请人工检查 ${getWorkflowStatePath(repoRoot)}`,
-      );
-      return { exitCode: 2, message: '写后校验失败' };
+      return {
+        exitCode: 2,
+        message: `写后校验失败(kind=${applied.verify.kind} val=${applied.verify.val})`,
+        lines: [
+          `期望状态未在 workflow.yaml 中观察到,请人工检查 ${getWorkflowConfigPath(repoRoot)}`,
+        ],
+      };
     }
     if (applied.verifyNeg) {
       const negOk = await verifyWorkflowFile(repoRoot, applied.verifyNeg);
       if (!negOk) {
-        console.error(
-          `[workflow-entry] 写后校验失败(rename 后旧 task_id=${applied.verifyNeg.val} 仍存在)`,
-        );
-        return { exitCode: 2, message: '写后校验失败' };
+        return {
+          exitCode: 2,
+          message: `写后校验失败(rename 后旧 task_id=${applied.verifyNeg.val} 仍存在)`,
+        };
       }
     }
 
@@ -563,6 +618,7 @@ export function makeTaskEntry(
 ): WorkflowTaskEntry {
   return {
     task_id: partial.task_id,
+    branch: partial.branch ?? '',
     worktree_path: partial.worktree_path ?? '',
     started_at: partial.started_at ?? '',
     channel: partial.channel ?? '',

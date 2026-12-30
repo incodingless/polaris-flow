@@ -3,20 +3,21 @@
  * 通道配置统一走 `install/channels.ts`（CLI flag > env > polaris.yaml）；按平台映射
  * skills CLI agent 名并写入宿主 skills 目录。
  */
+import type { InstallScope } from '../domain/types.js';
 import { getNodeToolExecutable } from '../deps/npm.js';
 import { cleanupTemp, fetchRepo, resolveVersion } from '../deps/github.js';
-import { installSource } from '../install/source-installer.js';
+import { installSource } from '../lifecycle/install/source-installer.js';
 import {
   dependencyMinVersion,
   dependencyRepo,
   requireDependency,
   toRepoUrl,
 } from '../deps/registry.js';
-import { resolveInstallChannelConfig } from '../install/channels.js';
-import { getBaseDir } from './detect.js';
-import { PLATFORMS } from '../platform/platforms.js';
-import { printCommandErrorDetails } from '../command-error.js';
-import type { InstallScope } from '../config/polaris-project-config.js';
+import type { InstallChannelConfig } from '../deps/channels.js';
+import { getBaseDir } from '../platform/detect.js';
+import { PLATFORMS, getPlatformSkillsDir, type Platform } from '../platform/platforms.js';
+import { probeInSkillsDir } from '../deps/probe.js';
+import { printCommandErrorDetails } from '../../utils/command-error.js';
 import { execFileSync } from 'child_process';
 import { fileExists } from '../../utils/file-system.js';
 
@@ -187,12 +188,35 @@ async function installSuperpowersViaNpx(
 }
 
 /**
+ * 探测各平台 skills 目录是否已落盘 superpowers 特征技能。
+ * 判据复用 registry 的 skill-markers probe，与 hasSkills / buildInstallPlans 同一口径；
+ * 返回已装平台 id 集合，供获取阶段「已装即就绪」判定，避免重复拉取。
+ */
+export async function superpowersInstalledPlatformIds(
+  projectPath: string,
+  scope: InstallScope,
+  platforms: Platform[],
+): Promise<Set<string>> {
+  const probe = requireDependency('superpowers').probe;
+  const installed = new Set<string>();
+  for (const platform of platforms) {
+    const skillsDir = getPlatformSkillsDir(platform, scope, projectPath);
+    if (await probeInSkillsDir(probe, skillsDir)) {
+      installed.add(platform.id);
+    }
+  }
+  return installed;
+}
+
+/**
  * 安装 Superpowers：按 npm → git 镜像 → 本地目录 顺序尝试，任一通道成功即返回。
+ * @param channel 安装通道配置（必填，调用方 resolve 一次后贯穿传入）
  */
 export async function installSuperpowersForPlatforms(
   projectPath: string,
   scope: InstallScope,
   platformIds: string[],
+  channel: InstallChannelConfig,
   shouldInstall = true,
 ): Promise<SuperpowersInstallResult> {
   if (!shouldInstall || platformIds.length === 0) {
@@ -206,7 +230,6 @@ export async function installSuperpowersForPlatforms(
 
   const baseDir = getBaseDir(scope, projectPath);
   const platforms = PLATFORMS.filter((p) => platformIds.includes(p.id));
-  const channel = await resolveInstallChannelConfig();
 
   // 1. npm 通道
   const npxResult = await installSuperpowersViaNpx(projectPath, scope, platformIds);

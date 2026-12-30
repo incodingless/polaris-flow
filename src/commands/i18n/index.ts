@@ -2,11 +2,11 @@ import { readFile } from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { parse as parseYaml } from 'yaml';
-import {
-  LANGUAGES,
-  Languages,
-  loadPolarisConfig,
-} from '../../core/config/polaris-project-config.js';
+import { DEFAULT_LANGUAGE } from '../../core/domain/languages.js';
+import { LANGUAGES, Languages, loadPolarisConfig } from '../../core/config/project-config.js';
+
+// cli 层（分层链 cli → commands → core）经此处取 Languages，不直连 core
+export type { Languages } from '../../core/config/project-config.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -45,11 +45,11 @@ function parseTranslationEntry(
   const result = {} as Record<Languages, string>;
 
   for (const language of LANGUAGES) {
-    const text = value[language.code];
+    const text = value[language.id];
     if (typeof text !== 'string') {
-      throw new Error(`i18n config key "${key}" missing "${language.code}" in ${configPath}`);
+      throw new Error(`i18n config key "${key}" missing "${language.id}" in ${configPath}`);
     }
-    result[language.code] = text;
+    result[language.id] = text;
   }
 
   return result;
@@ -130,7 +130,7 @@ export function t(lang: string | undefined, key: TranslationKey): string {
  */
 export async function resolveProjectLanguage(projectPath: string): Promise<Languages> {
   const config = await loadPolarisConfig(projectPath);
-  return config?.language ?? 'zh';
+  return config?.language ?? DEFAULT_LANGUAGE;
 }
 
 /** 带 {name} 占位符插值的翻译；未提供的占位符原样保留，便于发现漏参 */

@@ -20,7 +20,7 @@ import {
   toRepoUrl,
   type DependencySpec,
 } from './registry.js';
-import type { InstallChannelConfig } from '../install/channels.js';
+import type { InstallChannelConfig } from './channels.js';
 
 /**
  * 探测某条依赖的上游最新版本。

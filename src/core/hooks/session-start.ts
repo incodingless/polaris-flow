@@ -1,6 +1,7 @@
 /**
  * SessionStart hook 核心逻辑：环境自检、依赖 WARN、session_id、评审 agent model 注入、
- * 工作目录映射（workDirs：task_id → worktree 感知工作根）推导。
+ * 工作目录映射（workDirs：task_id → worktree 感知工作根）推导，以及会话注入
+ * （env 映射 / additionalContext 文案 / runtime-env 与 probe 缓存落盘 / CLAUDE_ENV_FILE 追加）。
  * 由 `polaris session-start` CLI 与 node 入口 session-start.mjs 调用。
  */
 import { randomBytes } from 'crypto';
@@ -11,35 +12,47 @@ import {
   getPolarisConfigPath,
   loadPolarisConfig,
   resolveReviewAgentModel,
-} from '../config/polaris-project-config.js';
+} from '../config/project-config.js';
 import {
   getLocksDir,
+  getPolarisCacheDir,
   getPolarisDir,
   getPolarisGitignorePath,
   getSessionIdPath,
   getSessionsDir,
+  getSubagentProbeCachePath,
   getWorkflowConfigPath,
-} from '../assets/polaris-paths.js';
+} from '../config/polaris-paths.js';
 import { fileExists } from '../../utils/file-system.js';
 import { writeYamlFromTemplate } from '../../utils/yaml-io.js';
 import { createHookIo, type HookIo } from './hook-io.js';
-import { getTaskList, loadWorkflowState, WORKFLOW_TASK_KINDS } from '../config/workflow-state.js';
-import { loadTaskState } from '../config/task-state.js';
+import { hookDebug } from './debug-log.js';
 import {
-  checkPluginPresence,
-  getInstallHints,
-  type PluginPresenceOptions,
-} from '../integrations/detect.js';
+  getTaskList,
+  loadWorkflowState,
+  WORKFLOW_TASK_KINDS,
+} from '../config/workflow-yaml-config.js';
+import { loadTaskState } from '../runtime/tasks/task-state.js';
+import { checkPluginPresence, type PluginPresenceOptions } from '../integrations/detect.js';
+import { getInstallHints } from '../platform/detect.js';
 import {
   PLATFORMS,
   Platform,
   getPlatformSkillsDir,
+  getSkillsLayout,
   normalizeHostForm,
+  resolveCompressionAction,
+  resolveSubagentCapability,
   type HostForm,
 } from '../platform/platforms.js';
+import { resolveAskToolName } from '../platform/tools.js';
+import {
+  buildSubagentProbeSnapshot,
+  type SubagentProbeSnapshot,
+} from '../platform/agent/scan-agents.js';
 import { getPolarisPluginRootPath } from '../assets/layout.js';
 
-export { resolveReviewAgentModel } from '../config/polaris-project-config.js';
+export { resolveReviewAgentModel } from '../config/project-config.js';
 
 const GITIGNORE_ENTRIES = [
   '.cache/',
@@ -83,7 +96,7 @@ export type SessionStartPaths = {
    * 会话工作目录映射（worktree 感知）：key = 在途任务 `task_id`，value = 该任务的工作根——
    * 首选 state.yaml `work_dir`；为空回退游标 `worktree_path` 非空（已启用 worktree）→ worktree 根；
    * 仍空 → 主仓根。
-   * 仅是启动时刻快照：任务交接的 `work_dir` / `worktree_path` / `state.yaml: isolation` 是唯一真相，冲突以任务为准。
+   * 仅是启动时刻快照：任务交接的 `work_dir` / `worktree_path` / `state.yaml: git.isolation` 是唯一真相，冲突以任务为准。
    */
   workDirs: Record<string, string>;
   /**
@@ -328,7 +341,7 @@ async function syncReviewAgents(
 
 /**
  * 推导会话工作目录映射（`workDirs`）：对每个在途任务（全部 kind）独立取值——
- * 首选 state.yaml 顶层 `work_dir`（worktree-create / specify 5.5.2 写入的唯一真相）；
+ * 首选 state.yaml 顶层 `work_dir`（worktree-create / specify 5.5 写入的唯一真相）；
  * 为空（历史任务 / specify 未到 5.5.2）回退主仓 workflow.yaml 游标 `worktree_path`
  * 非空 → 该 worktree 根；仍空 → 主仓根。返回 `{ task_id: workDir }`；
  * 游标读取或解析失败 → 空 map（非致命，SessionStart 不因此失败）。
@@ -439,4 +452,183 @@ export async function runSessionStart(
   }
 
   return { warnCount, failCount, exitCode: 0, paths };
+}
+
+// ---------------------------------------------------------------------------
+// SessionStart 注入：env 映射、Agent 上下文文案与缓存落盘（commands 层薄适配消费）
+// ---------------------------------------------------------------------------
+
+/** SessionStart 注入给 Agent / shell 的路径与平台能力环境 */
+export type SessionRuntimePaths = {
+  REPO_ROOT: string;
+  CONTEXT_DIR: string;
+  PLATFORM_ID: string;
+  /** 与 skill 文档中的 PLUGIN_ROOT 对齐 */
+  PLUGIN_ROOT: string;
+  /** 技能安装根（`<contextDir>/skills`）；SKILL.md 内 `./` 相对引用的解析锚点 */
+  SKILLS_ROOT: string;
+  /**
+   * 会话工作目录映射（worktree 感知快照）：JSON 对象，key = 在途任务 `task_id`，
+   * value = 该任务工作根（首选 state.yaml `work_dir`；为空回退：启用 worktree → worktree 根；否则主仓根）。
+   * 任务交接的 `work_dir` / `worktree_path` / `state.yaml: git.isolation` 是唯一真相，与快照冲突时以任务为准。
+   */
+  WORK_DIRS: string;
+  /** 技能布局：flat → 技能目录 = `${SKILLS_ROOT}/<name>`；nested → `${PLUGIN_ROOT}/<family>/<name>` */
+  SKILLS_LAYOUT: 'flat' | 'nested';
+  /** 平台是否支持 subagent（'true' | 'false'） */
+  SUPPORTS_SUBAGENT: 'true' | 'false';
+  /** 空串 = probe 语义 null；否则 inline | unsupported */
+  PLATFORM_DEGRADATION: '' | 'inline' | 'unsupported';
+  /** 宿主形态：'ide' | 'cli' | ''（空串 = 未声明） */
+  HOST_FORM: 'ide' | 'cli' | '';
+  /**
+   * 本宿主的结构化询问工具名（如 `AskUserQuestion`）；空串 = 该宿主不提供或未登记。
+   * 询问是高频动作，技能优先读本变量；取不到时改读安装时展开进技能正文的说明。
+   */
+  ASK_TOOL_NAME: string;
+  /**
+   * 本平台本形态的上下文压缩操作描述（给用户看的提示语片段）。
+   * 形态未知时返回两种形态的合并描述；平台未登记时为空串。
+   * **agent 无法自己触发压缩** —— 只能把它作为提示语输出给用户。
+   */
+  CONTEXT_COMPRESSION_ACTION: string;
+  /** SessionStart 写入的 probe 快照绝对路径 */
+  SUBAGENT_PROBE_CACHE: string;
+};
+
+/** formatSessionPathContext 可选摘要（agents 数量与 id 列表） */
+export type SessionPathContextExtras = {
+  agentsCount: number;
+  agentIds: string[];
+};
+
+/**
+ * 将 core 返回的路径事实映射为 Agent/shell 环境变量名，并附带平台 subagent 能力与缓存路径。
+ */
+export function toSessionRuntimeEnv(paths: SessionStartPaths): SessionRuntimePaths {
+  const cap = resolveSubagentCapability(paths.platformId);
+  const platform = PLATFORMS.find((p) => p.id === paths.platformId);
+  return {
+    REPO_ROOT: paths.repoRoot,
+    CONTEXT_DIR: paths.contextDir,
+    PLATFORM_ID: paths.platformId,
+    PLUGIN_ROOT: paths.pluginRoot,
+    SKILLS_ROOT: paths.skillsRoot,
+    WORK_DIRS: JSON.stringify(paths.workDirs),
+    SKILLS_LAYOUT: platform ? getSkillsLayout(platform) : 'nested',
+    SUPPORTS_SUBAGENT: cap.supportsSubagent ? 'true' : 'false',
+    PLATFORM_DEGRADATION: cap.platformDegradation ?? '',
+    HOST_FORM: paths.hostForm ?? '',
+    ASK_TOOL_NAME: resolveAskToolName(paths.platformId),
+    CONTEXT_COMPRESSION_ACTION: resolveCompressionAction(paths.platformId, paths.hostForm),
+    SUBAGENT_PROBE_CACHE: getSubagentProbeCachePath(paths.repoRoot),
+  };
+}
+
+/**
+ * 生成注入 Agent 的 additionalContext 文本（路径 + 能力 + 缓存路径摘要，不含全量 agents）。
+ */
+export function formatSessionPathContext(
+  paths: SessionRuntimePaths,
+  extras?: SessionPathContextExtras,
+): string {
+  const count = extras?.agentsCount ?? 0;
+  const ids = (extras?.agentIds ?? []).join(',') || '(none)';
+  return [
+    'Polaris runtime paths for this session (use these absolute paths in skills/shell):',
+    `REPO_ROOT=${paths.REPO_ROOT}`,
+    `WORK_DIRS=${paths.WORK_DIRS}`,
+    `PLATFORM_ID=${paths.PLATFORM_ID}`,
+    `CONTEXT_DIR=${paths.CONTEXT_DIR}`,
+    `PLUGIN_ROOT=${paths.PLUGIN_ROOT}`,
+    `SKILLS_ROOT=${paths.SKILLS_ROOT}`,
+    `SKILLS_LAYOUT=${paths.SKILLS_LAYOUT}`,
+    `SUPPORTS_SUBAGENT=${paths.SUPPORTS_SUBAGENT}`,
+    `PLATFORM_DEGRADATION=${paths.PLATFORM_DEGRADATION}`,
+    `HOST_FORM=${paths.HOST_FORM}`,
+    `ASK_TOOL_NAME=${paths.ASK_TOOL_NAME}`,
+    `CONTEXT_COMPRESSION_ACTION=${paths.CONTEXT_COMPRESSION_ACTION}`,
+    `SUBAGENT_PROBE_CACHE=${paths.SUBAGENT_PROBE_CACHE}`,
+    `subagent_agents_summary=count=${count}; ids=${ids}`,
+    `Placeholders: never expand <repo_root> / <platform>.`,
+    `Path resolution:`,
+    `- WORK_DIRS = JSON map task_id -> work dir snapshot at SessionStart (prefer state.yaml top-level work_dir; fallback: task with worktree enabled -> its worktree root; otherwise repo root). Task handover work_dir / worktree_path / state.yaml git.isolation remain the source of truth - if a task disagrees with this snapshot, follow the task.`,
+    `- Shell scripts & plugin common files (scripts/templates/hooks/scorers): always use $PLUGIN_ROOT absolute paths.`,
+    `- Relative ./xxx in a SKILL.md resolves against that SKILL.md's own skill dir:`,
+    `- SKILLS_LAYOUT=flat: \${SKILLS_ROOT}/<skill-name>   (<skill-name> = frontmatter "name" of that SKILL.md)`,
+    `- SKILLS_LAYOUT=nested: $PLUGIN_ROOT/<family>/<skill-name>   (top-level skills: omit <family>)`,
+  ].join('\n');
+}
+
+/**
+ * 将路径写入 `.polaris/.cache/runtime-env`（每行 KEY=value）。
+ */
+export async function persistRuntimeEnv(
+  repoRoot: string,
+  paths: SessionRuntimePaths,
+): Promise<void> {
+  await mkdir(getPolarisCacheDir(repoRoot), { recursive: true });
+  const file = path.join(getPolarisCacheDir(repoRoot), 'runtime-env');
+  const body =
+    Object.entries(paths)
+      .map(([k, v]) => `${k}=${v}`)
+      .join('\n') + '\n';
+  await writeFile(file, body, 'utf-8');
+  hookDebug('persisted runtime-env', { file, paths });
+}
+
+/**
+ * 将 probe 形快照写入 `.polaris/.cache/subagent-probe.json`。
+ */
+export async function persistSubagentProbeCache(
+  repoRoot: string,
+  snapshot: SubagentProbeSnapshot,
+): Promise<string> {
+  await mkdir(getPolarisCacheDir(repoRoot), { recursive: true });
+  const file = getSubagentProbeCachePath(repoRoot);
+  await writeFile(file, `${JSON.stringify(snapshot, null, 2)}\n`, 'utf-8');
+  hookDebug('persisted subagent-probe cache', {
+    file,
+    agents: snapshot.agents.length,
+    reason: snapshot.reason,
+  });
+  return file;
+}
+
+/**
+ * 扫描并落盘；失败时写空 agents + reason=scan_failed，避免编排读到陈旧缓存。
+ */
+export async function writeSessionSubagentProbeCache(
+  repoRoot: string,
+  platformId: string,
+): Promise<SubagentProbeSnapshot> {
+  try {
+    const snapshot = await buildSubagentProbeSnapshot(repoRoot, platformId);
+    await persistSubagentProbeCache(repoRoot, snapshot);
+    return snapshot;
+  } catch (err) {
+    hookDebug('subagent scan failed; writing empty snapshot', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    const failed = await buildSubagentProbeSnapshot(repoRoot, platformId, {
+      agents: [],
+      reason: 'scan_failed',
+    });
+    await persistSubagentProbeCache(repoRoot, failed);
+    return failed;
+  }
+}
+
+/**
+ * 若存在 CLAUDE_ENV_FILE，追加 export（Claude Code SessionStart 约定）。
+ */
+export async function appendClaudeEnvFile(paths: SessionRuntimePaths): Promise<void> {
+  const envFile = process.env.CLAUDE_ENV_FILE?.trim();
+  if (!envFile) return;
+  const lines =
+    Object.entries(paths)
+      .map(([k, v]) => `export ${k}=${JSON.stringify(v)}`)
+      .join('\n') + '\n';
+  await appendFile(envFile, lines, 'utf-8');
+  hookDebug('appended CLAUDE_ENV_FILE', { envFile });
 }

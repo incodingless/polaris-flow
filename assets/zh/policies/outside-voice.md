@@ -7,7 +7,7 @@
 - 同行交叉评审 **挑战主审报告 + 提案材料**，不是代码评审，也不是重做主审。
 - 读代码仅用于验证材料中的引用或「复用现有能力」假设（见 agent 六道防线）。
 - **默认询问用户**是否启动；AI 可按复杂度给建议，**不得代决跳过或强制启动**。
-- **例外（档位优先）**：阶段技能按 `workflow.mode` 声明了档位表时，以该表为准 —— `plan` 5.3 即 `tweak` 不执行 / `normal` 询问后 / `strict` 必须执行。本节 OV-1 / OV-2 的默认询问仅适用于**未声明档位表**的阶段。
+- **例外（档位优先）**：阶段技能按 `workflow.mode` 声明了档位表时，以该表为准 —— `plan` 5.3 即 `tweak` / `normal` 不执行（落 `skipped:tier=<档>`）/ `strict` 必须执行。本节 OV-1 / OV-2 的默认询问仅适用于**未声明档位表**的阶段。
 
 ## 何时执行本协议
 
@@ -15,7 +15,7 @@
 
 | 阶段 | 主审 agent | 主审报告 |
 |------|------------|--------------------------|
-| plan | `openspec-artifact-review-agent` | `openspec/changes/<change_id>/reviews/openspec-artifact-review-report.md` |
+| plan | `openspec-artifact-review-agent` | `openspec/changes/<change_id>/reviews/openspec-review-report.md` |
 | design  | `detailed-design-review-agent`  | `openspec/changes/<change_id>/reviews/design-review-report.md` |
 | tasks   | `tasks-review-agent`    | `openspec/changes/<change_id>/reviews/tasks-review-report.md` |
 

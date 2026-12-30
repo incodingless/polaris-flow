@@ -6,12 +6,12 @@ import { mkdtemp, mkdir, readFile, writeFile } from 'fs/promises';
 import os from 'os';
 import { describe, expect, it, vi } from 'vitest';
 
-import { copyPolarisAgents, rewriteAgentFrontmatter } from '../../src/core/install/agents.js';
+import { copyPolarisAgents, rewriteAgentFrontmatter } from '../../src/core/platform/agents.js';
 import { mapAgentTools } from '../../src/core/platform/tools.js';
-import { installPolarisForPlatform } from '../../src/core/install.js';
+import { installPolarisForPlatform } from '../../src/core/lifecycle/install/index.js';
 import { readAssets } from '../../src/core/assets/manifest.js';
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
-import { getPolarisConfigPath } from '../../src/core/assets/polaris-paths.js';
+import { getPolarisConfigPath } from '../../src/core/config/polaris-paths.js';
 
 const claude = PLATFORMS.find((p) => p.id === 'claude')!;
 const cursor = PLATFORMS.find((p) => p.id === 'cursor')!;

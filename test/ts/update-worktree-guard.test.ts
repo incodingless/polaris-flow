@@ -9,7 +9,7 @@ import os from 'os';
 import path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { resolveLinkedWorktreeMainRepo } from '../../src/core/config/workflow-state.js';
+import { resolveLinkedWorktreeMainRepo } from '../../src/utils/git-run.js';
 
 const gitEnv = {
   ...process.env,

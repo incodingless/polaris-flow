@@ -215,7 +215,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 1. `draft.gate.passed=true`（输入与策略校验通过）；
 2. 功能用例集已落盘，含追溯矩阵与分类覆盖声明；
 3. 覆盖校验六项全部通过（含孤儿用例 0 条、不适用分类已显式标「无」）；
-4. `state.yaml` 已推进 `phase=refine` 且 `draft.status=completed`。
+4. `state.yaml` 已推进 `workflow.phase=refine` 且 `draft.status=completed`。
 
 未同时满足四条，不得宣告本阶段完成。
 

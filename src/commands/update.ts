@@ -3,11 +3,11 @@
  *
  * 与 init 的语义差异：
  * - 门控从「manifest.version 与本地版本比对」改为「按平台、按类别的资产源指纹比对」
- *   （见 core/update/fingerprint.ts）；版本号不再代表内容是否变化
+ *   （见 core/lifecycle/update/fingerprint.ts）；版本号不再代表内容是否变化
  * - 命中需更新的类别时以 overwrite=true 重写 —— 原实现非 --force 时只会新增文件、从不改写
  * - hooks 始终走合并（overwriteHooks=false），不整文件替换掉用户在宿主配置里的自有条目
  * - 状态记录在 `.polaris/install-state.json`（唯一事实来源），不再写 `.polaris/installed-version`
- * - 第三方依赖按「记录中的已装版本 vs 上游最新版本」判定（见 core/update/dep-version.ts）：
+ * - 第三方依赖按「记录中的已装版本 vs 上游最新版本」判定（见 core/lifecycle/update/dep-version.ts）：
  *   版本未变或上游版本无法确认时跳过安装，避免每次 update 都重装组件并重写项目配置
  *
  * 程序本体由外部包管理器更新，当前进程仍执行旧代码；资产与依赖都在这个进程内完成。
@@ -15,9 +15,15 @@
 import path from 'path';
 
 import { t, tf } from './i18n/index.js';
-import { detectPlatforms, getBaseDir, hasSkills } from '../core/integrations/detect.js';
-import { installPolarisForPlatform, type PolarisAssetKind } from '../core/install.js';
+import { getBaseDir, findInstalledPlatforms } from '../core/platform/detect.js';
+import {
+  installPolarisForPlatform,
+  type PolarisAssetKind,
+} from '../core/lifecycle/install/index.js';
 import { getAssetsDir, loadManifestConfig, readAssets } from '../core/assets/manifest.js';
+
+// cli 层经此处取 update 范围常量，不直连 core
+export { UPDATE_TARGETS, UPDATE_DEPENDENCIES } from '../core/lifecycle/update/scope.js';
 import {
   dependencyPackageName,
   requireDependency,
@@ -25,35 +31,33 @@ import {
 } from '../core/deps/registry.js';
 import { acquireDependency } from '../core/deps/install-dependency.js';
 import { resolveLatestVersion } from '../core/deps/latest-version.js';
-import { PLATFORMS, getPlatformSkillsDir, type Platform } from '../core/platform/platforms.js';
-import { getCurrentVersion, printVersionInfo, PACKAGE_NAME } from '../core/deps/version.js';
+import { PLATFORMS, type Platform } from '../core/platform/platforms.js';
+import { getCurrentVersion, printVersionInfo, PACKAGE_NAME } from '../core/lifecycle/version.js';
 import {
   buildGlobalInstallInvocation,
   updatePolarisProgram,
   type SelfUpdateResult,
-} from '../core/deps/self-update.js';
+} from '../core/lifecycle/update/self-update.js';
 import {
   getInstallStatePath,
+  mergeInstallState,
   readInstallState,
-  saveInstallState,
   type InstallSourceEntry,
-  type InstallState,
   type PlatformAssetFingerprints,
-} from '../core/install/install-state.js';
-import { computeAssetFingerprints } from '../core/update/fingerprint.js';
-import { resolveDepUpdateAction } from '../core/update/dep-version.js';
+} from '../core/lifecycle/install/install-state.js';
+import { computeAssetFingerprints } from '../core/lifecycle/update/fingerprint.js';
+import { resolveDepUpdateAction } from '../core/lifecycle/update/dep-version.js';
+import { resolveInstallChannelConfig, type InstallChannelConfig } from '../core/deps/channels.js';
+import { pruneOwnedFiles, type PrunableKind } from '../core/lifecycle/update/prune.js';
 import {
-  resolveInstallChannelConfig,
-  type InstallChannelConfig,
-} from '../core/install/channels.js';
-import { pruneOwnedFiles, type PrunableKind } from '../core/update/prune.js';
-import { resolveUpdatePlan, type UpdateDependency, type UpdatePlan } from '../core/update/scope.js';
-import {
-  loadPolarisConfig,
-  type InstallScope,
-  type Languages,
-} from '../core/config/polaris-project-config.js';
-import { resolveLinkedWorktreeMainRepo } from '../core/config/workflow-state.js';
+  resolveUpdatePlan,
+  type UpdateDependency,
+  type UpdatePlan,
+} from '../core/lifecycle/update/scope.js';
+import type { InstallScope } from '../core/domain/types.js';
+import { loadPolarisConfig, type Languages } from '../core/config/project-config.js';
+import { DEFAULT_LANGUAGE } from '../core/domain/languages.js';
+import { resolveLinkedWorktreeMainRepo } from '../utils/git-run.js';
 
 const OPENSPEC_PACKAGE = dependencyPackageName(requireDependency('openspec'));
 
@@ -151,7 +155,7 @@ function resolveLanguage(
   fromConfig: Languages | undefined,
 ): Languages {
   if (fromOption === 'zh' || fromOption === 'en') return fromOption;
-  return fromConfig ?? 'zh';
+  return fromConfig ?? DEFAULT_LANGUAGE;
 }
 
 /** 作用域：显式选项 > `.polaris/config.yaml` > project */
@@ -161,28 +165,6 @@ function resolveScope(
 ): InstallScope {
   if (fromOption === 'project' || fromOption === 'global') return fromOption;
   return fromConfig ?? 'project';
-}
-
-/** 已检测平台 ∩ 目标 skills 目录下确实装了 polaris */
-async function findInstalledPlatforms(
-  projectPath: string,
-  scope: InstallScope,
-): Promise<Platform[]> {
-  const baseDir = getBaseDir(scope, projectPath);
-  const detected = await detectPlatforms(projectPath);
-  const installed: Platform[] = [];
-
-  for (const platform of PLATFORMS) {
-    if (!detected.has(platform.id)) {
-      continue;
-    }
-    const skillsBaseDir = getPlatformSkillsDir(platform, scope, baseDir);
-    if (await hasSkills(skillsBaseDir, 'polaris')) {
-      installed.push(platform);
-    }
-  }
-
-  return installed;
 }
 
 /** skills / commands 有独占命名空间、agents 有 install-state 历史记录，三者都可安全清理 */
@@ -241,10 +223,16 @@ async function updateOneDependency(spec: DependencySpec, context: DepUpdateConte
   }
 
   context.log(`\n  ${label}...`);
-  // upgradeInstalled：update 场景连已装的 CLI 也要重拉 @latest（openspec / codegraph）
+  // upgradeInstalled：update 场景连已装的 CLI 也要重拉 @latest（openspec / codegraph）。
+  // channel 用探测时 resolve 的同一份实例，保证「查到的版本」与「实际装到的版本」同源。
   const outcome = await acquireDependency(
     spec,
-    { projectPath: context.projectPath, scope: context.scope, platforms: context.platforms },
+    {
+      projectPath: context.projectPath,
+      scope: context.scope,
+      platforms: context.platforms,
+      channel: context.channel,
+    },
     { upgradeInstalled: true },
   );
   context.deps.push({ id: spec.id, status: outcome.status, version: action.version ?? undefined });
@@ -538,37 +526,15 @@ export async function runUpdate(
   let statePath: string | null = null;
 
   if (!nothingInstalled && (wantsAssets || wantsDeps)) {
-    const nextAssets: Record<string, PlatformAssetFingerprints> = {
-      ...(previousState?.assets ?? {}),
-    };
-    for (const [platformId, fresh] of Object.entries(fingerprints)) {
-      const merged: PlatformAssetFingerprints = { ...(nextAssets[platformId] ?? {}) };
-      for (const kind of plan.assets) {
-        merged[kind] = fresh[kind];
-      }
-      nextAssets[platformId] = merged;
-    }
     sourceEntries.set('polaris', { id: 'polaris', version: manifest.version, status: 'installed' });
 
-    const state: InstallState = {
-      version: 1,
-      platforms: platformIds.length > 0 ? platformIds : (previousState?.platforms ?? []),
-      sources: [...sourceEntries.values()],
-    };
-    if (Object.keys(nextAssets).length > 0) {
-      state.assets = nextAssets;
-    }
-
-    // 未重写 agents 的平台沿用上次记录；重写过的用本次清单（可能是空数组，如资产里已无 agent）
-    const nextAgents: Record<string, string[]> = { ...(previousState?.agents ?? {}) };
-    for (const [platformId, names] of Object.entries(agentFileNames)) {
-      nextAgents[platformId] = names;
-    }
-    if (Object.keys(nextAgents).length > 0) {
-      state.agents = nextAgents;
-    }
-
-    await saveInstallState(projectPath, state);
+    await mergeInstallState(projectPath, previousState, {
+      platformIds,
+      sourceEntries: [...sourceEntries.values()],
+      fingerprints,
+      rewrittenKinds: plan.assets,
+      agentFileNames,
+    });
     statePath = getInstallStatePath(projectPath);
   }
 

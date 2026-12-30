@@ -39,7 +39,7 @@ enabledAutoRun: false
 Change: <change_id>
 workDir: <任务工作根实值——调用方按 task_id 从 SessionStart 注入的 $WORK_DIRS 查得>
 Stage: plan | design | tasks
-PrimaryReport: <主审报告最终路径（调用方锚定基准根后给出，如 <worktreeDir>/openspec/changes/<change_id>/tasks-review-report.md）>
+PrimaryReport: <主审报告最终路径（调用方锚定基准根后给出，如 <workDir>/openspec/changes/<change_id>/tasks-review-report.md）>
 RevisionScope: <可选——仅修订轮出现：本次修订点清单；出现 ⇒ 增量模式>
 Materials:
   - <最终可读路径清单（调用方锚定后给出；禁止自行拼接相对路径）>

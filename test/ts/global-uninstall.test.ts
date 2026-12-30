@@ -1,5 +1,5 @@
 /**
- * `core/deps/global-uninstall.ts` 的探测规则：
+ * `core/lifecycle/uninstall.ts` 的全局包探测规则（原 global-uninstall 域并入本文件）：
  * - bin 真实路径命中 `<prefix>/lib/node_modules/<pkg>/` → npm 通道 + 反推出的 prefix；
  * - 真实路径落在 pnpm 的 `/.pnpm/` 虚拟 store → pnpm 通道；
  * - 非 `lib/node_modules` 布局（bun 等）不强行反推；
@@ -13,7 +13,7 @@ import path from 'path';
 import {
   locateFromBinRealPath,
   locateGlobalPackageRemovals,
-} from '../../src/core/deps/global-uninstall.js';
+} from '../../src/core/lifecycle/uninstall.js';
 
 const { execFileSyncMock } = vi.hoisted(() => ({ execFileSyncMock: vi.fn() }));
 

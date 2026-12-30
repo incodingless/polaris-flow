@@ -9,7 +9,7 @@ import os from 'os';
 import path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { GitFlow } from '../../src/core/hooks/git-flow.js';
+import { GitFlow } from '../../src/core/integrations/git/git-flow.js';
 
 const gitEnv = {
   ...process.env,
@@ -380,7 +380,7 @@ describe('GitFlow.createFeatureBranch', () => {
     expect(status.gitflow_initialized).toBe(true);
     expect(status.feature_prefix).toBe('feat/');
     expect(status.base_branch).toBe('develop');
-    // 已建分支不受影响：名字与指向都原样保留（worktree.branch 记录值不重算）
+    // 已建分支不受影响：名字与指向都原样保留（git.branch 记录值不重算）
     expect(git(root, ['rev-parse', 'feature/task-x']).trim()).toBe(branchHead);
     expect(GitFlow.for(root).localBranchExists('feature/task-x')).toBe(true);
   });

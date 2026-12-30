@@ -10,7 +10,7 @@ version: 0.1
 本技能**只声明档位**，然后把控制权交给 `intake`（任务管理与调度）。
 
 - **禁止**在本技能内做任何任务判定、建任务、或产出任何阶段产物
-- **禁止**内联「档位 → 阶段序列」表（唯一源 = 代码表 `src/core/config/task-kind-layout.ts` 的 `phasesForMode`）
+- **禁止**内联「档位 → 阶段序列」表（唯一源 = 代码表 `src/core/runtime/tasks/task-kind-layout.ts` 的 `phasesForMode`）
 - **禁止**在本技能内判断档位升降 —— 升 / 降档只在 `specify` **出口**发生
 - **H8**：Step 入口输出状态行
 </HARD-GATE>

@@ -13,15 +13,18 @@
  * 2. 仅 `--skip-existing`：四者均 skip（按组件分别判断）
  * 3. 两者都传：OpenSpec / Superpowers / Codegraph → skip；Polaris → overwrite
  */
+import type { InstallScope } from '../core/domain/types.js';
+import { DEFAULT_LANGUAGE } from '../core/domain/languages.js';
 import { checkbox, select } from '@inquirer/prompts';
 
 import { t } from './i18n/index.js';
-import type { InstallScope, Languages } from '../core/config/polaris-project-config.js';
-import type { ChannelComponentId } from '../core/install/channels.js';
-import { hasSkills } from '../core/integrations/detect.js';
+import type { Languages } from '../core/config/project-config.js';
+import type { ChannelComponentId } from '../core/deps/channels.js';
+import { hasSkills, openspecInstalledAnywhere } from '../core/platform/detect.js';
+import { hasCodegraphProjectIndex } from '../core/integrations/codegraph.js';
 import { DEPENDENCIES } from '../core/deps/registry.js';
 import { PLATFORMS, getPlatformSkillsDir, type Platform } from '../core/platform/platforms.js';
-import { MAIN_BRANCH_CHOICES, type MainBranch } from '../core/hooks/git-init.js';
+import { MAIN_BRANCH_CHOICES, type MainBranch } from '../core/integrations/git/git-init.js';
 
 /** `--yes` 非交互下的主干分支名缺省值（交互时由用户在 main / master 中选） */
 export const DEFAULT_MAIN_BRANCH: MainBranch = 'main';
@@ -38,7 +41,7 @@ export type InitPromptOptions = {
   lang?: Languages;
   platforms?: string[];
   json?: boolean | string;
-  /** 三通道安装配置覆盖（--github-mirror / --npm-registry / --local-path，见 core/install/channels.ts） */
+  /** 三通道安装配置覆盖（--github-mirror / --npm-registry / --local-path，见 core/deps/channels.ts） */
   githubMirror?: string;
   npmRegistry?: string;
   localPaths?: Partial<Record<ChannelComponentId, string>>;
@@ -198,7 +201,7 @@ export async function selectLanguage(
   if (options.lang === 'zh' || options.lang === 'en') {
     return options.lang;
   }
-  if (options.yes) return fallback ?? 'zh';
+  if (options.yes) return fallback ?? DEFAULT_LANGUAGE;
   return promptSkillLanguage(langHint);
 }
 
@@ -233,9 +236,12 @@ export async function selectPlatforms(
  *
  * 交互只覆盖非 `optional` 依赖：少一个可选工具不该在 init 时拦人。
  * `--yes` / `--overwrite` 等非交互路径仍对全部依赖生效。
+ *
+ * @param projectPath 项目根目录（codegraph 的项目级索引判据用，与 scope 无关）
  */
 export async function buildInstallPlans(
   baseDir: string,
+  projectPath: string,
   platforms: Platform[],
   scope: InstallScope,
   options: InitPromptOptions,
@@ -243,13 +249,20 @@ export async function buildInstallPlans(
 ): Promise<PlatformPlan[]> {
   const plans: PlatformPlan[] = [];
   const promptable = DEPENDENCIES.filter((dep) => dep.requiredness !== 'optional');
+  // 项目级兜底判据：openspec / codegraph 的落盘产物不在（或不只在）当前平台 skills 目录
+  // ——openspec 技能可能装在其他平台目录或根下 openspec/，codegraph 的产物是项目 .codegraph
+  // 索引——单查 skills 目录会漏检并无声重装，这里按组件真实产物兜底查一次
+  const projectLevelPresence: Partial<Record<string, boolean>> = {
+    openspec: await openspecInstalledAnywhere(baseDir, scope),
+    codegraph: hasCodegraphProjectIndex(projectPath),
+  };
 
   for (const platform of platforms) {
     const skillsBaseDir = getPlatformSkillsDir(platform, scope, baseDir);
 
     const presence: Record<string, boolean> = {};
     for (const dep of DEPENDENCIES) {
-      presence[dep.id] = await hasSkills(skillsBaseDir, dep.id);
+      presence[dep.id] = projectLevelPresence[dep.id] || (await hasSkills(skillsBaseDir, dep.id));
     }
 
     const actions: Record<string, ComponentAction> = {};

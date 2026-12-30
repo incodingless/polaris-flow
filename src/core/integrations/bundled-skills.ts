@@ -26,7 +26,7 @@ import {
   fileExists,
   type CopyDirOptions,
 } from '../../utils/file-system.js';
-import { getPolarisHomeDir } from '../assets/polaris-paths.js';
+import { getPolarisHomeDir } from '../config/polaris-paths.js';
 import { cleanupTemp, fetchRepo, fetchRepoAtCommit } from '../deps/github.js';
 import {
   BUNDLED_REF_MARKER,

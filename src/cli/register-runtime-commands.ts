@@ -3,36 +3,38 @@
  */
 import type { Command } from 'commander';
 
-import { configGetCommand } from '../commands/config.js';
-import { hostHookCommand, sessionStartCommand } from '../commands/hooks/host-hook.js';
-import { stateNextCommand } from '../commands/hooks/state.js';
-import { workflowEntryCommand } from '../commands/hooks/workflow-entry.js';
-import { taskEntryCommand } from '../commands/hooks/task-entry.js';
-import { taskStateEntryCommand } from '../commands/hooks/task-state-entry.js';
-import { splitChildrenCommand } from '../commands/hooks/split-children.js';
-import { finishChildCommand } from '../commands/hooks/finish-child.js';
+import { configGetCommand } from '../commands/runtime/config.js';
+import { hostHookCommand, sessionStartCommand } from '../commands/runtime/hook/host-hook.js';
+import { stateNextCommand } from '../commands/runtime/state-next.js';
+import { workflowEntryCommand } from '../commands/runtime/workflow-entry.js';
+import { taskEntryCommand } from '../commands/runtime/task-entry.js';
+import { taskStateEntryCommand } from '../commands/runtime/task-state-entry.js';
+import { draftCreateCommand } from '../commands/runtime/draft-create.js';
+import { intentionValidateCommand } from '../commands/runtime/intention-validate.js';
+import { specifyBranchPrecheckCommand } from '../commands/runtime/specify-branch-precheck.js';
 import {
-  constitutionValidityCommand,
-  draftCreateCommand,
+  finishChildCommand,
+  splitChildrenCommand,
+  taskFinalizeCommand,
+  taskInitCommand,
+} from '../commands/runtime/task-lifecycle.js';
+import { tasksLintCommand } from '../commands/runtime/tasks-lint.js';
+import { constitutionValidityCommand } from '../commands/runtime/constitution-validity.js';
+import { harnessSyncCommand } from '../commands/runtime/harness-sync.js';
+import { shipCleanupCommand } from '../commands/runtime/ship-cleanup.js';
+import { worktreeCreateCommand, worktreeRemoveCommand } from '../commands/runtime/worktree.js';
+import {
   featureBranchCreateCommand,
-  harnessSyncCommand,
+  gitBranchCheckoutCommand,
+  gitBranchListCommand,
+  gitBranchMergeCommand,
+  gitCommitCommand,
+  gitStashPushCommand,
+  gitWorkspaceStatusCommand,
   hotfixBranchCreateCommand,
   hotfixFinishCommand,
   hotfixVersionSuggestCommand,
-  gitBranchMergeCommand,
-  gitBranchListCommand,
-  gitBranchCheckoutCommand,
-  gitWorkspaceStatusCommand,
-  gitStashPushCommand,
-  gitCommitCommand,
-  shipCleanupCommand,
-  taskFinalizeCommand,
-  taskInitCommand,
-  tasksLintCommand,
-  intentionValidateCommand,
-  worktreeCreateCommand,
-  worktreeRemoveCommand,
-} from '../commands/hooks/hooks-rest.js';
+} from '../commands/runtime/git-flow.js';
 
 /** hooks/scripts 薄包装经 `_polaris-cli.mjs` 追加的平台选项 */
 const PLATFORM_OPTION = ['--platform <id>', 'platform id (claude|cursor|trae)'] as const;
@@ -108,7 +110,7 @@ export function registerRuntimeCommands(program: Command): void {
     .option(...PLATFORM_OPTION)
     .option(
       '--set <kv...>',
-      'update-active: worktree-path=...',
+      'update-active: worktree-path=... | branch=...',
       (val, prev: string[]) => {
         prev.push(val);
         return prev;
@@ -253,6 +255,10 @@ export function registerRuntimeCommands(program: Command): void {
     .requiredOption('--kind <kind>', 'task kind: coding|requirement|testcase|prototype|debug')
     .requiredOption('--as <skill>', 'caller name (family-relative; always intake)')
     .option('--mode <mode>', 'workflow mode; written only when creating (tweak|normal|strict)')
+    .option(
+      '--requirement-type <type>',
+      'requirement nature (intake scan verdict); required and written only when creating coding tasks (business|technical)',
+    )
     .option('--task-id <id>', 're-run for a candidate chosen by the user')
     .option(
       '--create',
@@ -266,6 +272,7 @@ export function registerRuntimeCommands(program: Command): void {
         kind: string;
         as: string;
         mode?: string;
+        requirementType?: string;
         taskId?: string;
         create?: boolean;
         startedAt?: string;
@@ -275,6 +282,7 @@ export function registerRuntimeCommands(program: Command): void {
           kind: options.kind,
           as: options.as,
           mode: options.mode,
+          requirementType: options.requirementType,
           taskId: options.taskId,
           create: options.create,
           startedAt: options.startedAt,
@@ -295,6 +303,19 @@ export function registerRuntimeCommands(program: Command): void {
     });
 
   program
+    .command('specify-branch-precheck')
+    .description(
+      'Specify 4.2 precheck: recorded-branch idempotency, branch model derive, main-checkout owner scan (JSON)',
+    )
+    .argument('<repo_root>', 'main repo root')
+    .requiredOption('--state-path <path>', 'draft (or finalized) task state.yaml absolute path')
+    .requiredOption('--task-id <id>', 'task id confirmed in specify 4.1')
+    .option(...PLATFORM_OPTION)
+    .action(async (repoRoot: string, options: { statePath: string; taskId: string }) => {
+      await specifyBranchPrecheckCommand(repoRoot, options);
+    });
+
+  program
     .command('split-children')
     .description('Specify: build formal child tasks from parent pending_children')
     .argument('<repo_root>', 'project root')
@@ -306,12 +327,15 @@ export function registerRuntimeCommands(program: Command): void {
 
   program
     .command('finish-child')
-    .description('Ship: remove self from parent pending_children, archive parent when last')
+    .description(
+      'Ship: remove self from splitting pending_children (carrier removes itself; parent archive is legacy defense)',
+    )
     .argument('<repo_root>', 'project root')
     .argument('<child_task_id>', 'child task id')
+    .argument('[main_repo]', 'main repo root (cursor location; defaults to repo_root)')
     .option(...PLATFORM_OPTION)
-    .action(async (repoRoot: string, childTaskId: string) => {
-      await finishChildCommand(repoRoot, childTaskId);
+    .action(async (repoRoot: string, childTaskId: string, mainRepo?: string) => {
+      await finishChildCommand(repoRoot, childTaskId, mainRepo);
     });
 
   program

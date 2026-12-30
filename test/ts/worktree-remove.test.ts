@@ -8,7 +8,7 @@ import os from 'os';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 
-import { removeWorktree } from '../../src/core/hooks/worktree.js';
+import { removeWorktree } from '../../src/core/integrations/git/git-worktree.js';
 
 const gitEnv = {
   ...process.env,

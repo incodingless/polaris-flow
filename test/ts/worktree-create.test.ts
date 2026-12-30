@@ -1,16 +1,28 @@
 /**
  * worktree-create：worktree 检出**指定**的本地分支（不预设分支名）；
  * 容器是项目内目录 `.worktree`，其下子目录名就是 task_id。
+ * 建树收尾在 worktree 内重建 CodeGraph 索引（`--local-only`，索引整体隔离出 git），
+ * 失败 / 跳过不阻断建树，状态随 payload 透出 —— 本文件把该步骤 mock 成默认 skipped，
+ * 索引执行语义（门控 / 命令形态）在 codegraph.test.ts 覆盖。
  */
 import { execFileSync } from 'child_process';
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
 import os from 'os';
 import path from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 
-import { create } from '../../src/core/hooks/worktree.js';
-import { GitFlow } from '../../src/core/hooks/git-flow.js';
+import { create } from '../../src/core/integrations/git/git-worktree.js';
+import { GitFlow } from '../../src/core/integrations/git/git-flow.js';
+
+const { indexWorktreeCodegraphMock } = vi.hoisted(() => ({
+  indexWorktreeCodegraphMock: vi.fn(),
+}));
+
+vi.mock('../../src/core/integrations/codegraph.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/core/integrations/codegraph.js')>();
+  return { ...actual, indexWorktreeCodegraph: indexWorktreeCodegraphMock };
+});
 
 const gitEnv = {
   ...process.env,
@@ -48,6 +60,11 @@ async function setupRepo(taskId: string): Promise<string> {
 
 const repos: string[] = [];
 
+beforeEach(() => {
+  // 默认跳过：既有用例只关心建树本身，codegraph 步骤不参与断言
+  indexWorktreeCodegraphMock.mockReset().mockReturnValue({ status: 'skipped' });
+});
+
 /** 清理临时主仓（worktree 容器在项目内，随主仓一起清） */
 afterEach(async () => {
   for (const repo of repos.splice(0)) {
@@ -78,22 +95,30 @@ describe('worktree create', () => {
     expect(git(main, ['branch', '--show-current']).trim()).toBe('develop');
 
     // 调用方按 task_id 经 worktree_path 定位 state.yaml
-    // 断言走 YAML 解析而非字符串包含：`worktree` 块现在由 `task-state-entry` 整文件 RMW 写回，
+    // 断言走 YAML 解析而非字符串包含：`git.worktree` 块现在由 `task-state-entry` 整文件 RMW 写回，
     // 序列化格式（是否给值加引号）不该被测试钉死。
     const state = parseYaml(
       await readFile(
         path.join(payload.target_path, '.polaris', 'tasks', 'fix-login-bug', 'state.yaml'),
         'utf-8',
       ),
-    ) as { worktree: Record<string, unknown> };
-    expect(state.worktree).toMatchObject({
+    ) as {
+      git?: { isolation?: string; branch?: string; worktree?: Record<string, unknown> };
+      work_dir?: string;
+      runtime?: { plan?: { worktree_decision?: string } };
+    };
+    expect(state.git?.worktree).toMatchObject({
       created_by_polaris_flow: true,
       path: payload.target_path,
-      branch: 'feature/fix-login-bug',
       origin_repo: main,
       status: 'active',
     });
-    expect(typeof state.worktree.created_at).toBe('string');
+    expect(state.git?.branch).toBe('feature/fix-login-bug');
+    expect(typeof state.git?.worktree?.created_at).toBe('string');
+    // 隔离决策随建树一次落全：worktree 模式下 isolation / work_dir / 决策三项都由本命令单点写入
+    expect(state.git?.isolation).toBe('worktree');
+    expect(state.work_dir).toBe(payload.target_path);
+    expect(state.runtime?.plan?.worktree_decision).toBe('created');
     await expect(
       access(path.join(main, '.polaris', 'tasks', 'fix-login-bug.snapshot')),
     ).resolves.toBeUndefined();
@@ -129,13 +154,13 @@ describe('worktree create', () => {
     git(main, ['config', 'gitflow.prefix.feature', 'feat/']);
     expect(GitFlow.for(main).featureBranchName('task-x')).toBe('feat/task-x');
 
-    // specify 5.5.2 显式传 --branch（state 记录的 worktree.branch 字面量）⇒ 与存量分支对上
+    // specify 5.5.2 显式传 --branch（state 记录的 git.branch 字面量）⇒ 与存量分支对上
     const result = await create('task-x', main, 'feature/task-x');
     expect(result.exitCode).toBe(0);
     expect(result.payload?.target_branch).toBe('feature/task-x');
-    expect(
-      git(path.join(containerOf(main), 'task-x'), ['branch', '--show-current']).trim(),
-    ).toBe('feature/task-x');
+    expect(git(path.join(containerOf(main), 'task-x'), ['branch', '--show-current']).trim()).toBe(
+      'feature/task-x',
+    );
   });
 
   it('容器在项目内：登记进 .git/info/exclude，不写 .gitignore、不产生提交', async () => {
@@ -201,5 +226,50 @@ describe('worktree create', () => {
     const noBranch = await create('placeholder', main, '  ');
     expect(noBranch.exitCode).toBe(1);
     expect(noBranch.message).toMatch(/用法/);
+  });
+
+  it('建树后在 worktree 内建 CodeGraph 索引：入参与状态随结果透出', async () => {
+    const main = await setupRepo('cg-index');
+    repos.push(main);
+    expect(GitFlow.for(main).createFeatureBranch('cg-index', false).exitCode).toBe(0);
+    indexWorktreeCodegraphMock.mockReturnValue({ status: 'created' });
+
+    const result = await create('cg-index', main, 'feature/cg-index');
+    expect(result.exitCode).toBe(0);
+    expect(result.payload?.codegraph_index).toBe('created');
+    expect(indexWorktreeCodegraphMock).toHaveBeenCalledWith(
+      path.join(containerOf(main), 'cg-index'),
+      main,
+    );
+    // 正常建成不给 stderr 提示
+    expect(result.lines).toBeUndefined();
+  });
+
+  it('CodeGraph 索引失败不阻断建树：exitCode 仍 0，stderr 给手动补建提示', async () => {
+    const main = await setupRepo('cg-fail');
+    repos.push(main);
+    expect(GitFlow.for(main).createFeatureBranch('cg-fail', false).exitCode).toBe(0);
+    indexWorktreeCodegraphMock.mockReturnValue({ status: 'failed', detail: 'boom' });
+
+    const result = await create('cg-fail', main, 'feature/cg-fail');
+    expect(result.exitCode).toBe(0);
+    expect(result.payload?.codegraph_index).toBe('failed');
+    expect(result.lines?.join('\n')).toContain('boom');
+    expect(result.lines?.join('\n')).toContain('codegraph init --local-only -y');
+    // worktree 本体已建成可用
+    expect(
+      git(path.join(containerOf(main), 'cg-fail'), ['branch', '--show-current']).trim(),
+    ).toBe('feature/cg-fail');
+  });
+
+  it('主仓未启用 CodeGraph：索引静默跳过，不产生 stderr 提示', async () => {
+    const main = await setupRepo('cg-skip');
+    repos.push(main);
+    expect(GitFlow.for(main).createFeatureBranch('cg-skip', false).exitCode).toBe(0);
+
+    const result = await create('cg-skip', main, 'feature/cg-skip');
+    expect(result.exitCode).toBe(0);
+    expect(result.payload?.codegraph_index).toBe('skipped');
+    expect(result.lines).toBeUndefined();
   });
 });

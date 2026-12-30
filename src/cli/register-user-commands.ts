@@ -6,17 +6,14 @@
  */
 import type { Command } from 'commander';
 
-import { initCommand } from '../commands/init.js';
-import { updateCommand } from '../commands/update.js';
+import { initCommand, parseLocalPathPairs } from '../commands/init.js';
+import { updateCommand, UPDATE_DEPENDENCIES, UPDATE_TARGETS } from '../commands/update.js';
 import { uninstallCommand } from '../commands/uninstall.js';
 import { removeCommand } from '../commands/remove.js';
 import { doctorCommand } from '../commands/doctor.js';
 import { statusCommand } from '../commands/status.js';
 import { DEFAULT_DASHBOARD_PORT, dashboardCommand } from '../commands/dashboard.js';
-import { UPDATE_DEPENDENCIES, UPDATE_TARGETS } from '../core/update/scope.js';
-import { parseLocalPathPairs } from '../core/install/channels.js';
-import { t, tf } from '../commands/i18n/index.js';
-import type { Languages } from '../core/config/polaris-project-config.js';
+import { t, tf, type Languages } from '../commands/i18n/index.js';
 
 /** 逗号分隔列表选项 → 去空数组 */
 function splitList(value: string): string[] {

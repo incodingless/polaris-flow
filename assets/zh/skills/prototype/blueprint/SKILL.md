@@ -92,15 +92,15 @@ done
 
 | 判断依据 | 进入步骤 |
 |---|---|
-| `phase=blueprint` 且 `task-card.md` 缺失 | 进入 **Step 3.1** |
+| `workflow.phase=blueprint` 且 `task-card.md` 缺失 | 进入 **Step 3.1** |
 | `task-card.md` 在、`golden-flow.md` 缺 | 进入 **Step 3.2** |
 | `ia.md` 缺 | 进入 **Step 3.3** |
 | `page-list.md` 缺 | 进入 **Step 3.4** |
 | 四份齐全、`blueprint.md` 缺或 `blueprint.status != completed` | 进入 **Step 4** |
-| `phase=build` 或更后 | 提示用户该任务已过蓝图阶段，引导到 `polaris{{SKN_SPR}}prototype{{SKN_SPR}}build` |
+| `workflow.phase=build` 或更后 | 提示用户该任务已过蓝图阶段，引导到 `polaris{{SKN_SPR}}prototype{{SKN_SPR}}build` |
 | 无法判定 | 按 `./policies/decision-point.md` 询问用户从哪个步骤继续 |
 
-**进度以落盘产物为准**（产物即状态），`state.yaml` 只记身份与指针（`task_id` / `phase` / `name` / `work_dir`），不记「做到第几步」。
+**进度以落盘产物为准**（产物即状态），`state.yaml` 只记身份与指针（`task_id` / `workflow.phase` / `name` / `work_dir`），不记「做到第几步」。
 
 **命名标识补齐**（续写既有任务时先查 `state.yaml` 的 `name`）：
 
@@ -297,7 +297,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 
 1. 《原型蓝图》`blueprint.md` 已落盘，且 `task-card.md` / `golden-flow.md` / `ia.md` / `page-list.md` 四份分项齐全、内容互相一致；
 2. **已取得人工明确确认**（Step 4 判定表的「完成」，其余三种回复均不算）；
-3. `state.yaml` 已写入 `phase: build` 与 `blueprint.status: completed`。
+3. `state.yaml` 已写入 `workflow.phase: build` 与 `blueprint.status: completed`。
 
 未同时满足三条，不得宣告本环节结束，也不得让流程进入制作环节。
 

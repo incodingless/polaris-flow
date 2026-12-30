@@ -15,10 +15,10 @@ import {
   readInstallState,
   saveInstallState,
   type InstallSourceEntry,
-} from '../../src/core/install/install-state.js';
+} from '../../src/core/lifecycle/install/install-state.js';
 import { getLatestNpmVersion } from '../../src/core/deps/npm.js';
 import { resolveVersion } from '../../src/core/deps/github.js';
-import { resolveInstallChannelConfig } from '../../src/core/install/channels.js';
+import { resolveInstallChannelConfig } from '../../src/core/deps/channels.js';
 import { installOpenSpec } from '../../src/core/integrations/openspec.js';
 import { installSuperpowersForPlatforms } from '../../src/core/integrations/superpowers.js';
 import { installCodegraph } from '../../src/core/integrations/codegraph.js';
@@ -34,8 +34,8 @@ vi.mock('../../src/core/deps/github.js', async (importOriginal) => {
   return { ...actual, resolveVersion: vi.fn() };
 });
 
-vi.mock('../../src/core/install/channels.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/core/install/channels.js')>();
+vi.mock('../../src/core/deps/channels.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/core/deps/channels.js')>();
   return { ...actual, resolveInstallChannelConfig: vi.fn() };
 });
 
@@ -241,11 +241,12 @@ describe('runUpdate deps 分支', () => {
   });
 
   it('探测与安装使用同一套通道配置（npm registry / GitHub 镜像）', async () => {
-    vi.mocked(resolveInstallChannelConfig).mockResolvedValue({
+    const channel = {
       npmRegistry: 'https://registry.example.test/',
       githubMirror: 'https://mirror.example.test/',
       localPaths: {},
-    });
+    };
+    vi.mocked(resolveInstallChannelConfig).mockResolvedValue(channel);
     const projectPath = await makeProject([]);
 
     await runUpdate(projectPath, { only: ['deps'], json: true });
@@ -259,5 +260,9 @@ describe('runUpdate deps 分支', () => {
       expect.any(String),
       'https://mirror.example.test/',
     );
+    // 同一份 channel 实例贯穿到各安装器：签名约束（AcquireContext.channel 必填）的回归防线
+    expect(vi.mocked(installOpenSpec).mock.calls[0]).toContain(channel);
+    expect(vi.mocked(installSuperpowersForPlatforms).mock.calls[0]).toContain(channel);
+    expect(vi.mocked(installCodegraph).mock.calls[0]).toContain(channel);
   });
 });

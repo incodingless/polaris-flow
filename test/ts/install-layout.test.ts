@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
 import {
   getPluginRootRel,
-  getTopLevelSkillName,
   isPackageCommonAsset,
   parseSkillAssetPath,
   resolveAgentInstallDest,
@@ -39,7 +38,7 @@ describe('install-layout', () => {
     expect(isPackageCommonAsset('skills/coding/specify/SKILL.md')).toBe(false);
   });
 
-  it('parseSkillAssetPath / getTopLevelSkillName 解析族与叶技能', () => {
+  it('parseSkillAssetPath 解析族与叶技能', () => {
     expect(parseSkillAssetPath('coding/specify/SKILL.md')).toEqual({
       family: 'coding',
       skill: 'specify',
@@ -50,8 +49,7 @@ describe('install-layout', () => {
       skill: 'subagent-probe',
       underSkill: 'SKILL.md',
     });
-    expect(getTopLevelSkillName('skills/coding/specify/SKILL.md')).toBe('specify');
-    expect(getTopLevelSkillName('skills/hard-stops.md')).toBeNull();
+    expect(parseSkillAssetPath('hard-stops.md')).toBeNull();
   });
 
   it('nested：族技能进入 polaris/<family>/<skill>', () => {

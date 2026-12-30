@@ -1,11 +1,9 @@
 import { readdirSync, existsSync } from 'node:fs';
 import { join, resolve, normalize, sep } from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
-import { getPolarisConfigPath } from '../../core/assets/polaris-paths.js';
-
-const execFileAsync = promisify(execFile);
+import { openPathInFileManager } from '../../utils/open-path.js';
+import { getPolarisConfigPath } from '../../core/config/polaris-paths.js';
+import { listProjects } from '../../core/config/managed-projects.js';
 
 export interface DirEntry {
   name: string;
@@ -54,6 +52,27 @@ export function checkInitialized(targetPath: string): { exists: boolean; error?:
   }
 
   return { exists: existsSync(getPolarisConfigPath(targetPath)) };
+}
+
+/**
+ * 面板「在文件管理器中定位」入口：白名单口径 = 默认项目根 + 当前请求项目根 + 已注册
+ * 项目根（去重、剔空）。白名单组装属业务语义，由本函数收口，router 只传两个根目录。
+ * `revealPath` 是 fail-closed，所以白名单为空时结果就是拒绝 —— 正是期望行为。
+ */
+export async function revealInDashboard(
+  targetPath: string,
+  defaultProjectRoot: string,
+  currentProjectRoot: string,
+): Promise<{ ok?: boolean; error?: string }> {
+  const projectList = listProjects(defaultProjectRoot);
+  const allowedRoots = [
+    ...new Set(
+      [defaultProjectRoot, currentProjectRoot, ...projectList.projects.map((p) => p.path)].filter(
+        (root): root is string => Boolean(root && root.trim()),
+      ),
+    ),
+  ];
+  return revealPath(targetPath, allowedRoots);
 }
 
 /**
@@ -107,16 +126,5 @@ export async function revealPath(
     return { error: `路径不存在: ${absPath}` };
   }
 
-  try {
-    if (process.platform === 'darwin') {
-      await execFileAsync('open', [absPath]);
-    } else if (process.platform === 'win32') {
-      await execFileAsync('explorer', [absPath]);
-    } else {
-      await execFileAsync('xdg-open', [absPath]);
-    }
-    return { ok: true };
-  } catch (err) {
-    return { error: `无法打开路径: ${(err as Error).message}` };
-  }
+  return openPathInFileManager(absPath);
 }

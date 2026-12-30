@@ -4,7 +4,7 @@
 >
 > | 内容 | 唯一来源 |
 > |------|----------|
-> | 落盘路径、合并语义、command 改写 | `src/core/install/hooks.ts` |
+> | 落盘路径、合并语义、command 改写 | `src/core/platform/hooks.ts` |
 > | 平台字段（`supportsHooks` / `hookFormat` / `hooksConfigFile` / `contextDir` / `globalContextDir`） | `src/core/platform/platforms.ts` |
 > | 注册模板 | `assets/shared/hooks.json` |
 > | hook 脚本（语言中立） | `assets/shared/hooks/` |
@@ -43,7 +43,7 @@ hook 资产是**语言中立**的：源在 `assets/shared/hooks/`（**不是** `
 | 平台 | `supportsHooks` | `hookFormat` | `hooksConfigFile` | 实际落盘 | 写入形态 |
 | --- | --- | --- | --- | --- | --- |
 | **claude** | ✅ | `claude-code` | `settings.local.json` | project → `<contextDir>/settings.local.json`；global → `<contextDir>/settings.json` | 只替换 / 合并 `hooks` 字段，保留用户其余设置 |
-| **cursor** | ✅ | `claude-code` | `settings.local.json` | 同 claude | 同 claude |
+| **cursor** | ✅ | `cursor` | `hooks.json` | `<contextDir>/hooks.json`（project → `.cursor/hooks.json`；global → `~/.cursor/hooks.json`） | **Cursor 原生扁平格式** `{ version: 1, hooks: { sessionStart: [{ command }] } }`；Cursor 不读 `.cursor/settings.local.json`，其 Claude 兼容导入只认 `.claude/settings*.json` |
 | **trae** | ✅ | `claude-code` | `hooks.json` | `<contextDir>/hooks.json` | **独立文件**（整份含 `$schema` + `hooks`） |
 | **trae-cn** | ✅ | `trae` | `hooks.json` | `~/.trae-cn/hooks.json`（**用户目录**，与安装 scope 无关） | `{ version: 1, hooks }`；只合并 `hooks`，保留 `version` 与用户自己的事件 |
 | **qoder** | ❌ | `claude-code` | `settings.json` | —（`supportsHooks: false` → **不注册**） | 退化为运行时检测 |
@@ -58,7 +58,7 @@ hook 资产是**语言中立**的：源在 `assets/shared/hooks/`（**不是** `
 | trae-cn | `.trae` | **`.trae-cn`** |
 | qoder | `.qoder` | `.qoder` |
 
-> ⚠️ `hookFormat` 的枚举是 `'claude-code' | 'trae' | 'trae-cn'`，但**实际取值与平台 id 不同名**：`trae` 用 `claude-code`、`trae-cn` 用 `trae`。路径判定一律以 `resolveHooksConfigPath()` 为准，**不要**在文档或源文件里另写一份推导。
+> ⚠️ `hookFormat` 的枚举是 `'claude-code' | 'trae' | 'cursor'`，但**实际取值与平台 id 不同名**：`trae` 用 `claude-code`、`trae-cn` 用 `trae`、`cursor` 用 `cursor`。路径判定一律以 `resolveHooksConfigPath()` 为准，**不要**在文档或源文件里另写一份推导。
 
 ## command 的写法与改写
 
@@ -97,7 +97,12 @@ hook 资产是**语言中立**的：源在 `assets/shared/hooks/`（**不是** `
 2. 再写入模板条目：分组按 `matcher` 对齐，同组内按 `command` 去重。
 
 ⇒ 重复跑 `init` / `update` **不会重复注册**，也**不会动**用户的其它 hook。
-`overwrite` 时：`trae` 整文件覆盖；settings 类只替换 `hooks` 字段。
+`overwrite` 时：`trae` / `cursor` 整文件覆盖；settings 类只替换 `hooks` 字段。
+
+**cursor 的格式转换**：模板是 Claude 分组格式，落盘前由 `toCursorNativeHooks()` 转为 Cursor 原生格式 ——
+丢弃分组级 `matcher`（Claude 的 source 过滤，Cursor 无此语义），事件名按官方映射换为小驼峰
+（`SessionStart → sessionStart`、`UserPromptSubmit → beforeSubmitPrompt` 等，见 `CURSOR_EVENT_NAMES`），
+条目扁平为 `{ type, command }`。合并 / 卸载对应走 `mergeCursorNativeHooks()` 与扁平条目剔除。
 
 > ⚠️ 第 1 步必须覆盖**全部事件**，不能只清 incoming 事件 —— 模板中被删除的事件不会进入 incoming，
 > 其托管 command 会**永久残留**在宿主配置里。

@@ -6,7 +6,7 @@
 
 - 四件套**必须按批次顺序生成**，默认顺序：`proposal` → `specs` → `design` → `tasks`（以 `openspec status --change "<change_id>"` 给出的可创建顺序为准；冲突时以 status 为准）
 - **禁止**未读 `openspec instructions` 返回的 `template` / `instruction` 就硬编码文档结构
-- `artifact_review_mode` 决定**本批由谁写**，也决定批内审查是否发生，但不改变批次顺序，不绕过 OpenSpec instructions
+- `workflow.artifact_review_mode` 决定**本批由谁写**，也决定批内审查是否发生，但不改变批次顺序，不绕过 OpenSpec instructions
 - **Mode A（`per_batch`）**：每批由**独立 subagent**（`openspec-artifact-generate-agent`）在全新上下文生成 → §4 反思循环（intention / explore 基线 + `review-log.md`）→ 冻结 → 下一批；全部批次完成后返回 skill
 - **Mode B（`after_all`）**：主代理 inline 连续生成四批（§3.2）后返回 skill；**禁止**在本 policy 内跑 §4 / `Batch: all`。制品主审出口是 skill **Step 5.2**
 - **`per_batch` 下禁止主代理撰写或改写四件套正文**（含 §4.4 的修复动作）：一律派发 `openspec-artifact-generate-agent`，主代理只派发、机械校验、落游标
@@ -19,10 +19,11 @@
 
 进入本 policy 前，调用方必须已写入：
 
-`.polaris/tasks/<change_id>/state.yaml` 顶层字段：
+`.polaris/tasks/<change_id>/state.yaml` 的 `workflow:` 段：
 
 ```yaml
-artifact_review_mode: per_batch   # 或 after_all
+workflow:
+  artifact_review_mode: per_batch   # 或 after_all
 ```
 
 > 本字段只决定「本批由谁写 + 批内 §4 是否发生」：批次顺序与行为见上方**核心原则**（`per_batch` → §3.1 派发 + §4；`after_all` → 仅 §3.2 inline，跳过 §4）；机械终检统一在 skill Step 5.1。
@@ -55,7 +56,7 @@ openspec/changes/<change_id>/
 
 ## 3. 生成执行（按审查模式分流）
 
-`artifact_review_mode` 决定本批产物**由谁写**：
+`workflow.artifact_review_mode` 决定本批产物**由谁写**：
 
 | 模式 | 本批由谁写 | 主代理职责 |
 |------|-----------|------------|
@@ -78,7 +79,7 @@ openspec/changes/<change_id>/
 3. **派发**（调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch`；`agent` 取 probe 结果中 `id=openspec-artifact-generate-agent` 的项）
 
    - `task_type`: `doc_writing`
-   - `task_description`：填充 `./assets/generator-prompt.md`（`Change` / `Batch` / `workDir` / `Frozen` / `RequirementType` / `Language` / `SourcePrompt`；`workDir` 按 task_id 从 `$WORK_DIRS` 查表填充，查不到按交接 worktree_path 推导）—— 撰写规则与「intention 节 → 四件套」映射单源在该文件（类 A：主仓根技能安装根下本技能 assets/，主代理自己读取填充，不作为派发入参路径传给 subagent），**主代理不复制、不预读**
+   - `task_description`：填充 `./assets/generator-prompt.md`（`Change` / `Batch` / `workDir` / `Frozen` / `RequirementType` / `Language` / `SourcePrompt`；`workDir` 按 task_id 从 `$WORK_DIRS` 查表填充，查不到按交接 `work_dir` 推导）—— 撰写规则与「intention 节 → 四件套」映射单源在该文件（类 A：主仓根技能安装根下本技能 assets/，主代理自己读取填充，不作为派发入参路径传给 subagent），**主代理不复制、不预读**
    - `materials`（**只给路径**，主代理不先读；按 subagent-dispatch「路径锚定规则」构造——类 B 锚 `$WORK_ROOT`、类 A 锚主仓根技能安装根，每项为可直接读取的最终绝对路径，subagent 端不做任何拼接）：
      1. `<workDir>/openspec/changes/<change_id>/intention.md`（未迁入时用 `<workDir>/.polaris/tasks/<change_id>/intention.md`；**fallback 无 intention 时省略本项**，改由 `SourcePrompt` 承载）
      2. `Frozen` 中列出的已冻结前序产物路径（落盘时即为绝对路径；`specs` 批传 `specs/` 目录）
@@ -150,7 +151,7 @@ openspec/changes/<change_id>/
 
 ## 4. OpenSpec 反思循环（仅 `per_batch`）
 
-**仅当** `artifact_review_mode == per_batch` 时执行。Mode B **禁止**进入本节。
+**仅当** `workflow.artifact_review_mode == per_batch` 时执行。Mode B **禁止**进入本节。
 
 对本批制品跑完整反思循环。审查智能体为 `openspec-artifact-review-agent`（下文称 **批内审查者**）。
 
@@ -179,7 +180,7 @@ openspec/changes/<change_id>/
 - 派发前准备报告目录；失败则不得派发。目录与报告、日志的读写根一律 = materials / `output_path` 的锚定根（根取 state.yaml `work_dir`，即 plan Step 2 的 `$WORK_ROOT`；不得用 `$REPO_ROOT`——worktree 模式下主仓没有本任务的 openspec 目录）：
 
   ```bash
-  mkdir -p "$WORK_ROOT/openspec/changes/$change_id/reviews"
+  mkdir -p "$WORK_ROOT/openspec/changes/$change_id/reviews" "$WORK_ROOT/openspec/changes/$change_id/logs"
   ```
 
 - 调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 派发（D-0 → D-1 / D-2，见该技能 `references/dispatch-execute.md`）
@@ -188,7 +189,7 @@ openspec/changes/<change_id>/
 
 ```text
 Change: <change_id>
-workDir: <$WORK_DIRS 按 task_id 查得的实值；查不到按交接 worktree_path 推导（= state.yaml `work_dir`；为空回退：启用 worktree → worktree 根，否则主仓根）>
+workDir: <$WORK_DIRS 按 task_id 查得的实值；查不到按交接 `work_dir` 推导（= state.yaml `work_dir`；为空回退：启用 worktree → worktree 根，否则主仓根）>
 Batch: <proposal|specs|design|tasks>     # 本次审查的批次（批内不得用 all）
 NewlyCreated: <本批新创建/本轮待审的文件列表>
 Frozen: <已冻结批次列表；无则 none>
@@ -200,16 +201,16 @@ ReviewMode: per_batch
 
 - `task_type`: `doc_review`
 - `constraints`:
-  - `output_path: <worktreeDir>/openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md`（由 `openspec-artifact-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+  - `output_path: $WORK_ROOT/openspec/changes/<change_id>/reviews/openspec-<batch>-review-report.md`（由 `openspec-artifact-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
   - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改制品、输入材料、`review-log.md` 或其他任何文件
 - `language`: 跟随主会话语言
 
 **materials（按序；缺失则跳过并注明；构造时锚定为绝对路径——subagent 端不做任何拼接）：**
 
-1. 审查基线：`<worktreeDir>/openspec/changes/<change_id>/intention.md`（若有），否则主代理注入的 explore 背景段落
-2. `<worktreeDir>/openspec/changes/<change_id>/logs/review-log.md`（若有；供对照上轮遗留）
+1. 审查基线：`$WORK_ROOT/openspec/changes/<change_id>/intention.md`（若有），否则主代理注入的 explore 背景段落
+2. `$WORK_ROOT/openspec/changes/<change_id>/logs/review-log.md`（若有；供对照上轮遗留）
 3. 本批新制品（及审查所需的已冻结前序制品全文或路径）：
-   - `<worktreeDir>/openspec/changes/<change_id>/` 下 `proposal.md` / `specs/**` / `design.md` / `tasks.md`（按 Batch 与 Frozen 实际需要）
+   - `$WORK_ROOT/openspec/changes/<change_id>/` 下 `proposal.md` / `specs/**` / `design.md` / `tasks.md`（按 Batch 与 Frozen 实际需要）
 
 审查者须：对照已冻结前序制品做一致性检查；对照 intention（或注入背景）检查承诺是否完整转录。
 
@@ -319,21 +320,21 @@ ReviewMode: per_batch
 进入本批反思循环前（或首次触及上界判定时）：
 
 1. `read_file` `.polaris/tasks/<change_id>/state.yaml`
-2. 读取顶层字段 `artifact_max_round`（正整数）作为本批 **MAX_ROUNDS**
-3. 若字段缺失、非正整数或无法解析 → **回退默认 `MAX_ROUNDS = 5`**，并在摘要中标注 `(artifact_max_round defaulted)`
+2. 读取 `workflow.artifact_max_round`（正整数）作为本批 **MAX_ROUNDS**
+3. 若字段缺失、非正整数或无法解析 → **回退默认 `MAX_ROUNDS = 3`**，并在摘要中标注 `(artifact_max_round defaulted)`
 
-> `artifact_max_round` **仅约束 Mode A 批内 §4**；不约束 skill Step 5.2 整体主审消化轮次。
+> `workflow.artifact_max_round` 同时约束 Mode A 批内 §4 与 skill Step 5.2 整体主审消化轮次（SKILL 5.2 / 5.4 同用此字段，缺省同为 3）。
 
 同一批次累计审查轮次达到 **MAX_ROUNDS** 仍未按 4a 通过 → **停止循环**，按 `./policies/decision-point.md` 交人工：
 
 ```text
-批次 <batch> 经过 <MAX_ROUNDS> 轮审查仍未通过（上限来自 state.yaml: artifact_max_round=<值或 default:5>）。遗留严重问题：
+批次 <batch> 经过 <MAX_ROUNDS> 轮审查仍未通过（上限来自 state.yaml: workflow.artifact_max_round=<值或 default:3>）。遗留严重问题：
   - <issue 1>
   - <issue 2>
 请选择：
   A. 强制冻结，忽略遗留问题继续下一批次
   B. 回退设计，重新思考该批次方案
-  C. 追加一轮审查（选 C 后允许再跑一轮 4.2–4.3；须在摘要标注 override；默认仍受 artifact_max_round 约束，达上限可再次触发 4c）
+  C. 追加一轮审查（选 C 后允许再跑一轮 4.2–4.3；须在摘要标注 override；默认仍受 workflow.artifact_max_round 约束，达上限可再次触发 4c）
 ```
 
 | 用户选择 | 后续 |

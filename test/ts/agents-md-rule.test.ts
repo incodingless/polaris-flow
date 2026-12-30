@@ -15,7 +15,7 @@ import path from 'path';
 import {
   ensureAgentsMdCodegraphRule,
   defaultCodegraphRulePath,
-} from '../../src/core/platform/rule/rule.js';
+} from '../../src/core/platform/context/rule.js';
 
 async function makeProject(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), 'polaris-agents-md-rule-'));

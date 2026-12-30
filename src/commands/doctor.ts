@@ -1,8 +1,8 @@
+import type { InstallScope } from '../core/domain/types.js';
 import path from 'path';
 
 import { hasDiagnosticFailure, runDiagnostics } from '../core/doctor.js';
 import { resolveProjectLanguage } from './i18n/index.js';
-import type { InstallScope } from '../core/config/polaris-project-config.js';
 
 export type DoctorOptions = {
   json?: boolean;

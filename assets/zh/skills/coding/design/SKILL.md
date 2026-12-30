@@ -36,7 +36,7 @@ version: 0.7
 - 专项设计（可选，扁平）：`openspec/changes/<task_id>/<slug>-design.md`
 - 专项预检结论：`openspec/changes/<task_id>/specialty-precheck.md`（Step 4.2 落盘）
 - 设计主审报告：`openspec/changes/<task_id>/reviews/design-review-report.md`（由 Step 5 落盘）
-- Outside Voice 报告（若运行）：`openspec/changes/<task_id>/reviews/openspec-review-report.md`
+- Outside Voice 报告（若运行）：`openspec/changes/<task_id>/reviews/design-ov-review-report.md`
 - 澄清检查点：`openspec/changes/<task_id>/brainstorm-summary.md`
 - OpenSpec 四件套：`openspec/changes/<task_id>/`
 - workflow 游标：`.polaris/workflow.yaml`（写入走 `scripts/workflow-entry.mjs`）
@@ -60,7 +60,7 @@ version: 0.7
 
 | 情形 | 动作 |
 | ---- | ---- |
-| 有 | **采纳**；`worktree_path` 一并取（空 = 主仓；非空 ⇒ 后续读产物 / 跑命令一律以该 worktree 为仓库根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
+| 有 | **采纳**；`work_dir` 一并取。中断续跑时按文末「上下文压缩恢复」表定位断点 |
 | 没有 | **阻断**：告知「本技能须经 `intake` 进入，请从入口技能（`tweak` / `normal` / `strict`）重新开始」。|
 
 **入口校验**（失败 → 阻断）：
@@ -71,7 +71,7 @@ version: 0.7
 | 提案评审 | 若存在 `reviews/plan-review-report.md` 且 Verdict=`BLOCK` / 未消化 Critical → 阻断，回 plan |
 | 尚未锁定 | 若 `runtime.design.status=completed` 且 `detailed-design.md` 已存在 → 询问 A 续写修订 / B 退出（禁止静默覆盖） |
 
-通过后更新 `state.yaml`：`phase: design`，`runtime.design.status: in_progress`。
+通过后更新 `state.yaml`：`workflow.phase: design`，`runtime.design.status: in_progress`。
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
@@ -174,7 +174,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
    - `PLATFORM_DEGRADATION=inline|unsupported` → 标注跳过并 decision-point：A 接受跳过进 Step 6 / B 阻断。不得 inline 假评审。**不派发 → 不涉及 probe**。
    - `SUPPORTS_SUBAGENT=true` → **仍须 probe（H10）**：调用 `polaris{{SKN_SPR}}subagent-probe`（传 `platform`），随后派发固定 `detailed-design-review-agent`。
    - **缺注入** → 调用 `polaris{{SKN_SPR}}subagent-probe`（传入 `platform`；优先读 `$SUBAGENT_PROBE_CACHE`）。`inline` / `unsupported` → 同上 decision-point。
-2. **派发**：注册名 / `subagent_type` = `detailed-design-review-agent`（init 已装到 `.<platform>/agents/`）。文件缺失 → 阻断，提示先 `polaris-flow init/update`。派发前准备报告目录；失败则不得派发。目录与报告的读写根一律 = 派发入参 `worktreeDir` 同根（记 `$WORK_ROOT` = state.yaml `work_dir`（为空回退：worktree 模式的 worktree 根，否则主仓根）；不得用 `$REPO_ROOT`——worktree 模式下主仓没有本任务的 openspec 目录）：
+2. **派发**：注册名 / `subagent_type` = `detailed-design-review-agent`（init 已装到 `.<platform>/agents/`）。文件缺失 → 阻断，提示先 `polaris-flow init/update`。派发前准备报告目录；失败则不得派发。目录与报告的读写根一律 = 派发入参 `workDir` 同根（记 `$WORK_ROOT` = state.yaml `work_dir`（为空回退：worktree 模式的 worktree 根，否则主仓根）；不得用 `$REPO_ROOT`——worktree 模式下主仓没有本任务的 openspec 目录）：
 
    ```bash
    mkdir -p "$WORK_ROOT/openspec/changes/$task_id/reviews"
@@ -183,18 +183,18 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
    调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 工具判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=detailed-design-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
-   - `task_description`: 按 `detailed-design-review-agent` 输入契约填充——`change_id` + `workDir`（按 task_id 从 `$WORK_DIRS` 查表填充，查不到按交接 worktree_path 推导；agent 以它为类 B 相对定位基准根）+ 对 detailed-design 与各专项设计做独立评审、按 `specialty-precheck.md` 比对「预检结论 vs 实际落盘」；评审标准在 `detailed-design-review-agent` 定义内（frontmatter 已载入）。
-   - `materials`（**类 B 锚定**：按 subagent-dispatch「路径锚定规则」，主代理把 `<worktreeDir>` 实值代入——根取 state.yaml `work_dir`（为空回退旧推导：worktree 模式 = worktree 根，否则主仓根）——每项须为可直接读取的最终绝对路径，subagent 端不做任何拼接）：
-     1. `<worktreeDir>/openspec/changes/<task_id>/detailed-design.md`（必审）
-     2. `<worktreeDir>/openspec/changes/<task_id>/*-design.md`（有则必审的专项；排除四件套 `design.md`）
-     3. `<worktreeDir>/openspec/changes/<task_id>/specialty-precheck.md`（必审，S4 比对依据）
-     4. `<worktreeDir>/openspec/changes/<task_id>/design.md`（对照只读）
-     5. `<worktreeDir>/openspec/changes/<task_id>/proposal.md`（对照只读）
-     6. `<worktreeDir>/openspec/changes/<task_id>/specs/**/*.md`（对照只读，每个非空文件）
-     7. `<worktreeDir>/openspec/changes/<task_id>/tasks.md`（对照只读）
-     8. 若有：`<worktreeDir>/openspec/changes/<task_id>/intention.md`
+   - `task_description`: 按 `detailed-design-review-agent` 输入契约填充——`change_id` + `workDir`（按 task_id 从 `$WORK_DIRS` 查表填充，查不到按交接 `work_dir` 推导（为空回退 worktree_path）；agent 以它为类 B 相对定位基准根）+ 对 detailed-design 与各专项设计做独立评审、按 `specialty-precheck.md` 比对「预检结论 vs 实际落盘」；评审标准在 `detailed-design-review-agent` 定义内（frontmatter 已载入）。
+   - `materials`（**类 B 锚定**：按 subagent-dispatch「路径锚定规则」，主代理把 `<workDir>` 实值代入——根取 state.yaml `work_dir`（为空回退旧推导：worktree 模式 = worktree 根，否则主仓根）——每项须为可直接读取的最终绝对路径，subagent 端不做任何拼接）：
+     1. `<workDir>/openspec/changes/<task_id>/detailed-design.md`（必审）
+     2. `<workDir>/openspec/changes/<task_id>/*-design.md`（有则必审的专项；排除四件套 `design.md`）
+     3. `<workDir>/openspec/changes/<task_id>/specialty-precheck.md`（必审，S4 比对依据）
+     4. `<workDir>/openspec/changes/<task_id>/design.md`（对照只读）
+     5. `<workDir>/openspec/changes/<task_id>/proposal.md`（对照只读）
+     6. `<workDir>/openspec/changes/<task_id>/specs/**/*.md`（对照只读，每个非空文件）
+     7. `<workDir>/openspec/changes/<task_id>/tasks.md`（对照只读）
+     8. 若有：`<workDir>/openspec/changes/<task_id>/intention.md`
    - `constraints`:
-     - `output_path: <worktreeDir>/openspec/changes/<task_id>/reviews/design-review-report.md`（由 `detailed-design-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+     - `output_path: <workDir>/openspec/changes/<task_id>/reviews/design-review-report.md`（由 `detailed-design-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
      - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件
    - `language`: 跟随主会话语言
 
@@ -211,17 +211,17 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
    调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
-   - `task_description`: 填充后的 `./templates/outside-voice-prompt.tmpl.md`（`Change` / `workDir` / `Stage` / `PrimaryReport` + 主审 findings 摘录；`workDir` 按 task_id 从 `$WORK_DIRS` 查表填充，查不到按交接 worktree_path 推导。摘录从刚落盘的 `reviews/design-review-report.md` 提取，**不含**用户对 findings 的采纳决策。`PrimaryReport` 填锚定后的最终路径 `<worktreeDir>/openspec/changes/<task_id>/reviews/design-review-report.md`）
+   - `task_description`: 填充后的 `./templates/outside-voice-prompt.tmpl.md`（`Change` / `workDir` / `Stage` / `PrimaryReport` + 主审 findings 摘录；`workDir` 按 task_id 从 `$WORK_DIRS` 查表填充，查不到按交接 `work_dir` 推导（为空回退 worktree_path）。摘录从刚落盘的 `reviews/design-review-report.md` 提取，**不含**用户对 findings 的采纳决策。`PrimaryReport` 填锚定后的最终路径 `<workDir>/openspec/changes/<task_id>/reviews/design-review-report.md`）
    - `materials`（构造时锚定，每项为可直接读取的最终路径）:
-     1. `<worktreeDir>/openspec/changes/<task_id>/detailed-design.md`
-     2. `<worktreeDir>/openspec/changes/<task_id>/*-design.md`（有则列，排除四件套 `design.md`）
-     3. `<worktreeDir>/openspec/changes/<task_id>/specialty-precheck.md`
-     4. `<worktreeDir>/openspec/changes/<task_id>/proposal.md`
-     5. `<worktreeDir>/openspec/changes/<task_id>/design.md`
-     6. `<worktreeDir>/openspec/changes/<task_id>/specs/**/*.md`（每个非空文件）
-     7. `<worktreeDir>/openspec/changes/<task_id>/tasks.md`
+     1. `<workDir>/openspec/changes/<task_id>/detailed-design.md`
+     2. `<workDir>/openspec/changes/<task_id>/*-design.md`（有则列，排除四件套 `design.md`）
+     3. `<workDir>/openspec/changes/<task_id>/specialty-precheck.md`
+     4. `<workDir>/openspec/changes/<task_id>/proposal.md`
+     5. `<workDir>/openspec/changes/<task_id>/design.md`
+     6. `<workDir>/openspec/changes/<task_id>/specs/**/*.md`（每个非空文件）
+     7. `<workDir>/openspec/changes/<task_id>/tasks.md`
    - `constraints`:
-     - `output_path: <worktreeDir>/openspec/changes/<task_id>/reviews/openspec-review-report.md`（由 `openspec-ov-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
+     - `output_path: <workDir>/openspec/changes/<task_id>/reviews/design-ov-review-report.md`（由 `openspec-ov-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文）
      - 只评审；除写入 `output_path` 指定的评审报告外，禁止修改评审对象、输入材料或其他任何文件；挑战标准在 `openspec-ov-review-agent` 定义内（frontmatter 已载入）
    - `language`: 跟随主会话语言
 
@@ -246,8 +246,10 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set runtime.design.path=openspec/changes/<task_id>/detailed-design.md \
   --set runtime.design.review_report=openspec/changes/<task_id>/reviews/design-review-report.md \
   --set "runtime.design.outside_voice=<ran|skipped:<reason>|not_run:<reason>>" \
-  --set runtime.design.outside_voice_report=openspec/changes/<task_id>/reviews/openspec-review-report.md
+  --set runtime.design.outside_voice_report=openspec/changes/<task_id>/reviews/design-ov-review-report.md
 ```
+
+
 
 输出：`[polaris-flow 开发]深度设计 - 阶段完成：openspec/changes/<task_id>/detailed-design.md 已锁定。`
 
@@ -256,7 +258,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ```text
 [polaris-flow 开发]深度设计 - 阶段完成，状态已落盘。
-恢复：先读 openspec/changes/<task_id>/detailed-design.md、reviews/design-review-report.md 与 reviews/openspec-review-report.md（若有），再从下一步技能的 Step 0 开始。
+恢复：先读 openspec/changes/<task_id>/detailed-design.md、reviews/design-review-report.md 与 reviews/design-ov-review-report.md（若有），再从下一步技能的 Step 0 开始。
 ```
 
 ## 退出条件
@@ -266,12 +268,12 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 - Step 4.2 预检结论 `specialty-precheck.md` 已落盘
 - Step 5 主审已派发（或用户接受主审 SKIPPED）且无未消化 Critical
 - Outside Voice 已询问并完成（ran / 用户跳过 / 宿主无法运行已标注）
-- `phase=tasks`
+- `workflow.phase=tasks`
 
 ## 上下文压缩恢复
 
 重载：`task_id`、`brainstorm-summary.md` / `detailed-design.md` / `specialty-precheck.md` / `*-design.md`（若有）的落盘状态、
-`reviews/design-review-report.md`、`reviews/openspec-review-report.md`（若有）、本 skill 停在哪一步，
+`reviews/design-review-report.md`、`reviews/design-ov-review-report.md`（若有）、本 skill 停在哪一步，
 以及 `policies/response-posture.md`（回复姿态随上下文丢失，必须重读，否则后续回复失去约束）。
 
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）

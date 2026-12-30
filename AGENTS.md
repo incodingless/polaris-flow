@@ -20,26 +20,37 @@ Polaris Flow 是一站式工作流平台，不是单纯的 CLI 壳。本仓库�
 
 ## 架构分层
 
-```
-src/cli/        → Commander 入口，只做命令注册
-src/commands/   → 命令编排（交互、选项解析、输出格式化）
-src/core/       → 平台无关业务逻辑（可单测）
-src/utils/      → 文件 I/O 等通用工具
-src/dashboard/  → Dashboard API（传输层：路由、静态托管；业务语义一律下沉 src/core/）
-dashboard/      → Dashboard 前端子工程（Vue + Vite，自带 package.json/lockfile，不参与 pnpm workspace）
-assets/         → 发布到 npm 的 skills、hooks等资产，由 init 分发到用户项目
-```
-
-仓库结构（单仓）：
+### 仓库结构（单仓）：
 
 ```
 polaris-flow/
 ├── src/            # CLI、命令编排、core、Dashboard API
-├── dashboard/      # Dashboard 前端子工程；由 devops/build.js 构建到 dist/web
-├── assets/         # 发布到 npm 的 skills / hooks 等资产
+├── dashboard/      # Dashboard 前端子工程（Vue + Vite，自带 package.json/lockfile，不参与 pnpm workspace）；由 devops/build.js 构建到 dist/web
+├── assets/         # 发布到 npm 的 skills、hooks等资产，由 init 分发到用户项目
 ├── devops/         # 维护者构建/发布/打包脚本（build/publish/package 等）
 └── dist/           # 构建产物：dist/*（后端 tsc）、dist/web（前端 vite）
 ```
+
+#### backend 目录结构
+| 目录 | 说明 |
+| --- | --- |
+| `src/` | 平台相关代码（可单独测试） |
+| `src/cli/` |  Commander 入口，只做命令注册 |
+| `src/commands/` | 命令编排（交互、选项解析、输出格式化） |
+| `src/commands/runtime/` |  polaris-flow 运行时命令包装（hooks 更名而来，git-flow/config 并入） |
+| `src/core/config/` |  配置与运行时状态读写：config.yaml / state.yaml / workflow.yaml / projects.json / 路径常量 |
+| `src/core/assets/` |  发布资产解析：manifest 源路径、目标路径映射（resolveInstallDest）、资产过滤 |
+| `src/core/platform/` | 平台 harness 全家桶：平台定义/探测/工具表 + skill/command/agent/rule/hook 安装实现 + mcp/subagent/rule 配置 |
+| `src/core/install/` |  安装流水线：orchestrator、目录初始化动作、安装状态、init 汇总、root-guard |
+| `src/core/hooks/` |  polaris-flow 各命令的核心实现（可单测 body） |
+| `src/core/runtime/` |  任务运行时行为：排他锁、task-lifecycle、checkbox、phase 校验、worktree 容器 |
+| `src/core/update/` |  更新域：指纹、prune、scope、dep-version |
+| `src/core/deps/` |  依赖获取基础设施：registry、通道解析、npm/github 执行器、版本、自更新 |
+| `src/core/integrations/` |  外部框架集成：git 域、superpowers、openspec、codegraph、bundled-skills |
+| `src/core/domain/` |  共享叶类型 |
+| `src/dashboard/` |  Dashboard 前端子工程，对接 frontend 静态资源 |
+| `src/utils/` |  通用工具 |
+| `test/` | 平台相关代码测试（可单独测试） |
 
 依赖方向：`cli → commands → core → utils`，禁止反向依赖。
 
@@ -53,6 +64,8 @@ polaris-flow/
 ## 编码
 - 必须为代码文件添加文件注释用于说明代码用途及定位
 - 必须为函数或方法添加注释用于说明函数用途
+- 遵守SOLD、DRY、kISS、YAGNI、LOD原则
+- 必须使用 TypeScript 编写代码，遵守 TypeScript 最佳编程实践
 
 ## 测试
 
@@ -136,3 +149,11 @@ skill 优化时只写中文版本（`assets/zh/skills/`）；英文版（`assets
 - `gate`（阶段性检查/阻塞点）→ 根据语境用“协议”“阶段”“检查”“阻塞点”等，如 `debug gate` → “异常调试协议”
 - 修饰词性质的 `proactive/active` → “主动式”，如 `proactive context compression` → “主动式上下文压缩”，不写作“主动压缩门”
 - 英文版保持原术语（如 Debug Gate），仅中文版需要遵循本规范
+
+## 代码检索规则
+
+本项目已建立 CodeGraph 代码知识图谱（.codegraph/）。
+
+- 凡是涉及代码探索的任务（查找符号定义、调用链、影响面分析、理解模块结构、跨文件定位），必须优先调用 codegraph 的 MCP 工具（如 codegraph_explore），而不是先用 grep/glob/逐个读文件。
+- 仅当 codegraph 返回为空、索引缺失或工具不可用时，才回退到常规文件检索，并提示我运行 codegraph sync 更新索引。
+- 精确读取某个已知文件的具体内容时，可直接读文件，无需走图谱。

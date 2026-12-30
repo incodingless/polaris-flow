@@ -12,25 +12,35 @@
  *
  * Polaris 自身不在此层：它随 npm 包分发，由 `installPolarisForPlatform` 逐平台落盘。
  */
+import type { InstallScope } from '../domain/types.js';
 import { execFileSync } from 'child_process';
 import path from 'path';
 
-import { installOpenSpec, getNpmExecutable } from '../integrations/openspec.js';
-import { installSuperpowersForPlatforms } from '../integrations/superpowers.js';
+import { installOpenSpec } from '../integrations/openspec.js';
+import {
+  installSuperpowersForPlatforms,
+  superpowersInstalledPlatformIds,
+} from '../integrations/superpowers.js';
 import { installCodegraph } from '../integrations/codegraph.js';
 import {
   ensureBundledSkillsSource,
   getBundledSkillsSourceDir,
   importBundledSkillFromDir,
 } from '../integrations/bundled-skills.js';
-import { getNpmPackageVersion, resolveCliExecutable, resolveCliInstallTarget } from './npm.js';
+import {
+  getNpmPackageVersion,
+  getNodeToolExecutable,
+  resolveCliExecutable,
+  resolveCliInstallTarget,
+} from './npm.js';
+import { printCommandErrorDetails } from '../../utils/command-error.js';
 import { resolveVersion } from './github.js';
 import {
   buildNpmGlobalInstallArgs,
   installCliFromGitRepo,
   installCliFromLocalDir,
-} from '../install/cli-installer.js';
-import { resolveInstallChannelConfig } from '../install/channels.js';
+} from './cli-installer.js';
+import type { InstallChannelConfig } from './channels.js';
 import {
   dependencyMinVersion,
   dependencyPackageName,
@@ -41,7 +51,6 @@ import {
   toRepoUrl,
   type DependencySpec,
 } from './registry.js';
-import type { InstallScope } from '../config/polaris-project-config.js';
 import type { Platform } from '../platform/platforms.js';
 import { fileExists } from '../../utils/file-system.js';
 
@@ -51,6 +60,13 @@ export type AcquireContext = {
   scope: InstallScope;
   /** 已选平台（openspec init 需要完整 Platform 对象，不只 id） */
   platforms: Platform[];
+  /**
+   * 安装通道配置（npm registry / GitHub 镜像 / 本地目录）。
+   * 必填：由调用方（init / update 编排层）resolve 一次后贯穿传入——探测与安装
+   * 必须共用同一份 channel（见 `core/deps/latest-version.ts`），签名约束杜绝
+   * 「查版本用 A 仓库、装版本用 B 仓库」的漂移。
+   */
+  channel: InstallChannelConfig;
 };
 
 /**
@@ -67,6 +83,12 @@ export type AcquireOptions = {
    * 是两件事。init 缺省 false：已装即视为就绪，只做项目侧初始化。
    */
   upgradeInstalled?: boolean;
+  /**
+   * 只对这些平台执行获取；缺省 = ctx.platforms 全部。
+   * init 按各平台安装计划过滤传入（已装且选 skip 的平台不再获取），修复
+   * 「任一平台要装就把其余平台也重装一遍」的重复安装。
+   */
+  targetPlatformIds?: string[];
 };
 
 /**
@@ -102,13 +124,13 @@ async function acquireGenericNpmCli(
   const pkg = dependencyPackageName(spec);
   const bin = binNameOf(pkg);
   const target = resolveCliInstallTarget();
-  const channel = await resolveInstallChannelConfig();
+  const channel = ctx.channel;
   const registry = channel.npmRegistry;
 
   // --- 1. npm 通道 ---
   try {
     execFileSync(
-      getNpmExecutable(),
+      getNodeToolExecutable('npm'),
       buildNpmGlobalInstallArgs(`${pkg}@latest`, registry, target.prefix),
       {
         cwd: ctx.projectPath,
@@ -121,9 +143,8 @@ async function acquireGenericNpmCli(
       return { status: 'installed' };
     }
   } catch (error) {
-    console.warn(
-      `    ↳ ${spec.label} npm 安装失败，回退 git 镜像通道: ${(error as Error).message}`,
-    );
+    console.warn(`    ↳ ${spec.label} npm 安装失败，回退 git 镜像通道`);
+    printCommandErrorDetails(error);
   }
 
   // --- 2. git 镜像通道 ---
@@ -153,9 +174,11 @@ async function acquireGenericNpmCli(
 }
 
 /** GitHub 浅克隆通道：把单条附带技能拉到本地组件目录 */
-async function acquireGithubCopy(spec: DependencySpec): Promise<DependencyOutcome> {
+async function acquireGithubCopy(
+  spec: DependencySpec,
+  channel: InstallChannelConfig,
+): Promise<DependencyOutcome> {
   const sourceDir = getBundledSkillsSourceDir();
-  const channel = await resolveInstallChannelConfig();
   const localPath = channel.localPaths[spec.id];
 
   // 显式配置了本机目录时以该目录为源：拷进组件目录后不再联网，
@@ -184,6 +207,7 @@ async function acquireGithubCopy(spec: DependencySpec): Promise<DependencyOutcom
 export async function resolveDependencyVersion(
   spec: DependencySpec,
   outcome: DependencyOutcome,
+  channel: InstallChannelConfig,
 ): Promise<string | null> {
   if (outcome.status !== 'installed') return null;
 
@@ -194,7 +218,6 @@ export async function resolveDependencyVersion(
   }
   if (method.kind === 'npx-skills') {
     // npx 通道装的是默认分支，tag 只作「上游是否变化」的信号，不是精确绑定
-    const channel = await resolveInstallChannelConfig();
     return resolveVersion(
       toRepoUrl(dependencyRepo(spec)),
       dependencyMinVersion(spec),
@@ -219,11 +242,15 @@ export async function acquireDependency(
 
   switch (installer) {
     case 'openspec': {
-      const platforms = ctx.platforms.filter((p) => p.openspecToolId);
+      const requested = options.targetPlatformIds;
+      const platforms = ctx.platforms.filter(
+        (p) => p.openspecToolId && (!requested || requested.includes(p.id)),
+      );
       const status = await installOpenSpec(
         ctx.projectPath,
         platforms,
         ctx.scope,
+        ctx.channel,
         true,
         options.upgradeInstalled ?? false,
       );
@@ -233,22 +260,39 @@ export async function acquireDependency(
       const status = await installCodegraph(
         ctx.projectPath,
         ctx.scope,
+        ctx.channel,
         true,
         options.upgradeInstalled ?? false,
       );
       return { status };
     }
     case 'superpowers': {
+      const requestedIds = options.targetPlatformIds ?? ctx.platforms.map((p) => p.id);
+      // init（缺省）对已装平台视为就绪，只补装缺失平台——与 openspec / codegraph
+      // 「CLI 已装即 ready」同语义；update（upgradeInstalled）不受影响，由外层版本
+      // 比较决定是否重拉。
+      const installedIds = options.upgradeInstalled
+        ? new Set<string>()
+        : await superpowersInstalledPlatformIds(ctx.projectPath, ctx.scope, ctx.platforms);
+      const skippedIds = requestedIds.filter((id) => installedIds.has(id));
+      const targetIds = requestedIds.filter((id) => !installedIds.has(id));
+      if (skippedIds.length > 0) {
+        console.warn(`    ↳ 已装平台跳过重装: ${skippedIds.join(', ')}`);
+      }
+      if (targetIds.length === 0) {
+        return { status: 'installed' };
+      }
       const result = await installSuperpowersForPlatforms(
         ctx.projectPath,
         ctx.scope,
-        ctx.platforms.map((p) => p.id),
+        targetIds,
+        ctx.channel,
         true,
       );
       return { status: result.status };
     }
     case 'github-copy':
-      return acquireGithubCopy(spec);
+      return acquireGithubCopy(spec, ctx.channel);
     case 'npm-cli':
       return acquireGenericNpmCli(spec, ctx);
   }

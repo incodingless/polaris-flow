@@ -11,11 +11,11 @@ import path from 'path';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'fs/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { installPolarisForPlatform } from '../../src/core/install.js';
+import { installPolarisForPlatform } from '../../src/core/lifecycle/install/index.js';
 import {
   buildPolarisUnignoreBlock,
   removePolarisUnignoreBlocks,
-} from '../../src/core/install/root-gitignore.js';
+} from '../../src/core/lifecycle/install/root-gitignore.js';
 import { SUPERPOWERS_SKILL_NAMES } from '../../src/core/deps/registry.js';
 import { PLATFORMS } from '../../src/core/platform/platforms.js';
 

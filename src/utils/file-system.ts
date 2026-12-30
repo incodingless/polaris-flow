@@ -1,4 +1,5 @@
 import { access, copyFile as fsCopyFile, mkdir, readdir, rm, stat } from 'fs/promises';
+import type { Dirent } from 'fs';
 import path from 'path';
 
 /**
@@ -18,6 +19,22 @@ export async function fileExists(filePath: string): Promise<boolean> {
  */
 export async function readDir(dirPath: string): Promise<string[]> {
   return readdir(dirPath);
+}
+
+/**
+ * 安全读取目录条目；目录不存在或不可读时返回空数组（不抛错）。
+ */
+export async function readDirSafe(dirPath: string): Promise<string[]> {
+  try {
+    return await readdir(dirPath);
+  } catch {
+    return [];
+  }
+}
+
+/** 路径分隔符归一为 posix `/`（Windows 兼容，拼 URL 相对路径用） */
+export function toPosix(p: string): string {
+  return p.replace(/\\/g, '/');
 }
 
 /**
@@ -80,13 +97,16 @@ export async function isDirectory(dirPath: string): Promise<boolean> {
 
 /**
  * 递归列出目录下所有文件的相对路径（统一为 posix `/` 分隔符）。
+ * 目录与指向目录的符号链接均递归下钻（断链、不可读层静默跳过，不中断整体）。
  * 根目录不存在时返回空数组。
  * @param rootDir 扫描根目录
  * @param relativeTo 相对路径基准，默认等于 rootDir
+ * @param filter 可选：返回 false 跳过该文件（入参为相对 relativeTo 的 posix 路径）
  */
 export async function walkFilesSafe(
   rootDir: string,
   relativeTo: string = rootDir,
+  filter?: (relPath: string) => boolean,
 ): Promise<string[]> {
   if (!(await fileExists(rootDir))) {
     return [];
@@ -95,14 +115,39 @@ export async function walkFilesSafe(
   const results: string[] = [];
 
   async function walk(current: string): Promise<void> {
-    const entries = await readdir(current, { withFileTypes: true });
+    let entries: Dirent[];
+    try {
+      entries = await readdir(current, { withFileTypes: true });
+    } catch {
+      // 单层不可读（权限等）静默跳过，不让整棵树中断
+      return;
+    }
     for (const entry of entries) {
       const fullPath = path.join(current, entry.name);
       if (entry.isDirectory()) {
         await walk(fullPath);
+      } else if (entry.isSymbolicLink()) {
+        // 指向目录的链接下钻；断链或指向文件时按文件后缀判定
+        try {
+          const st = await stat(fullPath);
+          if (st.isDirectory()) {
+            await walk(fullPath);
+          } else if (st.isFile()) {
+            pushFile(fullPath);
+          }
+        } catch {
+          /* 断链忽略 */
+        }
       } else {
-        results.push(path.relative(relativeTo, fullPath).split(path.sep).join('/'));
+        pushFile(fullPath);
       }
+    }
+  }
+
+  function pushFile(fullPath: string): void {
+    const rel = path.relative(relativeTo, fullPath).split(path.sep).join('/');
+    if (!filter || filter(rel)) {
+      results.push(rel);
     }
   }
 
@@ -223,4 +268,20 @@ export async function runCopyJob(job: CopyJob): Promise<CopyResult> {
     await copyFile(job.src, job.dest);
   }
   return { job, result: 'copied' };
+}
+
+/** CopyStats 聚合类型（install 各安装器共用） */
+export type CopyStatsSummary = {
+  copied: number;
+  skipped: number;
+  files: string[];
+};
+
+/** 把 runCopyJobs 的结果聚合为 CopyStats（copied/skipped/落盘文件清单） */
+export function toCopyStats(result: Awaited<ReturnType<typeof runCopyJobs>>): CopyStatsSummary {
+  return {
+    copied: result.copied,
+    skipped: result.skipped,
+    files: result.results.map((entry) => entry.job.dest),
+  };
 }

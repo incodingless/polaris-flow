@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}intake
 description: "coding 工作流的任务管理与调度中心：恢复在途任务 → 入口判档 → 任务初始化 → 转交阶段技能。由入口技能（tweak / normal / strict）加载，或在用户新建 / 续写 / 恢复 coding 任务时直接使用。不要用于：判断需求是否合格（specify 的职责）、判断档位升降（specify 出口的职责）、产出任何需求 / 设计 / 代码产物。"
-version: 0.13
+version: 0.15
 ---
 
 # Polaris 工作流 - 任务管理与调度（intake）
@@ -65,29 +65,29 @@ RTID_EXIT=$?
 ```
 
 - `RTID_EXIT != 0` → **阻断**，按 stderr 处理。
-- 每行含：`task_id` / `worktree_path` / `state_path` / `phase` / `phase_label` / `mode` / `mode_label` / `skill` / `skill_label` / `parent_task_id` / `split_status` / `depends_on` / `blocked_by` / `state_readable`。
+- 每行含：`task_id` / `worktree_path` / `work_dir` / `state_path` / `phase` / `phase_label` / `mode` / `mode_label` / `skill` / `skill_label` / `parent_task_id` / `split_status` / `depends_on` / `blocked_by` / `state_readable`。
 
 | 情形 | 动作 |
 |---|---|
-| 🔴 **上游已指定 `task_id`**（阶段出口的自动衔接交接） | **直接采用它** → 跳到 Step 4。**跳过下面的枚举与询问** |
+| **上游已指定 `task_id`**（阶段出口的自动衔接交接） | **直接采用它** → 跳到 Step 4。**跳过下面的枚举与询问** |
 | **零个**在途任务 | 进入 Step 2（新建） |
 | **多个**在途任务 | 按 `./policies/decision-point.md` 暂停：**A 继续其中 1 个**（列出候选选 1 个，记下 `task_id` → Step 4）/ **B 新建并行任务**（→ Step 2）/ **C 取消** |
 | **1 个**在途任务 | 按 `./policies/decision-point.md` 暂停：**A 继续该任务**（→ Step 4）/ **B 新建并行任务**（→ Step 2）/ **C 取消** |
 
-> 🔴 **「新建并行任务」不是无条件可用**：存在**draft 态**在途任务（`task_id` 以 `draft-` 开头 = 需求仍在澄清、尚未 finalize）时**禁止新建** —— 权威判定在 Step 3.2 的 `task-entry --create`（返回 `draft-in-flight`）。Step 1 只需把 draft 态的行**标注出来**，不自行阻断，也不因此**隐藏** B 选项（用户有权表达意图，由 3.2 给出权威理由）。
+> **「新建并行任务」不是无条件可用**：存在**draft 态**在途任务（`task_id` 以 `draft-` 开头 = 需求仍在澄清、尚未 finalize）时**禁止新建** —— 权威判定在 Step 3.2 的 `task-entry --create`（返回 `draft-in-flight`）。Step 1 只需把 draft 态的行**标注出来**，不自行阻断，也不因此**隐藏** B 选项（用户有权表达意图，由 3.2 给出权威理由）。
 
-候选呈现格式：逐行给 `中文(英文)`，中文取不到时只显英文；**draft 态行追加「（draft 态，未 finalize）」**；**子任务行（`parent_task_id` ≠ `none` 且非空）追加「（子任务，父：<parent_task_id>）」**；**拆分父任务行（`split_status=completed`）追加「（已拆分，等待子任务）」**；**依赖未完成的子任务行（`blocked_by` 非空）追加「（依赖未完成：<ids>）」**：
+候选呈现格式：逐行给 `中文(英文)`，中文取不到时只显英文；**draft 态行追加「（draft 态，未 finalize）」**；**子任务行（`parent_task_id` ≠ `none` 且非空）追加「（子任务，父：<parent_task_id>）」**；**拆分承接任务行（`split_status=completed`）追加「（拆分承接任务）」**；**依赖未完成的子任务行（`blocked_by` 非空）追加「（依赖未完成：<ids>）」**：
 
 ```markdown
 - <task_id> (工作流：严格(strict)，阶段：提案(plan)）
 - <child_id> (工作流：一般(normal)，阶段：指定(specify))（子任务，父：<parent_task_id>）
 - <child_id_2> (工作流：一般(normal)，阶段：指定(specify))（子任务，父：<parent_task_id>）（依赖未完成：<blocked_by 列表>）
-- <parent_id> (工作流：一般(normal)，阶段：指定(specify))（已拆分，等待子任务）
+- <root_id> (工作流：一般(normal)，阶段：指定(specify))（拆分承接任务）
 ```
 
-- ⚠️ **拆分父任务（`split_status=completed`）不转交 specify**：用户选它时，告知「这是已拆分的父任务，请选它的子任务继续」；**不得**为它重新走 clarify、**不得**推进阶段、**不得**归档它（归档由最后一个子任务 ship 触发）。
-- ⚠️ **`blocked_by` 非空的子任务不转交**：用户选它时，告知「它依赖的 <ids> 还没 ship，先完成 <ids>」并**停下等用户改选**；**不得**用「先做一半也行」为它开路 —— 依赖未完成就开工，业务项会建在被推翻的接口上。判据由 `workflow-entry` 算好（= `depends_on` ∩ 父任务未完成的 `pending_children`），**本技能不自己推导、也不缓存**：依赖项 ship 后 `finish-child` 会把它从父清单移除，下次读到的 `blocked_by` 自然为空。**上游已指定 `task_id` 时本条同样生效**（不因「上游指定」就跳过拦截），此时回落到 A/B/C 让用户改选。
-- ⚠️ 该行 `state_readable=false` 或 `phase` 为空 → **阻断**：把 `state_path` 交给用户人工确认，不得猜。
+- ⚠️ **拆分承接任务（`split_status=completed`）按 `skill` 正常转交**：承接模型下它就是 specify 4.4 选定的活动任务本身（无独立纯容器父任务）。`skill=specify` = 它的 specify 出口还没走完（兄弟子任务已建成、9.1 未推进）→ 正常转交 specify 续跑（断点定位见其恢复表；8.1 对已建子任务幂等跳过）；`skill` 已推进（如 `plan`）→ 常规路由。它不再有「不转交」的特殊情形 —— 收尾与普通任务同规：档案随自身 ship 归档，ship 时经 `finish-child` 从自己的拆分清单移除自己。
+- ⚠️ **`blocked_by` 非空的子任务不转交**：用户选它时，告知「它依赖的 <ids> 还没 ship，先完成 <ids>」并**停下等用户改选**；**不得**用「先做一半也行」为它开路 —— 依赖未完成就开工，业务项会建在被推翻的接口上。判据由 `workflow-entry` 算好（= `depends_on` ∩ 父任务未完成的 `task_splitting.pending_children`），**本技能不自己推导、也不缓存**：依赖项 ship 后 `finish-child` 会把它从父清单移除，下次读到的 `blocked_by` 自然为空。**上游已指定 `task_id` 时本条同样生效**（不因「上游指定」就跳过拦截），此时回落到 A/B/C 让用户改选。
+- ⚠️ 该行 `state_readable=false` 或 `phase` 为空 → **阻断**：把 `state_path` 交给用户人工确认，不得猜。`worktree_path` 指向的目录已不存在时属**游标悬空**（worktree 已移除、游标未清理，常见于 ship 中断），脚本会自动回退主仓 `tasks/<id>` / `archive/<id>` 副本；回退后仍读不到才需人工介入，此时**不要**让用户去「修 state.yaml」——文件本身没坏，坏的是指向。
 - ⚠️ 该行 `skill` 为 `null` → **阻断**：没有可路由的技能，把 `phase` / `state_path` 交给用户。两种情形：
   - **`retro`（旁路，刻意豁免调度）** → 告诉用户「该行不该由本技能接手 —— 让它**自己**跑（说『看度量 / 复盘』）」。
     本技能**不得**转交它，也不得为其建任务 / 改档：它是链外的服务型只读技能。
@@ -122,13 +122,13 @@ RTID_EXIT=$?
 
 1. **非空校验**（H14）：`需求内容` 为空 → 阻断，要求用户先说明要做什么。
 2. **性质判定**：`read_file ./policies/requirement-admission.md`，按其 **§五 判定步骤 + 成分扫描**对 `需求内容` 原文 + `附加上下文` 判——
-   - **功能开发** → 放行，继续建任务（`requirement_type` 保持缺省 `business`）
-   - **技术需求**（NFR / 建设任一）→ 放行，继续建任务；**全部成分为 technical 时**在 3.2 建任务后落 `requirement_type=technical`（见 3.2.1）
+   - **功能开发** → 放行，继续建任务（`--requirement-type business`）
+   - **技术需求**（NFR / 建设任一）→ 放行，继续建任务；**全部成分为 technical 时** `--requirement-type technical`（随 3.2 建任务落盘，见 3.2）
    - **重构**（跨模块结构重整、需独立等价回归）→ 拒绝，**提示用户走 M12 重构通道**（`polaris{{SKN_SPR}}coding{{SKN_SPR}}refactor`）—— 该技能**当前尚未提供**，未就绪期间按 `block` 阻断
    - **缺陷修复** / **非开发输入** → 按 policy **§七 拒绝**（不建任务，给出路由 / 补全提示），停下等用户改选或补全
    - **ambiguous** → 按 `./policies/decision-point.md` 问用户，不自行猜
 
-   🔴 **成分扫描结果不是第五态，而是跨上述五态的必做动作**：原文含两类及以上诉求（如「做新功能 + 抽公共组件」）时，**必须**先输出 **§五 成分清单**再处置；放行时 `requirement_type` 按「含任意 `business` 项 → `business`；全部 technical（含重构） → `technical`」定。
+   🔴 **成分扫描结果不是第五态，而是跨上述五态的必做动作**：原文含两类及以上诉求（如「做新功能 + 抽公共组件」）时，**必须**先输出 **§五 成分清单**再处置；放行时 `requirement_type` 按「含任意 `business` 项 → `business`；全部 technical（含重构） → `technical`」定，并作为 3.2 的 `--requirement-type` 实参 —— 建任务命令不带该参数会被脚本直接拒绝，**不得**靠缺省 `business` 兜底。
 
 > 🔴 **混合成分的拆分决策不在本技能**：由 `specify` 的 `coding/specify/policies/task-split-precheck.md` **S6** 承接（按验收证据类型切）。本技能只负责把成分说全，**不得**自行拆任务或改档。
 > 非空校验（H14）与性质判定都只管"有没有**合格的输入**"；需求够不够详细由被转交的 `specify` 在澄清时解决。
@@ -151,21 +151,18 @@ if [ -z "$PLUGIN_ROOT" ] || [ ! -f "$PLUGIN_ROOT/scripts/task-entry.mjs" ]; then
 fi
 ```
 
-#### 3.2 建任务（**一次调用**完成三件事）
+#### 3.2 建任务（**一次调用**完成四件事：建目录 + 档位 + 需求性质 + 游标注册）
 
 ```bash
-CREATE=$(node "$PLUGIN_ROOT/scripts/task-entry.mjs" --kind coding --as intake --mode <档> --create --repo-root "$REPO_ROOT")
+CREATE=$(node "$PLUGIN_ROOT/scripts/task-entry.mjs" --kind coding --as intake --mode <档> \
+  --requirement-type <business|technical> --create --repo-root "$REPO_ROOT")
 CREATE_EXIT=$?
 ```
 
-- 🔴 **`--create` 必带**：它声明「本次调用就是要新建」，跳过按在途数量的恢复分发。
-  - 零个在途时带不带**等价**（都会走 `create`）；
-  - **有正式任务在途时**（用户选了「新建并行任务」）—— 不带就只会拿到 `handover` / `select`，**永远建不出任务**。
-  - ⚠️ 它**不放宽 draft 态**：`createTask` 内部先拦 `draft-*` 在途，见下表 `draft-in-flight`。
-  - ⚠️ 与 `--task-id` **互斥**（本步不带 `--task-id`，无需担心）。
-- `CREATE_EXIT != 0` → **阻断**（按 H12）；stderr 写明原因（缺 `--mode` / 非法档 / 环境问题）。
+- `CREATE_EXIT != 0` → **阻断**（按 H12）；stderr 写明原因（缺 `--mode` / 缺 `--requirement-type` / 非法档 / 环境问题）。
   - stderr 提示「项目未纳入 git 版本管理」时 → **提示用户先执行 `git init`** 完成初始化，再重试本步；**不得**继续建任务。
-- 🔴 **git-flow 可选（简单分支模式）**：项目未做 git-flow 初始化时**照常建任务**——建任务时已把分支模型快照落盘 state（`git.branch_mode`：`flow` = git-flow；`bare` = 简单分支模式，功能分支 `feature/<task_id>`、基于主干），**任务生命周期内冻结**：中途启用 / 失效 git-flow 都不改变在途任务的分支模型，新建任务才采用新模型。可用 `node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$REPO_ROOT"` 的 `gitflow_initialized` 字段识别当前模式；为 `false` 时告知用户一次「未启用 git-flow，本任务将走简单分支模式（建议执行 `git flow init`，可选；启用后获得多分支并行开发能力。交互式配置分支模型，Polaris 不代跑）」，**不阻断**。
+- **git-flow 可选（简单分支模式）**：项目未做 git-flow 初始化时**照常建任务**——建任务时已把分支模型快照落盘 state（`git.branch_mode`：`flow` = git-flow；`bare` = 简单分支模式，功能分支 `feature/<task_id>`、基于主干），**任务生命周期内冻结**：中途启用 / 失效 git-flow 都不改变在途任务的分支模型，新建任务才采用新模型。可用 `node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$REPO_ROOT"` 的 `gitflow_initialized` 字段识别当前模式；为 `false` 时告知用户一次「未启用 git-flow，本任务将走简单分支模式（建议执行 `git flow init`，可选；启用后获得多分支并行开发能力。交互式配置分支模型，Polaris 不代跑）」，**不阻断**。
+
 - 按返回的 `action` 分派：
 
 | `action` | 含义 | 动作 |
@@ -180,32 +177,17 @@ CREATE_EXIT=$?
 - 理由 = `reason` 字段原文（存在 draft 态任务，需求仍在澄清中，不允许并行新建）。
 - **A. 先去 finalize 那个 draft** → 结束本技能，把 `drafts` 列给用户，提示其用 `/psfl{{CMD_SPR}}coding{{CMD_SPR}}resume` 继续该任务走完 `specify` 的 finalize，之后再新建。
 - **B. 取消** → 结束本技能。
-- 🔴 **本步不得**「丢弃 draft 之后新建」—— draft 目录里是用户在澄清中的真实需求，删它属破坏性操作，本技能不做（用户明确要求时按 policy §5.2 手工执行）。
+- **本步不得**「丢弃 draft 之后新建」—— draft 目录里是用户在澄清中的真实需求，删它属破坏性操作，本技能不做（用户明确要求时按 policy §5.2 手工执行）。
 
 `resolve-drafts` 的裁决（**不得**自行裁决，按 `./policies/decision-point.md` 暂停询问）：
 
 - **A. 继续最近一个** / **B. 指定一个** → 采纳该孤儿 draft：执行 **§5.1 的两条命令**补齐
   （`append-active` 注册 + 写 `workflow.mode=<档>`），然后**直接进 3.3**。
-  🔴 **不要重跑 3.2** —— draft 目录还在，会再报一次 `resolve-drafts`，**死循环**。
+  **不要重跑 3.2** —— draft 目录还在，会再报一次 `resolve-drafts`，**死循环**。
 - **C. 全部丢弃** → 按 §5.1 的命令清理后**重跑 3.2**（此时已无残留，会走 `create`）
 - **D. 取消** → 结束本技能
 
 > `task_id` 取的是 `draft_name`：被转交的 `specify` 在 finalize 时会把目录改名成正式 `task_id`，并同步游标条目。
-
-#### 3.2.1 性质落盘（仅「全部成分为 technical」）
-
-Step 3 准入判定的成分清单**不含任何 `business` 项**时，建任务后补写需求性质：
-
-```bash
-node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
-  --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding \
-  --set requirement_type=technical
-```
-
-- `task_id` 取 3.2 返回的 `draft_name`。
-- 缺省值 `business` 已由 `task-entry.mjs` 在初始化时写入，本步只覆盖为 `technical`；含 `business` 项时不执行本步。
-- 🔴 **形态（NFR / 建设 / 结构）不落 `state.yaml`**：它由 `specify` 从澄清摘要判定、`verify` 从产物复核，落 state 会造成两处真相。
-- 非 0 退出 → 按 H12 阻断。
 
 #### 3.3 状态行（H8）
 
@@ -220,9 +202,9 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 **同会话内加载** `polaris{{SKN_SPR}}coding{{SKN_SPR}}<目标技能>`（**不要求**用户再敲命令），并在交接中附上：
 
-1. 🔴 **`task_id`** —— **必给**：它是执行层的**唯一任务来源**（执行层不得自行查任务，见下）。
+1. **`task_id`** —— **必给**：它是执行层的**唯一任务来源**（执行层不得自行查任务，见下）。
    新建路径给的是 `draft_name`；正式 `task_id` 由 `specify` 在 `finalize` 时敲定，并由**下一次交接**沿用新值。
-2. 🔴 **`worktree_path`** —— 取自该行；**空 = 主仓**，非空 ⇒ 被转交技能读产物 / 跑命令一律以该 worktree 为仓库根。
+2. **`work_dir`** —— **工作目录唯一值**：取自该行的 `work_dir`（= 该任务 state.yaml 顶层 `work_dir`，由 worktree-create / specify 5.5 写入）。为空（历史任务 / specify 尚未落定）时按该行回退：`worktree_path` 非空 → worktree 根；否则主仓根目录。被转交技能后续读产物 / 跑命令一律以该值为工作根。
 3. `需求内容`：用户首次输入的**原文**（不摘要、不改写）。可选。
 4. `附加上下文`：本次随输入带来的文件 / 目录 / 说明
 5. 显式告知被加载的技能：在自身流程开始前**先完整读取**上述材料；读取失败或内容与诉求明显无关 → 先回报用户再决定，**不得静默跳过**；后续产物以上下文为准绳，冲突时以用户提供的上下文优先

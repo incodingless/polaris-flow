@@ -5,6 +5,7 @@
  * 本工具输出带时区偏移的本地时间（如 2026-11-09T14:37:48+08:00），
  * `new Date()` 仍可直接解析，排序与比较语义不变。
  */
+import { statSync } from 'fs';
 
 /** 补零到两位 */
 function pad2(n: number): string {
@@ -21,4 +22,16 @@ export function localIso(date: Date = new Date()): string {
     `T${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}` +
     `${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`
   );
+}
+
+/**
+ * 文件/目录 mtime 的 ISO 8601 串（UTC，供前端直接展示）；
+ * stat 失败（不存在、无权限）返回 null，由调用方决定跳过还是兜底。
+ */
+export function mtimeIso(targetPath: string): string | null {
+  try {
+    return statSync(targetPath).mtime.toISOString();
+  } catch {
+    return null;
+  }
 }

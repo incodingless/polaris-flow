@@ -20,11 +20,11 @@ description: 复杂需求的完整链路入口：声明 strict 工作流 → 任
 
 - `design` 是**可选**阶段：`plan` 出口询问是否深化。
 - 链尾是 `ship`；`retro` 是交付后的**可选**只读聚合入口（不进阶段序列、由用户显式触发），不计入阶段链。
-- 阶段间衔接由各技能出口的 `state next` + 任务自己的 `state.yaml` 顶层 `phase` 判定，**不由本命令代做**。
+- 阶段间衔接由各技能出口的 `state next` + 任务自己的 `state.yaml` 的 `workflow.phase` 判定，**不由本命令代做**。
 
 ## 需求内容与中断恢复
 
-**都交给 `intake`**：它枚举在途任务，按该任务 `state.yaml` 的 `phase` 决定**接手还是转交**；
+**都交给 `intake`**：它枚举在途任务，按该任务 `state.yaml` 的 `workflow.phase` 决定**接手还是转交**；
 **零个在途任务**时直接建任务，用户选了「新建并行任务」时也建（并写 `workflow.mode=strict`）。
 ⚠️ 存在 **draft 态**在途任务（`task_id` 以 `draft-` 开头 = 需求仍在澄清）时**不得新建** ——
 先让它走完 `specify` 的 finalize。

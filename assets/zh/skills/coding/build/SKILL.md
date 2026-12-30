@@ -13,7 +13,7 @@ version: 0.9
 - **禁止**跳过 Constitution 注入点 C（subagent 启动 prompt 必须含 C；inline 时由主代理按 task 输出 C）
 - **禁止**主代理在 `/opsx:apply` 之外直接编写业务实现代码（补丁、新模块、改 API 等）
 - **禁止**调用 superpowers 的两个派发驱动器（H13，规则见 `./policies/hard-stops.md`）
-- **禁止**未完成出口校验（Step 6）就写 `runtime.build.status: completed` 或把 `phase` 推到 verify
+- **禁止**未完成出口校验（Step 6）就写 `runtime.build.status: completed` 或把 `workflow.phase` 推到 verify
 - **禁止**本阶段强制 `git commit`（提交策略交 ship；apply 过程产生的未提交改动保留在工作区 / worktree）
 - **禁止**重写 `proposal.md` / 高层 `design.md` / `detailed-design.md` / 覆写整份 `tasks.md` 范围；发现计划缺陷 → pause 回 plan，不在 build 静默改 Scope
 - **禁止**用全局开关覆盖 tasks.md 内已有的 `<!-- TDD 任务 -->` / `<!-- 非 TDD 任务 -->` 标注（要改标注回 plan）
@@ -56,7 +56,7 @@ version: 0.9
 
 | 情形 | 动作 |
 | ---- | ---- |
-| 有 | **采纳**；`worktree_path` 一并取（空 = 主仓；非空 ⇒ 后续读产物 / 跑命令一律以该 worktree 为仓库根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
+| 有 | **采纳**；`work_dir` 一并取（**工作目录唯一值**：非空 ⇒ 后续读产物 / 跑命令一律以它为仓库根；为空回退交接 `worktree_path` 非空 → worktree 根，否则主仓根）。中断续跑时按文末「上下文压缩恢复」表定位断点 |
 | 没有 | **阻断**：告知「本技能须经 `intake` 进入，请从入口技能（`tweak` / `normal` / `strict`）重新开始」。|
 
 > 续跑：入口校验通过后**不得**重跑 Step 2 的模式询问原样 —— `runtime.build.build_mode` /
@@ -69,33 +69,32 @@ version: 0.9
 |------|------|
 | plan 已完成 | `state.yaml` 中 `runtime.tasks.status=completed`（或用户明示接受续跑且 `tasks.md` 已是可执行细计划） |
 | tasks 可执行 | `openspec/changes/<task_id>/tasks.md` 非空，且含至少一个 `- [ ]` 或（续跑时）未完成项可定位 |
-| 工作目录 | 若 `worktree_path` 非空 → 后续 apply / 读 tasks **以该 worktree 为仓库根**；否则用主仓 |
+| 工作目录 | `work_dir` 非空 → 后续 apply / 读 tasks **以它为仓库根**（= state.yaml 顶层 `work_dir`）；为空 ⇒ 用主仓 |
 
-通过后更新 `state.yaml`：`phase: build`，`runtime.build.status: in_progress`。
+通过后更新 `state.yaml`：`workflow.phase: build`，`runtime.build.status: in_progress`。
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" enter-phase \
   --repo-root "$REPO_ROOT" --task-id "$task_id" --kind coding --phase build
 ```
-输出：`[polaris-flow 开发]构建: task_id=<task_id> ; worktree=<path|main>`
+输出：`[polaris-flow 开发]构建: task_id=<task_id> ; work_dir=<工作根实值>`
 
-### Step 2：选择执行方式（审查模式按分级映射）
+### Step 2：选择执行方式
 
 **先按 `workflow.mode` 分派**（本技能是**档位消费者**，只读不覆盖）：
 
 | 档 | 本步行为 |
 |---|---|
-| 🔻 **`tweak`** | **不询问** ⇒ 直接取 **`build_mode=inline`** + **`review_mode=standard`**，按 2.1 / 2.2 的脚本写入 `runtime.build.build_mode` + `runtime.build.review_mode` 后进 Step 3。**不要**发起 decision-point 询问（"只是选个强度/模式"的询问一律改由档位派生） |
-| **`normal` / `strict`** | 按下方 2.1 询问 `build_mode`；2.2 展示选项 + 分级映射 + 单选确认 `review_mode` |
+| 🔻 **`tweak`** | **不询问** ⇒ 直接取 **`build_mode=inline`** + **`review_mode=standard`**，按 2.1 / 2.2 的脚本写入 `runtime.build.build_mode` + `runtime.build.review_mode` 进 Step 3。 |
+| `normal` | 按 `./policies/decision-point.md` 分**两轮**询问（2.3 是否要问取决于 2.1 的答案，不得与 2.1 同轮发出）： 2.1 询问 `build_mode`；2.2 展示选项 + 分级映射 + 单选确认 `review_mode` |
+| `strict` | **不询问** ⇒ 直接取 **`build_mode=subagent_dispatch`** + **`review_mode=thorough`**，按 2.2 的脚本写入 `runtime.build.review_mode` 进 Step 2.3。 |
 
-`normal` / `strict`：按 `./policies/decision-point.md` 分**两轮**询问（2.3 是否要问取决于 2.1 的答案，不得与 2.1 同轮发出）：
+`review_mode` 按 2.2 分级映射派生并**弹单选确认**（推荐项 = 派生值）。推荐规则**只能说明，不能代选**。用户答复前不得预写 `build_mode`。
 
 | 轮次 | 询问内容 | question 数 |
 |---|---|---|
 | 第 1 轮 | 2.1 `build_mode` | 1 |
 | 第 2 轮 | 2.2 `review_mode` + 2.3 `batch_dispatch`（仅 `build_mode=subagent_dispatch` 时带 2.3） | 2 或 1 |
-
-`review_mode` 按 2.2 分级映射派生并**弹单选确认**（推荐项 = 派生值）。推荐规则**只能说明，不能代选**。用户答复前不得预写 `build_mode`。
 
 > **判断口径（本步 2.1 / 2.3 的阈值通用）**：`未完成顶层任务数` = tasks.md 中**实施任务组**（除最后一组 Documentation Sync 外）里尚未勾选 `[ ]` 的**顶层任务 `N.M`** 条数。不计子步骤（`N.M.k`）、不计组标题（`## N.`）、**不计 Documentation Sync 组**（收尾文档同步，不参与派发 / 分批决策）。
 
@@ -135,15 +134,15 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 | `standard` | apply 全部完成后做**一次**轻量最终审查（正确性 / 安全 / 边界） | 大多数普通改动 |
 | `thorough` | apply 全部完成后做**一次**完整最终审查（含与 tasks/spec 一致性关注点） | 高风险、多模块、架构或安全相关 |
 
-再按 `current_tier`（读 `state.yaml` 顶层分级三字段）**派生**本档：
+再按 `requirement.current_tier`（读 `state.yaml` `requirement` 节点分级三字段）**派生**本档：
 
-| `current_tier` | 派生 `review_mode` |
+| `requirement.current_tier` | 派生 `review_mode` |
 |---|---|
 | `critical` | `thorough` |
 | `standard` | `standard` |
 | `trivial` | `standard` |
 
-- `current_tier` 缺失（老任务 / 非 specify 入口）→ 按 `standard` 兜底并标注。
+- `requirement.current_tier` 缺失（老任务 / 非 specify 入口）→ 按 `standard` 兜底并标注。
 
 **输出与确认**：按 `./policies/ask-question-react.md` **弹单选**，推荐项置首——
 
@@ -188,7 +187,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 > **全局 `tdd_mode` 仅作决策记录**：tasks Step 3 已把总策略写入 `workflow.tdd_mode`（单向同步，build **只写不读**）。每个 task 是否 TDD 仍由 plan 写在 `tasks.md` HTML 注释里；`/opsx:apply` / implementer 必须遵守注释，不得用 build 级开关覆盖。  
 > **刻意不做**：apply 循环内的「每任务 reviewer」——与「implementer 唯一动作是 `/opsx:apply`」冲突；需要更密审查时选 `thorough`，或事后在 verify 再审。
 
-若续跑且 `runtime.build.build_mode` / `runtime.build.batch_dispatch` 已存在 → **`normal` / `strict` 档**展示当前值、问是否沿用（沿用则跳过写入）；**`tweak` 档直接沿用**。`runtime.build.review_mode` 续跑时按 2.2 重新派生并弹单选确认。
+若续跑且 `runtime.build.build_mode` / `runtime.build.batch_dispatch` 已存在 → **`normal` / `strict` 档**展示当前值、问是否沿用（沿用则跳过写入）；**`tweak` 档直接沿用**。`runtime.build.review_mode` 续跑缺值时：`normal` 档按 2.2 重新派生并弹单选确认；`strict` 档直接补 `thorough`（档位固定值，不走 2.2 派生）。
 
 ### Step 3：Subagent Probe（仅 `build_mode=subagent_dispatch`）
 
@@ -399,7 +398,7 @@ implementer **没有**返回最终汇报（未返回 / 超时 / 宿主报错）�
 |---|---|---|
 | `runtime.build.status` | `completed` | 下方 `complete-phase` |
 | `runtime.build.finished_at` | ISO 时间戳 | 下方 `complete-phase` |
-| 顶层 `phase` | `verify` | 下方 `complete-phase --next-phase` |
+| `workflow.phase` | `verify` | 下方 `complete-phase --next-phase` |
 | `runtime.build.build_mode` | `<subagent_dispatch\|inline>` | 下方 `set` |
 | `runtime.build.batch_dispatch` | `<true\|false>`（保留选择值） | 下方 `set` |
 | `runtime.build.review_mode` | `<off\|standard\|thorough>` | 下方 `set` |
@@ -456,12 +455,12 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 - `tasks.md` 全部 checkbox 为 `- [x]`
 - apply 已 completed（`subagent_dispatch` 时 = 全部批次 completed；非 pause/error 未解决）
-- `runtime.build.status=completed`，且 `phase=verify`
+- `runtime.build.status=completed`，且 `workflow.phase=verify`
 - Step 5 审查已按 `review_mode` 处理完毕
 
 ## 上下文压缩恢复
 
-重载：`task_id`、`worktree_path`、`runtime.build.build_mode` / `runtime.build.batch_dispatch` / `runtime.build.review_mode`、`runtime.build.current_batch`（分批游标，空=从头或已全批结束）、当前 `tasks.md` 勾选进度、apply 上次 pause 原因（若有）、`policies/response-posture.md`（回复姿态随上下文中断丢失，必须重读）、本 skill 停在哪一步。  
+重载：`task_id`、`work_dir`、`runtime.build.build_mode` / `runtime.build.batch_dispatch` / `runtime.build.review_mode`、`runtime.build.current_batch`（分批游标，空=从头或已全批结束）、当前 `tasks.md` 勾选进度、apply 上次 pause 原因（若有）、`policies/response-posture.md`（回复姿态随上下文中断丢失，必须重读）、本 skill 停在哪一步。  
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 apply pause → 从 Step 4 续，勿重选模式（除非用户要求）  
 - 停在 Step 5 审查未完成 → 从 Step 5 续  

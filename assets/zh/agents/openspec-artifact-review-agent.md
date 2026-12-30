@@ -31,8 +31,11 @@ enabledAutoRun: false
 Change: <change_id>
 workDir: <任务工作根实值——调用方按 task_id 从 SessionStart 注入的 $WORK_DIRS 查得；= state.yaml `work_dir`，为空回退：启用 worktree → worktree 根，否则主仓根>
 Batch: all               # 一次性齐套主审
-Segment: <1|2|3>         # 分段主审（Batch 与 Segment 二选一，不同时出现）
+Segment: <specs | design | tasks>  # 分段主审（Batch 与 Segment 二选一，不同时出现）
 ReviewMode: <per_batch|after_all>
+Frozen: <已冻结批次列表 | none>   # 批内 / Batch: all（Mode A）传入
+NewlyCreated: <…>        # 仅批内出现：本批新创建/本轮待审文件列表
+Round: <n>               # 仅批内出现：本批当前轮次（从 1 起）
 UpstreamSummary: <…>     # 仅分段出现：主代理抽取的上游决策摘要（scope/非目标/需求标题清单/关键决策/待决问题）
 PriorFindings: <…>       # 仅 R2 增量核验出现：R1 findings 清单（编号+严重度+一句话+修订点）
 ```
@@ -89,7 +92,7 @@ PriorFindings: <…>       # 仅 R2 增量核验出现：R1 findings 清单（�
 |------|------|---------|
 | 分批（批内） | 主智能体告知批次名（proposal / design / specs / tasks）+ 冻结状态 | 只审本批制品，对照已冻结前序 |
 | 全量 | `Batch: all` | 通读四件套 |
-| 分段 | `Segment: 1|2|3` + `UpstreamSummary` | 只审本段一条 DAG 边，上游看摘要（见「分段审查」） |
+| 分段 | `Segment: specs | design | tasks` + `UpstreamSummary` | 只审本段一条 DAG 边，上游看摘要（见「分段审查」） |
 
 三种粒度共用以下执行步骤（1–7）：
 
@@ -97,7 +100,7 @@ PriorFindings: <…>       # 仅 R2 增量核验出现：R1 findings 清单（�
    - `intention.md`（若存在）作为设计基线
    - `review-log.md`（若存在）：仅当为**批内审查**（批次名为 proposal / design / specs / tasks 之一）时，读取当前批次的最后一轮——先 `grep "^## <batch> Round" review-log.md` 定位当前批次的所有轮次行号，最后一条的行号，从该行起 read ~30 行。其中 `<batch>` 为 proposal / design / specs / tasks 之一，与主智能体告知的批次名一致。`Batch: all` 或 `Segment` 模式下批次名不匹配，跳过此步并标注 🟡。
 2. **验证上下文完整性。** 在报告中注明当前审查范围（批内批次名 / `Batch: all` / `Segment`），以及轮数、冻结状态（后两者仅批内审查适用）。若主智能体口头告知的信息与 review-log.md 最后一轮不一致，或 review-log.md 缺失 / grep 无匹配，标记 🟡 "审查历史记录缺失或过期"。
-3. **按当前模式读材料。** 全量（`Batch: all`）：通读四件套 + 按涉及 capability 定向读存量 spec。分批：读本批制品 + 已冻结前序（按需）。分段：只读本段制品 + intention，上游只看 `UpstreamSummary`，不重读上游全文。
+3. **按当前模式读材料。** 全量（`Batch: all`）：通读四件套 + 按涉及 capability 定向读存量 spec。分批：读本批制品 + 已冻结前序（按需）。分段：读本段 materials 列出的**全部**文件（段 specs 的 materials 含 proposal.md 全文，照读）+ intention；**未列入 materials** 的上游只看 `UpstreamSummary`，不重读其全文。
 4. **批判性思考。** 站在实施者和维护者的角度审视规范：如果让你照着这份规范去写代码，哪里会让你停下来犹豫？哪里会让你不确定要做什么？
 5. **上报前验证。** 每一条意见在报告前，必须确认：
    - 这个问题真的会导致实施错误或返工吗？还是只是"可以写得更好"？
@@ -118,13 +121,13 @@ PriorFindings: <…>       # 仅 R2 增量核验出现：R1 findings 清单（�
 
 ## 分段审查（Segment 模式）
 
-当收到 `Segment: <1|2|3>` 时，只审该段对应的一条 DAG 边，上游以 `UpstreamSummary` 为一致性基线（不重读上游全文；摘要缺失时标注 🟡 并降级为仅基于本段 + intention 判断）：
+当收到 `Segment: <specs|design|tasks>` 时，只审该段对应的一条 DAG 边。上游基线规则：materials 已显式列出的上游文件**全文照读**（段 specs 的 proposal.md 即属此类，它是本段「审的边」的起点）；**未列入 materials** 的上游以 `UpstreamSummary` 为基线，不重读全文——其摘要缺失时标注 🟡 并降级为仅基于本段 + intention 判断。**段 specs 不传 `UpstreamSummary` 属预期**（proposal.md 已全量在 materials），不降级、不标 🟡：
 
 | 段 | 审的边 | 重点 |
 |----|--------|------|
-| 1 | proposal → specs | specs 是否完整承接 proposal 目标/范围；是否越界非目标 |
-| 2 | proposal+specs → design | design 决策是否对应 proposal capability；是否暗改边界 |
-| 3 | 全上游 → tasks | tasks 是否覆盖 specs 全部需求；是否越界非目标 |
+| specs | proposal → specs | specs 是否完整承接 proposal 目标/范围；是否越界非目标 |
+| design | proposal+specs → design | design 决策是否对应 proposal capability；是否暗改边界 |
+| tasks | 全上游 → tasks | tasks 是否覆盖 specs 全部需求；是否越界非目标 |
 
 ### 跨段对照必查（脱节/错位，每段都执行）
 
@@ -272,7 +275,7 @@ PriorFindings: <…>       # 仅 R2 增量核验出现：R1 findings 清单（�
 <!-- review-glance:start -->
 ## 速览
 - change_id: <change_id>
-- batch: <proposal|specs|design|tasks|all|seg1|seg2|seg3>
+- batch: <proposal|specs|design|tasks|all>
 - reviewed: <逗号分隔；specs 写 specs/(N=<n>)>
 - counts: 🔴 <n> · 🟡 <n> · 💡 <n>
 - consistency: <ok | conflict: <一句话>>
@@ -280,10 +283,6 @@ PriorFindings: <…>       # 仅 R2 增量核验出现：R1 findings 清单（�
 - 🔴 <一句话：问题标题 + 所在文件>
 - 🟡 <一句话：问题标题 + 所在文件>
 <!-- review-glance:end -->
-
-<!-- 注明本次审查模式：全量（Batch: all）/ 分批（批次名）/ 分段（Segment: n） -->
-<!-- 分批时注明冻结状态：例如 本次审查 design.md，proposal.md 已冻结 -->
-<!-- 仅全量（Batch: all）才输出「审核结论」与「Verdict Rationale」；分批/分段只输出 severity 各段 + Consistency，总体结论由主代理汇总 -->
 
 ## 基本信息
 <!-- reviewed 只列本次实际审查的文件（分批/分段下不是四件套全量） -->
