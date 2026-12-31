@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}retro
 description: "复盘与度量回顾：聚合 `.polaris/metrics/` 与 `.polaris/overrides.log`，输出可追溯的复盘报告与改进建议。独立的服务型只读技能，由用户直接调用，不经调度、不推进阶段。当用户要求看度量、复盘、回顾、分析 override 分布或要改进建议时使用。不要用于：伪造不存在的 metrics、写业务实现、替代 verify / ship 做验收与交付。"
-version: 0.2
+version: 0.3
 ---
 
 # Polaris 工作流 - 阶段：复盘（retro）
@@ -35,16 +35,8 @@ version: 0.2
 > **链路位置**：`specify → … → verify → ship` 之后的**旁路复盘**，不进阶段序列、不推进阶段。  
 > verify 写入 metrics；ship 把 worktree 内 metrics / overrides 合回主仓顶层；retro 只读聚合。
 >
-> **入口口径（对本技能豁免调度层）**：**由用户直接调用** —— 说「看度量 / 复盘」（或按本技能名加载）即可。
-> 三条豁免，缺一不可：
-> 1. **不经 `intake`** —— 它不是阶段节点，不进任何工作流的阶段序列（`retro` 不在任何档的 `modePhases` 里，
->    阶段表登记 `skill: null`）⇒ 调度层既**不能**也**不应**转交它。
-> 2. **不被自动转交** —— 任何技能的「自动衔接下一阶段」都不得指向本技能；`ship` 收尾的「下一步」里
->    本技能只是**供用户参考的提示**，不是调用目标。
-> 3. **不需要 `task_id`** —— 数据源是**主仓全局** metrics / overrides（跨 change 聚合），
->    故不参与任务调度、不读也不写 `workflow.yaml`、**不调用** `state next`。
-> **前置**：主仓顶层 `.polaris/metrics/` 至少有一个文件（即至少一个 change 跑完 verify，
-> 且若在 worktree 内验证则该 change 已 ship 合回）；不满足时的处理见 Step 2。
+> **入口口径**：**由用户直接调用**（说「看度量 / 复盘」或按本技能名加载），**不经 `intake`**、不被任何「自动衔接」转交、不需要 `task_id`（数据源 = 主仓全局 metrics / overrides）。
+> **前置**：主仓顶层 `.polaris/metrics/` 至少有一个文件；不满足时的处理见 Step 2。
 > 可重复执行，只读聚合；默认不落盘，仅在用户明确要求时写 `.polaris/retro/<UTC>-report.md`。
 
 ## 触发与范围
@@ -65,7 +57,7 @@ version: 0.2
 
 - `timestamp`、`task_id`（缺失或 `""` → 桶名「未归因」）
 - `overall_score`、`scorers[]`（`scorer` / `score` / `reason`）
-- `audit.violations` / `audit.total_checks`（Constitution 计数；**字段名历史兼容，不是阶段名**）
+- `audit.violations` / `audit.total_checks`（Constitution 计数）
 - `mode`（若有）
 
 ### Overrides（尽力解析）
@@ -166,11 +158,4 @@ test -f .polaris/overrides.log && wc -l < .polaris/overrides.log || echo 0
 
 ## 上下文压缩恢复
 
-**本技能是原子流程**（读 metrics → 生成复盘报告 → 决定是否保存），中间**不设恢复点**：中断即重跑。
-metrics 是**只读输入**（`.polaris/metrics/*-metrics.json`），重跑不产生新的落盘（报告仅在用户确认后写入）。
-
-- 复盘报告**默认不落盘**是本技能的刻意设计（经决策点询问后才写入 `.polaris/retro/<UTC>-report.md`）；
-  因此中断后**不要**试图从对话历史里找回上一版报告，直接重跑。
-- 不伪造不存在的 metrics：metrics 缺失时如实报告缺失，不凭印象编数。
-- **不参与阶段衔接**：本技能在阶段序列之外，**不调用** `auto-transition`（也没有「下一阶段」可衔接）——
-  报告输出后本技能即结束。
+**本技能是原子流程**，中断即重跑；metrics 是只读输入（`.polaris/metrics/*-metrics.json`），重跑不产生新的落盘（报告仅在用户确认后写入）。中断后**不要**从对话历史找回上一版报告，直接重跑（报告默认不落盘，经决策点询问后才写入 `.polaris/retro/<UTC>-report.md`）。

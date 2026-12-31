@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}design
-description: "把 plan 阶段的高层设计深化为可实施的详细技术设计并完成评审。由 intake 转交后执行本阶段；用户直接提出深化设计、细化技术方案、产出详细设计文档的诉求时。"
-version: 0.7
+description: "把 plan 阶段的高层设计深化为可实施的详细技术设计并完成评审。由 intake 转交后执行本阶段；用户直接提出深化设计、细化技术方案、产出详细设计文档的诉求时，从入口技能（strict）进入——本阶段仅 strict 档经 plan 出口决策后衔接。不要用于：澄清需求（走 specify）、生成提案四件套（走 plan）、实施计划（走 tasks）、写代码（走 build）。"
+version: 0.8
 ---
 
 # Polaris 工作流 - 阶段：深度设计（design）
@@ -159,11 +159,7 @@ frontmatter、`## 0. 继承锚点` 与六个必含节（实现方案 / 边界条
 **禁止**：文件名 `design.md`（与四件套冲突）；写入 `design/` 或任何子目录；在 4.1 完成前跑本预检；确认后再发明另一套专项菜单。
 
 #### 4.3 主动式上下文压缩
-若配置 `context-compression: beta`，且在 **`detailed-design.md`、专项设计（若有）、状态证据均已成功持久化落盘后** 考虑主动式压缩。这样压缩后可从文件恢复，不会丢失尚未写入的设计判断。
-
-- 上下文窗口确有压力且存在可调用的原生压缩机制时触发一次，并按 `./policies/auto-transition.md` 的**层级 A 提示语模板**给出落盘产物与恢复点（`task_id`、Step 4 完成、`detailed-design.md` / `specialty-precheck.md` / `*-design.md`（若有）/ `brainstorm-summary.md` / OpenSpec 四件套）。然后进入 Step 5。
-- 压缩只能由用户手动触发时，给出一次非阻塞建议并继续；**不得阻塞**、不得额外制造确认点
-- **不得**用 shell 命令或摘要伪造压缩 —— 「压缩上下文」与「新开会话」两词、两个提示语模板均以 `./policies/auto-transition.md` 的「压缩时机与恢复清单」为唯一来源
+本步全部产物落盘后，若 `context_compression ≠ off`，按 `./policies/auto-transition.md` **层级 A 模板**给一次非阻塞压缩提示（用词与模板唯一源 = 该 policy「压缩时机与恢复清单」）；**不得**阻塞、不得伪造压缩、不得在步骤中途提压缩。然后进入 Step 5。
 
 ### Step 5：设计评审（阻塞点）
 
@@ -267,7 +263,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 - Step 3.3 用户已确认方案
 - Step 4.2 预检结论 `specialty-precheck.md` 已落盘
 - Step 5 主审已派发（或用户接受主审 SKIPPED）且无未消化 Critical
-- Outside Voice 已询问并完成（ran / 用户跳过 / 宿主无法运行已标注）
+- Outside Voice = ran（强制；宿主无独立 subagent 时已阻断或用户显式降档留痕）
 - `workflow.phase=tasks`
 
 ## 上下文压缩恢复

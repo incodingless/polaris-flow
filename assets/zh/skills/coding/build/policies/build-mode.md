@@ -59,6 +59,8 @@
 - 选项 2 / 3：其余两个值，各附一句适用场景（沿用上表）
 - 固定追加「其他」出口
 
+**刻意不做**：apply 循环内的「每任务 reviewer」——与「implementer 唯一动作是 `/opsx:apply`」冲突；需要更密审查时选 `thorough`，或事后在 verify 再审。
+
 ## 4. 续跑规则
 
 - `runtime.build.build_mode` / `batch_dispatch` 已存在 → **`normal` / `strict` 档**展示当前值、问是否沿用（沿用则跳过写入）；**`tweak` 档直接沿用**。

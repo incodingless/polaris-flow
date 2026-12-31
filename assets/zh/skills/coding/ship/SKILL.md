@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}ship
 description: "verify 通过后完成交付：终验、把代码提交到功能分支、worktree 产物合回与清理、OpenSpec 归档，并清空游标。由 intake 转交后执行本阶段；用户直接提出交付、收尾、归档、完结一个 change 的诉求时，从入口技能（tweak / normal / strict）进入。"
-version: 0.12
+version: 0.13
 ---
 
 # Polaris 工作流 - 阶段：交付（ship）
@@ -16,14 +16,11 @@ version: 0.12
 - **禁止**因 archive 失败回滚已完成的 worktree 合回；失败时**不做归档**（不声称 archived、不移动 openspec 目录），照常进入 Step 7.1
 - **tweak 快速工作流**：`workflow.mode=tweak` 时**必须**执行 Step 5.5 产物补齐；**禁止**跳过补齐直接 `openspec archive`，**禁止**因补齐失败阻断交付收尾
 - **禁止**本阶段编写业务实现代码；终验失败 → 回 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}verify`（必要时再回 `/polaris{{SKN_SPR}}coding{{SKN_SPR}}build`）
+- **H12**（写 `workflow.yaml` 须持 `workflow.lock`）：本阶段游标写入 / 清理一律走 `ship-cleanup.mjs` / `workflow-entry.mjs`（脚本持锁），不直写
 - **H8**（状态行）：每个 Step 入口输出 `[polaris-flow 开发]交付 - 进入Step <N>: <动作>`
 </HARD-GATE>
 
 **启动时必须先输出**：`[polaris-flow 开发]交付 - 进入阶段：使用 polaris{{SKN_SPR}}coding{{SKN_SPR}}ship 技能。`
-
-## 遵守的 Hard Stops
-
-H8（状态行）、H9（worktree 合回必须）、H11（ship lock 串行）、H12（写 workflow.yaml 须持 workflow.lock；本阶段清理走 `ship-cleanup.mjs` / `workflow-entry.mjs`）。
 
 ## 标识约定
 
@@ -192,7 +189,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 - `runtime.ship.harness_archive_dir` 仅 `harness_sync_result ∈ {synced, partial_failure}` 时给路径，否则传空串。
 - `git.worktree.status`：worktree 模式写 `removed`（worktree 已移除，功能分支保留）；工作目录模式保持 `specify` 出口写的 `main`，该 `--set` 可省。
 
-> 完结三标志的落盘分工：开始标记（`in_progress` / `started_at` / `workflow.phase=ship`）在 **Step 1.5**、① 代码提交在 **Step 2.5**、② harness 合回（`harness_sync` / `harness_archive_dir`）在**本步**、③ openspec 归档终态在 **Step 6**（completed / failed / skipped；B 暂不归档保持 in_progress）。中断恢复时读 `in_progress` + `harness_sync` 是否已离开缺省 `none`，即可区分「停在合回前（Step 1.5–4.2）」与「停在归档询问（Step 5 之后）」。openspec 归档域（`openspec_archive_result` / path / error）由 Step 6 全权写入。
+> 完结三标志落盘分工：开始标记（`in_progress` / `started_at` / `workflow.phase=ship`）在 **Step 1.5**、① 代码提交在 **Step 2.5**、② harness 合回（`harness_sync` / `harness_archive_dir`）在**本步**、③ openspec 归档终态在 **Step 6**（`openspec_archive_result` / path / error 由 Step 6 全权写入）。
 
 ### Step 5.5：tweak 产物补齐（条件执行）
 

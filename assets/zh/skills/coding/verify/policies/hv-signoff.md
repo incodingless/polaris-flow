@@ -3,6 +3,7 @@
 > 本文随 `verify` 安装（落在 `coding/verify/policies/`），不注入其他技能。
 > 消费方：`verify/SKILL.md` Step 16。输入三样、触发、输出落盘表与 state 命令在 SKILL.md；本文承载误读类型与 HV 签收细则。
 > HV 点由 tasks Step 5.5 布点；人工验证只在 verify Step 16 做。先机器后人工——编译/测试/独立评审都过了才请人看实物。
+> 人工在 verify 里共三个角色：**配置确认者**（Step 3 / 10 的命令、7.2 的红名单）、**验证者**（本步）、**裁决者**（验证失败 / override / 规格漂移）。
 
 ## 1. 人只判一件事
 

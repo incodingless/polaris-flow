@@ -1,7 +1,7 @@
 # 收口清单 — 轻量 6 项 / 完整 7 项与规格漂移（verify 私有）
 
 > 本文随 `verify` 安装（落在 `coding/verify/policies/`），不注入其他技能。
-> 消费方：`verify/SKILL.md` Step 14。清单选择表与规格漂移决策点在 SKILL.md；本文承载两份清单逐项内容。
+> 消费方：`verify/SKILL.md` Step 14。清单选择表在 SKILL.md；规格漂移 A/B/C 选项在本文 §3；本文承载两份清单逐项内容。
 > 各检查项的口径唯一出处是对应 Step（编译 Step 4、测试 Step 7/11–13、意图 Step 5、评审 Step 15），本清单只引用不重复展开。
 
 ## 1. 轻量验证（14.1，6 项）
@@ -13,7 +13,7 @@
 5. 无明显安全问题（无硬编码密钥、无新增 unsafe）
 6. 代码审查 —— 结论见 Step 15（= 「Step 15 已按 review_mode 处理完毕」）
 
-**与 build 去重**：build Step 4 已审过且未再改动的 diff，本步聚焦「是否符合 spec/tasks」与「build 之后新增改动」，不整份重审。
+**与 build 去重**：口径见 `./code-review.md` §1 范围条（聚焦 build 之后新增改动，不整份重审已审 diff）。
 **跳过项**（轻量不做）：spec scenario 全覆盖、detailed-design 深度比对、纯 style 一致性、delta 与设计漂移检测。
 **通过**：6 项全 OK，无 Critical/Major。**不通过** → 验证失败决策。报告：简表 6 项 + PASS/FAIL，写入 `verify-report.md`。
 

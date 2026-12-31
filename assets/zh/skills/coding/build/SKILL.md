@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}build
 description: "按已评审的实施计划 tasks.md 完成编码实现。由 intake 转交后执行本阶段；用户直接提出按计划写代码、实施某个 change、开始编码的诉求时，从入口技能（tweak / normal / strict）进入。不要用于：改需求（走 specify）、改计划（走 tasks）、验收与测试（走 verify）。"
-version: 0.12
+version: 0.13
 ---
 
 # Polaris 工作流 - 阶段：构建（build）
@@ -106,7 +106,6 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 选项与推荐规则见 `./policies/build-mode.md` §2；`inline` 时不询问、不写此字段。续跑按 §4。
 
 > **全局 `tdd_mode` 仅作决策记录**：tasks Step 3 已把总策略写入 `workflow.tdd_mode`（单向同步，build **只写不读**）。每个 task 是否 TDD 由 `tasks.md` HTML 注释决定；`/opsx:apply` / implementer 必须遵守注释，不得用 build 级开关覆盖。
-> **刻意不做**：apply 循环内的「每任务 reviewer」——与「implementer 唯一动作是 `/opsx:apply`」冲突；需要更密审查时选 `thorough`，或事后在 verify 再审。
 
 ### Step 3：Subagent Probe（仅 `build_mode=subagent_dispatch`）
 
@@ -127,7 +126,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 禁止在缺能力结论时假设宿主有某 agent。禁止回退到 superpowers 派发驱动器。
 
-**退化转 inline 必须同步改写 state**（上方第 1 条与表格的 `inline` / `unsupported` 行共用）。Step 2 已写入 `subagent_dispatch`，退化后若不改写，state 记的模式与实际执行不符，Step 6 校验与续跑重载都会读错：
+**退化转 inline 必须同步改写 state**（上方第 1 条与表格的 `inline` / `unsupported` 行共用）。Step 2 已写入 `subagent_dispatch`，退化后必须改写为实际执行方式：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
@@ -172,7 +171,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 1. **组装本批专属 implementer prompt**：按 `./policies/batch-execution.md` §2（批次号 / 本批编号范围 / 上游 Consumes 摘要 + 末尾追加块）。
 2. **派发一个 fresh subagent**（复用 Step 3 的 `dispatch` 结论），运行期间**不得干预**，只收最终汇报。
-3. **本批出口强校验**（主代理；方案 D3 命门，自律不可靠）：
+3. **本批出口强校验**（主代理）：
    - 本批 `N.1 ~ N.M` 全部已勾选？
    - 无越界：未勾选 `> N.M` 的后续批次任务；未改动本批 Files 之外的文件？
    - 越界 → **阻断**：列出越界项，纠正（撤销越界勾选 / 回退越界改动；受影响组批次时间行的「完成」段与越界任务的 execution-log 日志行一并移除，见 batch-execution §3）后再继续；不静默吞掉。
@@ -251,7 +250,7 @@ implementer **没有**返回最终汇报（未返回 / 超时 / 宿主报错）�
   - B 选项落盘（走脚本）：`--set runtime.build.override=<被跳过项>_user_approved`（如 `skip_runtime_verification_user_approved`）
 - `requesting-code-review` 不可用 → 标注跳过原因，decision-point：A 接受跳过 / B 阻断
 
-> 与 verify 去重：本步已审过且未再改动的 diff，verify 侧应聚焦「是否符合 spec/tasks」与「build 之后新增改动」，避免整份重审。
+> 与 verify 去重：去重口径的唯一源在 verify 技能的 code-review.md §1 范围条——本步已审过且未再改动的 diff，verify 侧不整份重审。
 
 ### Step 6：出口校验 + 推进阶段
 

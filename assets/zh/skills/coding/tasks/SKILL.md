@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}tasks
 description: "把已锁定的需求/设计拆解为可执行任务清单 tasks.md（含 TDD 标注）。由 intake 转交后执行本阶段；用户直接提出写实施计划、拆解任务、细化 tasks.md 的诉求时，从入口技能（tweak / normal / strict）进入。不要用于：澄清需求（走 specify）、生成提案四件套（走 plan）、写代码（走 build）。"
-version: 0.13
+version: 0.14
 ---
 
 # Polaris 工作流 - 阶段：任务规划（tasks）
@@ -114,8 +114,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ### Step 3：TDD 策略（**按档**，分派见 HARD-GATE 档位表）
 
-- `tweak` → `read_file ./policies/tdd-policy.md`，按其 §1 选项走 decision-point 询问（推荐只能说明，不能代选；选定前禁止进 Step 4）。
-- `normal` / `strict` → 档位派生 `prefer_tdd`，不询问，直接落盘后进 Step 4。
+- `normal` → `read_file ./policies/tdd-policy.md`，按其 §1 选项走 decision-point 询问（推荐只能说明，不能代选；选定前禁止进 Step 4）。
+- `strict` / `tweak` → 档位派生 `prefer_tdd`，不询问，直接落盘后进 Step 4。
 
 写入（走脚本，**禁止**直接编辑 `state.yaml`；就地落盘为让续跑读得到，Step 9.1 幂等重写）：
 
@@ -174,8 +174,7 @@ exit 0 → 通过；exit 1 → **阻断**，输出 `$LINT_RESULT`，修正后重
 
 ### Step 7：独立主审（阻塞点 · 仅 `normal` / `strict` 档）
 
-> 🔻 **`tweak` 档本档豁免（非缺失，审计勿补回）**：跳过 Step 7 全部（含 7.2）与 Step 8，直接进 Step 9。
-> 本档质量由 **6.1 自审 + 6.2 tasks-lint + Step 9.0 人工定稿确认**三道保证（依据见 HARD-GATE 档位表）。
+> 🔻 `tweak` 档：跳过 Step 7 全部（含 7.2）与 Step 8，直接进 Step 9（豁免依据见 HARD-GATE 档位表）。
 
 #### 7.1 主审
 
@@ -184,7 +183,7 @@ exit 0 → 通过；exit 1 → **阻断**，输出 `$LINT_RESULT`，修正后重
 | 参数 | 值 |
 |---|---|
 | agent | `tasks-review-agent`（固定；评审标准在 agent 内，禁止主代理用自检清单冒充） |
-| 降级策略 | **阻断**（计划无独立主审不得进 build；与 design 可跳过主审不同） |
+| 降级策略 | **阻断**（计划无独立主审不得进 build） |
 | 轮次字段 | `runtime.tasks.review_rounds`（R3：缺失按 0，派发前 +1 写回）；上限 = `workflow.artifact_max_round`（state 模板缺省 5） |
 | task_type | `doc_review` |
 | output_path | `<workDir>/openspec/changes/<task_id>/reviews/tasks-review-report.md`（由 `tasks-review-agent` 直接写入完整报告；只回报结构化结果与路径，不贴正文） |
@@ -314,10 +313,10 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ## 退出条件（按 Step 核对，不复述规则）
 
-- Step 3：`runtime.tasks.tdd_policy` 已落盘（normal = 用户选择；strict / tweak = 档位派生）
+- Step 3：`runtime.tasks.tdd_policy` 已落盘（档位差异见 HARD-GATE 档位表）
 - Step 5 / 6：`tasks.md` 已按模板覆写，`tasks-lint.mjs` exit 0
 - Step 7 / 8（normal / strict）：主审 STATUS = `DONE` 或已消化的 `DONE_WITH_CONCERNS`；strict 档 OV = ran（宿主无能力时阻断或用户显式降档留痕）
-- Step 9.0（tweak）：人工定稿确认已通过；Step 7 / 8 豁免不得判为退出条件未满足
+- Step 9.0（tweak）：人工定稿确认已通过（Step 7 / 8 豁免见档位表，不判为退出条件未满足）
 - Step 9.1：state 已落盘且 `workflow.phase=build`
 
 ## 上下文压缩恢复
@@ -326,5 +325,5 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 - **恢复依据就是落盘产物**——`state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 **Step 2.0 未迁入**（tweak）→ 先补齐目录与 intention 迁入，再读依据
-- 停在 **Step 3 未选定**（normal）→ 先完成 TDD 策略再写 tasks；strict / tweak 沿用档位派生值，不询问
+- 停在 **Step 3 未选定**（normal）→ 先完成 TDD 策略再写 tasks（strict / tweak 沿用档位派生值）
 - 停在 **`runtime.tasks.status=in_progress` 且 tasks 已写未评审** → normal / strict 从 Step 6.2 / 7 续（**评审报告已落盘但未消费 → 直接从 Step 8 续，不重派、轮次不 +1**；重派上限以 `runtime.tasks.review_rounds` 现值续算）；tweak 跳过 Step 7 直接从 Step 9 续。勿无故重写全部任务（除非用户要求改 `tdd_policy`，则重跑 Step 3→4）

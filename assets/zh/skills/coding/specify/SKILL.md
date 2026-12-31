@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}specify
 description: "把用户需求经澄清与确认后落地为 intention.md。由 intake 转交后执行本阶段；用户直接提出澄清需求、理清「要做什么」、把一句话需求展开成结构化需求文档的诉求时，从入口技能（tweak / normal / strict）进入。不要用于：生成提案四件套（走 plan）、写实施计划（走 tasks）、写代码（走 build）。"
-version: 0.21
+version: 0.22
 ---
 # Polaris 工作流 - 阶段1：澄清
 
@@ -36,7 +36,7 @@ version: 0.21
 
 ## 流程（按顺序执行；任一步未完成不得进入下一步）
 
-> **回复姿态（全程生效）**：本 skill 每一次面向用户的回复都按 `./policies/response-posture.md` 执行 —— 行为对照表、Pushback Patterns 推回、回复前自检。范围包括但不限于：3.0 的追问、3.1 的 Reframe 候选呈现、3.3 的前提挑战、4.1 / 4.3 / 4.4 的命名与拆分确认、5.2 / 5.3 的分支与工作位置确认、7.2 的判档确认、出口汇报；禁止软问、禁止只复述用户说法、禁止回避已知冲突。
+> **回复姿态（全程生效）**：本 skill 每一次面向用户的回复都按 `./policies/response-posture.md` 执行 —— 行为对照表、Pushback Patterns 推回、回复前自检；**禁止软问、禁止只复述用户说法、禁止回避已知冲突**。
 
 ### Step 0：设置产物语言
 
@@ -85,8 +85,6 @@ version: 0.21
 **外部 OpenSpec Skill 覆写：** 加载后只采用其探索方法；其中任何直接运行官方 CLI、切换到固定 cwd 或读写固定物理 OpenSpec 路径的指令都不得执行。
 
 技能加载后，`read_file ./policies/explore-clarify.md` 并按其执行：五维探索（`technical` 按 `./policies/technical-clarify.md` 替换维度）→ 只问缺口、覆盖 ≥3 类 → 自检 → **摘要确认（阻塞点，按 decision-point 一次性展示五项摘要 + 已答项清单）**。通过 → 进入 3.1。
-
-**以下 3.1–3.3 属 `normal` / `strict` 档路径**。`tweak` 档走 `./policies/lite-clarify.md`，在完成轻量调研后**直接进 Step 4**，不进入本节。
 
 #### 3.1 Reframe Check
 
@@ -151,9 +149,9 @@ version: 0.21
 ### Step 5: 正式化任务 + 准备工作区（finalize → 分支 → 工作位置）
 
 > 本步一次做完**任务身份落盘**与**全部 git 工作**（分支 + 工作位置），此后 Step 6–9 只剩内容与流程动作。
-> 5.1 finalize 之后正式目录已存在，本技能一律用 `--task-id "$task_id"` 定位 state，**不再有 draft `--state-path` 特例**。
+> 5.1 finalize 之后正式目录已存在，本技能一律用 `--task-id "$task_id"` 定位 state。
 > 🔴 **`$TASK_ROOT`** = 本任务 state / 产物的仓库根：进本步时取值——交接 `work_dir` 非空 ⇒ 取之；为空按交接 `worktree_path` 回退（历史任务：非空 ⇒ worktree 根，否则 `$REPO_ROOT`）；5.5 建 worktree 后更新为 `$target_path`（state 已随建树搬进 worktree）。**Step 6–9 的所有任务 state / 产物读写一律以 `$TASK_ROOT` 为仓库根**。
-> 承接模型下 `task_id` = 4.4 选定的活动任务名；无「拆分父任务跳过分支」分支（承接项要产出代码）。
+> 承接模型下 `task_id` = 4.4 选定的活动任务名（承接项要产出代码，分支与工作位置照常）。
 
 #### 5.1 建立正式任务
 
@@ -390,8 +388,6 @@ PENDING=$(node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" get \
     - **输出状态行**：`[polaris-flow 开发]澄清需求 - 拆分完成：承接任务 <task_id>；其余 <N-1> 个子任务已创建（<task_id 列表>）。`
     - **进 9.1 推进**（判档已在 7.2 走完）。9.1 后自动衔接回 `intake`：承接任务按新 phase 转交下一技能，其余子任务由 `intake` 逐个转交（各自走完整 specify）。
 
-  > 🔴 **无独立「归档父」**：承接任务是正常执行的真任务，intention 含拆分决策节，档案随其自身 ship 归档。每个成员 ship 时经 `finish-child` 从清单移除自己（承接任务从自己的清单移除）——依赖它的兄弟子任务 `blocked_by` 随之解除；清单清空即拆分收尾完成。
-
 ### Step 9: 阶段收尾
 
 #### 9.1 阶段完成
@@ -404,7 +400,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 🔴 **不传 `--next-phase`** —— 缺省由代码按**当前的** `workflow.mode` 从阶段表派生
 （`phasesForMode` 为唯一真相）：`tweak → tasks`（跳过 `plan` / `design`）、`normal` / `strict → plan`。
 ⇒ **升档一律落 `plan`**，**不需要第二张转移表**。
-⚠️ **7.2 判档已先于本步**（先改 `mode`，再按新 `mode` 派生下一阶段）；工作位置已在 5.3 定死，本步不再涉及。
+⚠️ **7.2 判档已先于本步**（先改 `mode`，再按新 `mode` 派生下一阶段）。
 
 非 0 退出 → 按 H12 阻断，不得进入 9.2。
 

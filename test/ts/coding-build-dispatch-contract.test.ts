@@ -34,7 +34,7 @@ describe('coding build 技能派发契约', () => {
   it('build 技能版本按 minor 升级到 0.12', async () => {
     const content = await readAsset(buildSkillPath);
 
-    expect(content).toMatch(/^version: 0\.12$/m);
+    expect(content).toMatch(/^version: 0\.13$/m);
   });
 
   it('Step 2 按档位分派：normal 档 build_mode 直接取值，2.2 与 2.3 合并一轮', async () => {

@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}plan
 description: "基于已锁定的 intention.md 生成 OpenSpec 四件套（proposal / specs / design / tasks）并经独立评审。由 intake 转交后执行本阶段；用户直接提出生成提案、写规格契约、产出 OpenSpec 四件套的诉求时，从入口技能（tweak / normal / strict）进入。"
-version: 0.13
+version: 0.14
 ---
 
 # Polaris 工作流 - 阶段：提案（plan）
@@ -11,8 +11,8 @@ version: 0.13
   - 文件存在 → 必须读取全文后再调用
   - 文件不存在 → 必须先走 Step 3.2 fallback 声明，方可继续（不得静默跳过检查）
 - **禁止**主代理在调用 `/opsx:propose` / 生成 `design.md` / 生成 `tasks.md` 之前未读取对应产物模板（`./templates/design-template.md`、`./templates/tasks-template.md`）
-- **禁止**跳过 `./policies/artifact-batch-generation.md`：须按 4.3 已选模式执行（`per_batch` → §3.1 逐批派发 `openspec-artifact-generate-agent` + §4 批内审查；`after_all` → §3.2 inline 生成、跳过 §4）；禁止硬编码四件套结构；禁止主代理自审冒充制品审查
-- **禁止**在 `runtime.plan.generate_mode=subagent` 下由主代理撰写或改写四件套正文（含 policy §4.4 的修复动作）：一律派发 `openspec-artifact-generate-agent`；`generate_mode=inline`（含 per_batch 退化，退化时 state 必须同步）按 policy §3.2 / §4.4 由主代理生成与修复
+- **禁止**跳过 `./policies/artifact-batch-generation.md`（按 4.3 已选模式执行）；禁止硬编码四件套结构；禁止主代理自审冒充制品审查
+- **禁止**在 `runtime.plan.generate_mode=subagent` 下由主代理撰写或改写四件套正文（含 policy §4.4 的修复动作）：一律派发 `openspec-artifact-generate-agent`（inline 模式才由主代理生成与修复；state 记的方式必须等于实际执行方式）
 - **禁止**把 5.3「是否跳过同行评审」交给 AI 自行判断：按 `workflow.mode` 查档位表，`strict` 档**不得**呈现跳过选项，`tweak` 档**不得**发起询问
 - **禁止**在本阶段创建 worktree 或功能分支——两者由 `specify` Step 5（5.2 / 5.4 定分支、5.3 / 5.5 定工作位置并落盘 `work_dir`）确定，本技能只读取；也**禁止**通过 `superpowers:using-git-worktrees` 创建 worktree
 - **禁止**跳过 Step 4.3 用户询问：未经用户显式选择，禁止写入 `workflow.artifact_review_mode`、禁止进入 Step 4.4
@@ -34,6 +34,7 @@ version: 0.13
 - Outside Voice 报告（若运行）：`openspec/changes/<task_id>/reviews/openspec-outside-voice-review-report.md`
 - workflow 游标：`.polaris/workflow.yaml` → `coding_tasks[].task_id`（写入一律走 `scripts/workflow-entry.mjs`）
 - `$WORK_DIRS`：SessionStart 注入的 JSON map（task_id → work_dir 快照，定义见 `src/core/hooks/session-start.ts`）；查不到回退 state.yaml 顶层 `work_dir`
+- **路径锚定**（派发 materials / workDir 通则，细则见 subagent-dispatch「路径锚定规则」）：类 B 锚 `$WORK_ROOT` = state.yaml 顶层 `work_dir`（为空回退：worktree 模式 = worktree 根，否则主仓根；`$WORK_DIRS` 按 task_id 查表，查不到按 Step 2 工作位置表推导）——每项为可直接读取的最终绝对路径，subagent 端不做任何拼接；类 A 锚主仓根技能安装根（不随 worktree）
 
 > **续跑**：若 `openspec/changes/<task_id>/intention.md` 已存在且 `.polaris/tasks/<task_id>/intention.md` 已不存在，视为 Step 4.5 已完成，不得再从 `.polaris` 读 intention。
 
@@ -72,7 +73,7 @@ version: 0.13
 
 ### Step 3：定位并校验 `intention.md`
 
-##### 3.1 定位（按优先级）
+#### 3.1 定位（按优先级）
 
 1. 若 `openspec/changes/<task_id>/intention.md` 已存在 → 视为已迁入；本步仅确认可读，后续若四件套已齐可从中断点续跑到 Step 5
 2. 否则读暂存：
@@ -126,9 +127,7 @@ sed -n '/^## 结论/,/^## /p' "$INTENTION" | head -40
 
 #### 4.3 审查模式选择（阻塞，禁止自动决策）
 
-本步是用户决策点：必须先回显判定依据与推荐，再暂停等用户选择。禁止用推荐直接写入 `workflow.artifact_review_mode` 或跳过询问。
-
-`read_file ./policies/review-mode-selection.md`，按其执行：§1 信号表核对（只列实际命中项）→ 回显 `审查模式推荐: A|B` + 1–3 条命中信号（推荐仅回显，不代选）→ §2 措辞按 decision-point 暂停询问。用户未回复前，禁止写入 `workflow.artifact_review_mode`、禁止进入 Step 4.4。选项 A → `per_batch`（4.4 走 policy §3.1 + §4，仍进 5.2 齐套主审）；B → `after_all`（4.4 走 policy §3.2 跳过 §4，5.2 为唯一主审）。
+`read_file ./policies/review-mode-selection.md`，按其执行：§1 信号表核对（只列实际命中项）→ 回显 `审查模式推荐: A|B` + 1–3 条命中信号（推荐仅回显，不代选）→ 按 §2 措辞暂停询问，**用户未回复前禁止写入 `workflow.artifact_review_mode`、禁止进入 Step 4.4**（A/B 的写入值与后续走向见 policy §2 表）。
 
 用脚本写入 `workflow.artifact_review_mode` 与 plan 主审游标（**禁止**直接编辑 `state.yaml`）：
 
@@ -171,7 +170,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set --kind coding \
 ```
 
 - 取值：`ok` = 四件套全部生成并通过本步校验；`failed` = 任一失败；如本步未执行写 `n/a`
-- ⚠️ 路径是 `runtime.plan.*` —— `propose` 是**旧阶段名**，早已改名 `plan`，**不存在**以旧名命名的命名空间
+- ⚠️ 字段命名空间 = `runtime.plan.*`
 
 #### 4.5 迁入 `intention.md`（唯一真相）
 
@@ -223,7 +222,7 @@ mv "$WORK_ROOT/.polaris/tasks/$task_id/intention.md" "$WORK_ROOT/openspec/change
 
      ```text
      Change: <task_id>
-     workDir: <$WORK_DIRS 按 task_id 查得的实值（= Step 2 的 $WORK_ROOT；查不到按 state.yaml `work_dir` 回退推导）>
+     workDir: <$WORK_DIRS 按 task_id 查得的实值；查不到按标识约定「路径锚定」回退>
      TemplateDir: <主仓根技能安装根下本技能 templates/ 目录绝对路径（类 A，不随 worktree；nested = $PLUGIN_ROOT/coding/plan/templates，flat = ${SKILLS_ROOT}/polaris-coding-plan/templates）>
      TasksLint: <$PLUGIN_ROOT/scripts/tasks-lint.mjs>
      Intention: <present | none>
@@ -231,7 +230,7 @@ mv "$WORK_ROOT/.polaris/tasks/$task_id/intention.md" "$WORK_ROOT/openspec/change
      Language: <$LANG>
      ```
 
-   - `materials`（**只给路径**，主代理不先读；按 subagent-dispatch「路径锚定规则」构造——类 B 锚 workDir（`$WORK_DIRS` 查表）、类 A 锚主仓根技能安装根，每项为可直接读取的最终绝对路径）：四件套（`<workDir>/openspec/changes/<task_id>/` 下 `proposal.md` / `design.md` / `tasks.md` / `specs/`）、`intention.md`（若有）、`<TemplateDir>/design-template.md`
+   - `materials`（**只给路径**，主代理不先读；类 B 锚 workDir、类 A 锚 TemplateDir，见标识约定「路径锚定」）：四件套（`<workDir>/openspec/changes/<task_id>/` 下 `proposal.md` / `design.md` / `tasks.md` / `specs/`）、`intention.md`（若有）、`<TemplateDir>/design-template.md`
    - `constraints`：
      - `output_path` 即 `OutputPath`；报告由 `openspec-artifact-mechanical-check-agent` 直接写入，只回报 `status` / `report_path` / `result`
      - 除写入 `output_path` 外，禁止修改四件套及任何其它文件；逐项执行、一项不漏，命令项以命令输出为依据
@@ -267,7 +266,7 @@ mv "$WORK_ROOT/.polaris/tasks/$task_id/intention.md" "$WORK_ROOT/openspec/change
 
 2. **派发方式判定（一次性 vs 分段，回显不自动决策）**
 
-  先算主审 `materials` 合计行数 = proposal + specs（每个非空 spec）+ design + tasks + intention + review-log（若有）。**用命令数，判定派发方式时禁止 `read_file` 任何一份产物** —— 数行数不需要正文进上下文（分段模式下抽 `UpstreamSummary` 属派发前准备，按 4.B 的节选授权读取，不受本条限制）：
+  先算主审 `materials` 合计行数 = proposal + specs（每个非空 spec）+ design + tasks + intention + review-log（若有）。**用命令数，判定派发方式时禁止 `read_file` 任何一份产物**（分段模式下抽 `UpstreamSummary` 属派发前准备，节选授权见 4.B）：
 
   ```bash
   cd "$WORK_ROOT"
@@ -282,9 +281,9 @@ mv "$WORK_ROOT/.polaris/tasks/$task_id/intention.md" "$WORK_ROOT/openspec/change
 
   | 情形 | 判定 |
   |------|------|
-  | 合计 > **2500 行** | **强制分段**（超阈值是工程降级，分段是唯一不崩路径，直接执行并回显依据，不新增决策点） |
-  | 合计 ≤ 2500 行 且 `after_all` | **分段**（唯一主审，单批质量 + 跨批对齐都做，负载最重） |
-  | 合计 ≤ 2500 行 且 `per_batch` | **一次性**（批内已审，本步只做跨批 Verdict，负载轻） |
+  | 合计 > **2500 行** | **强制分段**（直接执行并回显依据，不新增决策点） |
+  | 合计 ≤ 2500 行 且 `after_all` | **分段**（唯一主审，单批质量 + 跨批对齐都做） |
+  | 合计 ≤ 2500 行 且 `per_batch` | **一次性**（批内已审，本步只做跨批 Verdict） |
 
   判定结果与依据随派发一并回显：`[polaris-flow 开发]提案 - 主审派发方式：一次性|分段，依据：materials 合计 <N> 行 + 模式 <per_batch|after_all>`。
 
@@ -298,13 +297,13 @@ mv "$WORK_ROOT/.polaris/tasks/$task_id/intention.md" "$WORK_ROOT/openspec/change
    - `task_description`:
      ```text
      Change: <task_id>
-     workDir: <$WORK_DIRS 按 task_id 查得的实值；查不到按 Step 2 工作位置表推导>
+     workDir: <$WORK_DIRS 按 task_id 查得的实值；查不到按标识约定「路径锚定」回退>
      Batch: all
      ReviewMode: <per_batch|after_all>
      Frozen: <Mode A 下已冻结批次列表；Mode B 为 none 或 all-unfrozen>
      PriorFindings: <仅 R2 增量核验时提供：R1 findings 清单（编号+严重度+一句话+修订点）；R1 首派省略此字段>
      ```
-   - `materials`（**类 B 锚定**：按 subagent-dispatch「路径锚定规则」，主代理把 `<workDir>` 实值代入——根取 state.yaml `work_dir`（为空回退旧推导：worktree 模式 = worktree 根，否则主仓根）——每项须为可直接读取的最终绝对路径，subagent 端不做任何拼接）：
+   - `materials`（类 B 锚定，见标识约定「路径锚定」）：
      1. `<workDir>/openspec/changes/<task_id>/proposal.md`
      2. `<workDir>/openspec/changes/<task_id>/design.md`
      3. `<workDir>/openspec/changes/<task_id>/specs/**/*.md`（每个非空文件；skip_specs 时省略）
@@ -318,7 +317,7 @@ mv "$WORK_ROOT/.polaris/tasks/$task_id/intention.md" "$WORK_ROOT/openspec/change
 
 4.B **派发（分段，沿 DAG 边 3 段链式）**
 
-   同一 agent 定义（`openspec-artifact-review-agent`）**分三次独立派发**：每次派发一个**新的独立 subagent 任务**，段与段之间**零记忆**（subagent-dispatch 是无状态单次派发）——所以段 2/3 才需要主代理注入 `UpstreamSummary`，而非依赖它"看过上游"。每段只审一条边。未列入本段 materials 的上游不传全文，改由主代理抽取「上游决策摘要」注入 `UpstreamSummary`（scope / 非目标 / 需求标题清单 / 关键决策 / 待决问题，≤ 15 行）。
+   同一 agent 定义（`openspec-artifact-review-agent`）**分三次独立派发**：每次派发一个**新的独立 subagent 任务**，段与段之间**零记忆**。每段只审一条边。未列入本段 materials 的上游不传全文，改由主代理抽取「上游决策摘要」注入 `UpstreamSummary`（scope / 非目标 / 需求标题清单 / 关键决策 / 待决问题，≤ 15 行）。
 
    **UpstreamSummary 抽取授权**：主代理按节选读取上游制品对应节（`sed` 定位：proposal 的交付范围 / 非目标、specs 的 Requirement 标题、design 的 0.1 表与待决问题节），**不整份 read_file 进上下文**——抽取读取仅限派发前所需节选，与「判定派发方式时禁止 read_file」不冲突。
 
@@ -330,13 +329,13 @@ mv "$WORK_ROOT/.polaris/tasks/$task_id/intention.md" "$WORK_ROOT/openspec/change
 
    **跳段规则**：`skip_specs=true` → 段 specs 整段跳过（proposal 即段 design 的唯一上游，其 UpstreamSummary 相应不含 specs）；本段制品文件缺失（如简单变更无 design.md）→ 该段跳过，UpstreamSummary 链相应缩短，下一段照常派发。
 
-   本段 materials 一律取 `<workDir>/openspec/changes/<task_id>/` 下的对应文件，主代理按 subagent-dispatch「路径锚定规则」类 B 锚定（根取 state.yaml `work_dir`，为空回退旧推导）为最终绝对路径——subagent 端不做任何拼接。
+   本段 materials 取 `<workDir>/openspec/changes/<task_id>/` 下的对应文件，类 B 锚定见标识约定「路径锚定」。
 
    每段 `task_description`：
 
    ```markdown
    Change: <task_id>
-   workDir: <$WORK_DIRS 按 task_id 查得的实值>
+   workDir: <$WORK_DIRS 按 task_id 查得的实值；查不到按标识约定「路径锚定」回退>
    Segment: <specs|design|tasks>
    ReviewMode: <per_batch|after_all>
    UpstreamSummary: <主代理抽取的上游决策摘要>
@@ -385,8 +384,8 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
    调用统一工具 `load_skill`（{{TOOL:load_skill}}）加载 `polaris{{SKN_SPR}}subagent-dispatch` 执行派发（D-0 判定 → D-1 路径引用型 / D-2 内容注入型，见该技能 `references/dispatch-execute.md`）。传入 `platform`、`agent`（probe 结果中 `id=openspec-ov-review-agent` 的项）、`task_spec`：
 
    - `task_type`: `doc_review`
-   - `task_description`: 填充后的 `./templates/outside-voice-prompt.tmpl.md`（`Change` / `workDir` / `Stage` / `PrimaryReport` + 主审 findings 摘录；`workDir` 按 task_id 从 `$WORK_DIRS` 查表填充，查不到按 Step 2 工作位置表推导。摘录从刚落盘的 `reviews/openspec-review-report.md` 提取，**不含**用户对 findings 的采纳决策。`PrimaryReport` 填锚定后的最终路径 `<workDir>/openspec/changes/<task_id>/reviews/openspec-review-report.md`）
-   - `materials`（**类 B 锚定**，按 subagent-dispatch「路径锚定规则」，每项为可直接读取的最终绝对路径）:
+   - `task_description`: 填充后的 `./templates/outside-voice-prompt.tmpl.md`（`Change` / `workDir` / `Stage` / `PrimaryReport` + 主审 findings 摘录；`workDir` 填充与回退见标识约定「路径锚定」。摘录从刚落盘的 `reviews/openspec-review-report.md` 提取，**不含**用户对 findings 的采纳决策。`PrimaryReport` 填锚定后的最终路径 `<workDir>/openspec/changes/<task_id>/reviews/openspec-review-report.md`）
+   - `materials`（类 B 锚定，见标识约定「路径锚定」）:
      1. `<workDir>/openspec/changes/<task_id>/proposal.md`
      2. `<workDir>/openspec/changes/<task_id>/design.md`
      3. `<workDir>/openspec/changes/<task_id>/specs/**/*.md`（每个非空文件）
@@ -498,13 +497,13 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" complete-phase \
 恢复：先读 openspec/changes/<task_id>/ 的四件套与 reviews/openspec-review-report.md，再从下一步技能的 Step 0 开始。
 ```
 
-## 退出条件
+## 退出条件（按 Step 核对，不复述规则）
 
 - 四件套存在且 Step 5.1 机械终检通过（含 `tasks-lint`）
 - Step 4.5 intention 已迁入或合法跳过
 - Step 5.2 主审已派发（或用户接受 SKIPPED）且无未消化 Critical
-- Outside Voice 已按 5.3 档位表处理（`strict` 已运行 / `normal` 已标 `skipped:tier=normal` / `tweak` 已标 `skipped:tier=tweak`）
-- Step 6.1 深化设计决策点已处理并记录（strict 档经用户选择；normal 档直接落 B 支）
+- Outside Voice 已按 5.3 档位表处理完毕
+- Step 6.1 深化设计决策点已处理并记录
 - `workflow.phase=design`（深化）或 `workflow.phase=tasks` 且 `runtime.design.status=skipped`（跳过深化）
 
 ## 上下文压缩恢复

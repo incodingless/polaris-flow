@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}verify
 description: "验证 build 产出并落盘测试证据：编译检查、需求验收、合规审计、单元/集成/契约测试、覆盖率与代码评审、人工确认。由 intake 转交后执行本阶段；用户直接提出验证实现、跑测试、验收、审计实施产出、落盘测试证据的诉求时，从入口技能（tweak / normal / strict）进入。不要用于：写代码（走 build）、交付与归档（走 ship）。"
-version: 0.15
+version: 0.16
 ---
 
 # Polaris 工作流 - 阶段：验证（verify）
@@ -54,13 +54,12 @@ version: 0.15
 - 目录：`$WORK_DIR/.polaris/metrics/`（**工作根** = state.yaml 顶层 `work_dir`——worktree 模式即 worktree 内的 metrics，工作目录模式即主仓；ship 合回主仓）
 - 文件名：`<timestamp>-metrics.json`，每次 verify 写一个新文件，**不覆盖**历史，`<timestamp>`格式：`date -u +%Y%m%d-%H%M%S`（UTC）
 - JSON 顶层**必含** `task_id`
-- **禁止**写到 `.polaris/metrics.json`（单文件形式）——会破坏按时间戳叠加语义
+- **禁止**写到 `.polaris/metrics.json`（单文件形式）——会破坏按时间戳叠加语义；**禁止**写进 `tasks/<task_id>/`（ship 合回只扫顶层）
 - **禁止**把顶层 metrics 当冗余清理——retro 靠全局 glob
-- 单个 scorer 也通过 `ls -t .polaris/metrics/*-metrics.json | head -1` 取最近一次结果
 
 ## 流程
 
-> **回复姿态（全程生效）**：本 skill 每一次面向用户的回复都按 `./policies/response-posture.md` 执行 —— 行为对照表、Pushback Patterns 推回、回复前自检。范围包括但不限于：3 / 10 的命令确认、7.2 的红名单确认、15 的评审结论呈现、16 的人工验证说明、失败决策与 17 的出口汇报；**证据不足时点明缺什么证据，不得用「看起来没问题」放行**。
+> **回复姿态（全程生效）**：本 skill 每一次面向用户的回复都按 `./policies/response-posture.md` 执行 —— 行为对照表、Pushback Patterns 推回、回复前自检。红线：**证据不足时点明缺什么证据，不得用「看起来没问题」放行**。
 
 ### Step 0：设置产物语言
 
@@ -79,7 +78,7 @@ version: 0.15
 | 强度分流后 | Step 9 确定 `verify_mode` · Step 10 命令获取（按强度）· Step 11 契约测试 · Step 12 集成测试 · Step 13 功能测试 · Step 14 收口清单 | 按 `verify_mode` 与触发条件 |
 | 收口与人 | Step 15 独立代码评审 · Step 16 人工验证 · Step 17 落盘证据 + 出口推进 | Step 15 按 `review_mode`；Step 16 必现 |
 
-**排序依据**（冲突时方向优先）：① 方向优先——先确认「做的是要的东西」再确认「做得对」（IEEE 1012：Validation 先于 Verification）；② 事实先于策略——编译回答「能不能跑」，verify_mode 回答「验多深」，编译不过即停连分流都省；③ 先机器后人工——人工只接机器覆盖不了的判断性工作；④ 机器侧按代价与归因递增（单元→契约→集成→功能，契约是静态校验不需真实环境故排在集成前）。**边界**：「先机器后人工」不是「人工接机器剩下的全部」——机械性残留走 `No-Verification`，不占人工注意力。
+**排序依据**（冲突时方向优先）：见 `./references/verification-ordering.md`。
 
 ### Step 1：接收 `intake` 交接
 
@@ -100,7 +99,7 @@ version: 0.15
 |------|--------|------|
 | build 已完成 | 全档 | `state.yaml` 中 `runtime.build.status=completed`（或用户明示接受续跑） |
 | tasks 已勾完 | 全档 | `openspec/changes/<task_id>/tasks.md` 中不存在 `- [ ]` |
-| 四件套 + 深度设计 | **仅 `normal` / `strict`** | `proposal.md` / `design.md` / `tasks.md` 非空，`specs/` 至少一非空文件（`.openspec.yaml` 的 `skip_specs: true` 时 specs 检查豁免）；`detailed-design.md` 存在（**或 `runtime.design.status=skipped`，此时缺失合法**）。⚠️ `tweak` 档**整行豁免** —— 四件套不在本档序列内（由 `ship` Step 5.5 事后补齐，本阶段以 `intention.md` 为验收基线，见 Step 5 档位适配） |
+| 四件套 + 深度设计 | **仅 `normal` / `strict`** | `proposal.md` / `design.md` / `tasks.md` 非空，`specs/` 至少一非空文件（`.openspec.yaml` 的 `skip_specs: true` 时 specs 检查豁免）；`detailed-design.md` 存在（**或 `runtime.design.status=skipped`，此时缺失合法**）。⚠️ `tweak` 档**整行豁免**（验收基线 = `intention.md`，见 Step 5 档位适配） |
 | 工作目录 | 全档 | `work_dir` 非空 → 后续读产物 / 跑命令 **以它为仓库根**（= state.yaml 顶层 `work_dir`）；为空 ⇒ 用主仓 |
 
 **执行根声明**：本技能后续所有 git / 命令探测 / 测试 / metrics 命令一律以 `$WORK_DIR` 为执行根（worktree 模式 = worktree 内；固化到 config 仍写主仓，见 Step 3）。
@@ -122,7 +121,7 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set --repo-root "$REPO_ROOT" --
 
 输出：`[polaris-flow 开发]验证 - 进入 Step 2: 登记工作区状态`
 
-build 按约定**不提交**（提交在 ship），所以被验证的是「`HEAD` + 工作区未提交改动」。本步**只登记、不阻断、不提交、不回 build**：
+被验证的是「`HEAD` + 工作区未提交改动」。本步**只登记、不阻断、不提交、不回 build**：
 
 ```bash
 HEAD_SHA=$(git -C "$WORK_DIR" rev-parse HEAD)
@@ -254,7 +253,7 @@ CI=true <test.commands.unit>
 
 **一次执行、三段判读**（不跑两遍）。**a/b 段（增量轨/存量轨红名单归因）只作用于单元轨**；**c 段（测试削弱检测）跨全轨生效**。三段判读规则、测试削弱检测表与判读口诀、基线红名单（来源 4 序 / 人工确认交互 / 三条防滥用 / 实现细节）：`read_file "./policies/test-judgment.md"` §1–§3 并按其执行。
 
-报告须写清：新增 N / 修改 M / **删除必须为 0**（或逐条显式声明理由）——否则「全绿」报告对删测试/加 skip 完全无感。红名单确认按 `./policies/decision-point.md` 暂停（每 change 只问一次，落盘 `baseline-tests.*` 后复用）。
+红名单确认按 `./policies/decision-point.md` 暂停（每 change 只问一次，落盘 `baseline-tests.*` 后复用）。
 
 ### Step 8：覆盖率打分 + 强度补强
 
@@ -266,7 +265,7 @@ CI=true <test.commands.unit>
 node "$PLUGIN_ROOT/scorers/test-coverage-scorer.mjs"
 ```
 
-**覆盖率产物缺失**（项目单测没开覆盖率）：记 `reason: 无覆盖率产物`，该维按缺失写入报告——不得伪造分数，也不为它改项目单测命令。
+覆盖率产物缺失（项目单测没开覆盖率）的处置：见 `./policies/scoring.md` §1 末条。
 
 #### 8.2 聚合写入 metrics
 
@@ -298,17 +297,13 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set runtime.verify.score_level=<high|low>
 ```
 
-**本步只产出 `score_level`**——「规模小但得分低 → 升格」的判定在 Step 9 消费它（不在此处改模式）。
-
 ### Step 9：确定 `verify_mode`
 
 输出：`[polaris-flow 开发]验证 - 进入 Step 9: 确定验证模式`
 
-**强度的唯一出口**（输入 = 规模启发式 + `score_level` + 风险轴复核）——影响面：Step 10 探哪些槽 / Step 13 是否跑功能 / `no_framework_policy` 处置 / Step 14 选哪份清单。一处定、后面全用。
+**判定表唯一源**：`read_file "./policies/scoring.md"` §4 并按其执行（输入 / 启发式 / 补强 / 两轴复核全部按 §4）。取 `risk_level' = max(Step 1 读入值, 复核值)` 作写盘实参；`requirement.complexity_level` 本步不重判。
 
-**启发式基础档（>3 任务 / >1 capability / >8 文件 → full）、补强（一）消费 score_level、两轴复核（只升不降，判据 `./policies/complexity-review.md`）、补强（二）risk critical 一票 full**：`read_file "./policies/scoring.md"` §4 并按其执行。取 `risk_level' = max(Step 1 读入值, 复核值)`，只升不降（下调须用户按 decision-point 显式确认）；`requirement.complexity_level` 本步不重判。
-
-**写回**（这一处定、后面全用）：
+**写回**：
 
 ```bash
 node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
@@ -321,11 +316,9 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
   --set 'workflow.signals=["<复核命中的深度档 / 风险项>",...]'
 ```
 
-- `runtime.verify.verify_mode` —— **强度的唯一读取来源**；`workflow.verify_mode` 为全局快照，两者**成对写入**（本步定档 / Step 17 落盘，均须同步）
+- `runtime.verify.verify_mode` / `workflow.verify_mode`（全局快照）**成对写入**（本步定档 / Step 17 落盘，均须同步）
 - `requirement.risk_level` / `requirement.current_tier` —— 复核后的最终档，Step 13 / 14 直接消费
 - `workflow.signals` —— 复核命中的深度档 / 风险项 / glob 片段（JSON 数组字面量；无命中写 `[]`），**覆盖** specify 7.1 的初判值
-
-> **覆盖**：agent 或用户仍可随时按 decision-point 改为 `light|full`。
 
 **完成时输出**（确定验证模式后）：
 
@@ -370,34 +363,28 @@ done
 
 输出：`[polaris-flow 开发]验证 - 进入 Step 11: 契约测试`
 
-**性质**：静态契约校验（源码 AST/schema 一致性），不需真实环境，排在集成前。**触发**：Step 10 探到 `contract` 槽。
+**触发**：Step 10 探到 `contract` 槽。
 
-**验什么、兼容性（technical/混合单 change 消费方 grep）、混合单技术成分分派口径、三分判读**：`read_file "./policies/test-judgment.md"` §4 并按其执行；共用执行规则见 `./policies/test-execution.md`。本轨不做 a/b 段、不比对红名单，**c 段测试削弱检测仍生效**（按 Step 7.2 / test-judgment §2）。不新增重型工具，只用项目自己的入口；有契约源无测试入口记 `No-Verification`，不臆造命令。
+**验什么、兼容性（technical/混合单 change 消费方 grep）、混合单技术成分分派口径、三分判读、本轨豁免 a/b 段与红名单**：`read_file "./policies/test-judgment.md"` §4 并按其执行；共用执行规则见 `./policies/test-execution.md`。有契约源无测试入口记 `No-Verification`，不臆造命令。
 
 ### Step 12：集成测试
 
 输出：`[polaris-flow 开发]验证 - 进入 Step 12: 集成测试`
 
-**性质**：验**接缝**（模块间接口/数据流/事务边界/序列化），可完全不涉业务流程。**触发**：改动跨模块边界 / DAO / 外部接口。
+**触发**：改动跨模块边界 / DAO / 外部接口。
 
-**执行与判读**：共用规则见 `./policies/test-execution.md`；三分判读与口径见 `./policies/test-judgment.md` §4。本轨不做 a/b 段与红名单比对，**c 段测试削弱检测仍生效**。需 DB/容器时环境由项目负责——技能只调「一条命令跑通、自带环境准备」的项目入口。
+**执行与判读**：共用规则见 `./policies/test-execution.md`；三分判读、轨口径（性质、豁免 a/b 段、c 段仍生效、环境由项目负责）见 `./policies/test-judgment.md` §4。
 
 ### Step 13：功能测试（主干功能 / E2E / 冒烟）
 
 输出：`[polaris-flow 开发]验证 - 进入 Step 13: 功能测试`
 
-**性质**：验**链路**（入口到出口整条业务链路）。与集成不同：集成验接缝（2–3 组件），功能验链路；断言「响应字段/状态码/SQL 结果」→集成，断言「业务后置状态」→功能。
-
-**触发**（满足任一）：
+**触发**（满足任一，均不满足 → 不探不跑）：
 
 - `verify_mode=full` **且** `smoke` 槽存在
-- `risk_level=critical`（风险轴闸门）——即便 `verify_mode` 被人工覆盖为 `light`，高危变更仍强制探并跑功能轨
+- `risk_level=critical`（风险轴闸门，人工覆盖为 `light` 仍强制）
 
-两者皆不满足 → 不探不跑。
-
-**执行与判读**：共用规则见 `./policies/test-execution.md`；三分判读、运行态新鲜度前置、深度点击、真实服务实物（≥1 次真实调用）、两轨同源只跑一次：`read_file "./policies/test-judgment.md"` §4 并按其执行。
-
-> 风险轴由 Step 9 复核，`risk_level=critical` 一票强制 full（scoring.md §4 补强二），本步第二触发条件再兜一层人工覆盖例外。复核判据唯一源：`./policies/complexity-review.md`。
+**执行与判读**：共用规则见 `./policies/test-execution.md`；三分判读、运行态新鲜度前置、深度点击、真实服务实物（≥1 次真实调用）、两轨同源只跑一次、性质（验链路）与断言归属：`read_file "./policies/test-judgment.md"` §4 并按其执行。
 
 ### Step 14：收口清单
 
@@ -411,7 +398,7 @@ done
 | `verify_mode=light` | `14.1` 轻量清单（**6 项**） |
 | `verify_mode=full` | `14.2` 完整清单（**7 项**） |
 
-**两份清单逐项内容、与 build 去重、轻量跳过项、完整清单 openspec-verify-change 加载要求**：`read_file "./policies/exit-checklist.md"` §1–§2 并按其执行。各检查项口径唯一出处是对应 Step（编译 Step 4、测试 Step 7/11–13、意图 Step 5、评审 Step 15），清单只引用不重复展开。
+**两份清单逐项内容、与 build 去重、轻量跳过项、完整清单 openspec-verify-change 加载要求**：`read_file "./policies/exit-checklist.md"` §1–§2 并按其执行。
 
 **通过**：清单项全 OK，无 Critical/Major。**不通过** → [验证失败决策](#验证失败决策阻塞点)。报告写入 `verify-report.md`（先确保 `openspec/changes/<task_id>/` 存在）。
 
@@ -423,11 +410,11 @@ done
 
 **触发**：`runtime.build.review_mode` ∈ `{standard, thorough}` → 执行；`off` → 跳过并记原因。
 
-> **本步必须跑在独立 subagent（独立上下文）里**（H10 / H13）—— 评审者拿不到 build 的自述推理，只拿 diff 与规格，以此实现「生成与裁决分离」。主代理（生成方）自审**不是**本步的等价物，只能作为「降级决策」里的显式降级项并如实标注。
+> **本步必须跑在独立 subagent（独立上下文）里**（H10 / H13）。
 
-**范围**：build 的审查由**生成方**执行，本步是**独立裁判** —— 聚焦「build 之后的新增改动 + 独立视角复核」，build 已审过且未再改动的 diff 不整份重审。
+**范围**（与 build Step 5 的去重口径，唯一源见 `./policies/code-review.md` §1）：聚焦「build 之后的新增改动 + 独立视角复核」。
 
-**入口条件**：**不存在未归因的红** —— Step 7 / 11 / 12 / 13 的判读必须已全部结清（所有红要么已回 build 修掉、要么已记入 `No-Verification`）。有未归因的红时**不得开始**独立评审：评审结论无法归因即作废，等于白审。
+**入口条件**：**不存在未归因的红** —— Step 7 / 11 / 12 / 13 的判读必须已全部结清（所有红要么已回 build 修掉、要么已记入 `No-Verification`），否则**不得开始**独立评审。
 
 #### 15.1 能力探测（H10）
 
@@ -473,7 +460,7 @@ subagent 非交互（H13），扫描又写目标仓构建产物，故**决策由
 
 **评审判据 6 项（本步唯一出处）与写进 constraints 的硬约束**（严重度 Critical/Major/Minor/Nit、每条带文件:行、禁改源码、报告按 maintance codereview templates/review-report.md 唯一源、★ 两行必填）：`read_file "./policies/code-review.md"` §1–§2 并按其执行。deeper 清单与报告模板/SonarQube 实现均在 maintance codereview（类 A，恒锚主仓根技能安装根，不随 worktree），本步不复制。
 
-派发后按 `dispatch.status` 消费（`dispatched` / `degraded_default` / `degraded_inline` / `unsupported`）。`degraded_inline` = 主代理在本会话执行 → **这是降级，必须标注**。`unsupported` → 进入「降级决策」。派发走 `subagent-probe` → `subagent-dispatch` → 主代理调用统一工具 `dispatch_subagent`（{{TOOL:dispatch_subagent}}）；**禁止**回退到 superpowers 派发驱动器（H13）。
+派发后按 `dispatch.status` 消费（`dispatched` / `degraded_default` / `degraded_inline` / `unsupported`）。`degraded_inline` = 主代理在本会话执行（降级，标注见 15.5）。`unsupported` → 进入「降级决策」。派发走 `subagent-probe` → `subagent-dispatch` → 主代理调用统一工具 `dispatch_subagent`（{{TOOL:dispatch_subagent}}）；**禁止**回退到 superpowers 派发驱动器（H13）。
 
 #### 15.5 回读校验 + 落盘
 
@@ -504,16 +491,11 @@ subagent 非交互（H13），扫描又写目标仓构建产物，故**决策由
 
 **降级决策（无独立裁判能力时）** —— 触发：`PLATFORM_DEGRADATION=inline|unsupported`、`15.1` 后宿主无可用 subagent、或派发返回 `unsupported`。**必须**按 `./policies/decision-point.md` 暂停，不得自动选；A 降级同会话自审 / B 跳过 / C 阻断回 build 三选项的动作与记录见 `./policies/code-review.md` §4。
 
-- **禁止**默认选 A（A 是降级不是等价物）；**禁止**把 A 的结果描述成独立评审。
-- 用户选 B 时**不阻断**（本步可选）；但 `14.1` #6 / `14.2` 与 Step 17 的出口校验须能读到该跳过状态。
-
 ### Step 16：人工验证（业务语义确认）
 
 输出：`[polaris-flow 开发]验证 - 进入 Step 16: 人工验证（业务语义确认）`
 
 **性质**：本阶段**唯一的「人工验证者」**落点。位置在 **Step 15 之后**、[验证失败决策](#验证失败决策阻塞点)**之前**。
-
-> 人工在 verify 里共三个角色：**配置确认者**（Step 3 / 10 的命令、`7.2` 的红名单）、**验证者**（本步）、**裁决者**（验证失败 / override / 规格漂移）。
 
 **输入（给人看这三样，不给人看原始 diff）**：
 
@@ -525,7 +507,7 @@ subagent 非交互（H13），扫描又写目标仓构建产物，故**决策由
 
 **人只判一件事**：*AI 是否正确理解了业务术语，实现是否符合业务规则的真实意图*。**不做机械性检查**（不让人跑命令/对行号/查格式/核编译）。典型误读三类（作用域错/口径错/同名不同义）与 **HV 逐项签收协议**（回读 tasks.md 头部「人工验证节点」清单、AI 先拿证据截图 ≥ 2 张、一次询问签收）：`read_file "./policies/hv-signoff.md"` 并按其执行。HV 点由 tasks Step 5.5 布点，须在本步逐项闭环；任一 HV 未签收/不符 → 进 [验证失败决策](#验证失败决策阻塞点)。
 
-**触发**：`light` / `full` **都必现** —— 业务语义误读与改动规模无关，改 3 行一样可能把「逾期」理解错。
+**触发**：`light` / `full` **都必现**（业务语义误读与改动规模无关）。
 
 **输出与处置**：
 
@@ -535,8 +517,6 @@ subagent 非交互（H13），扫描又写目标仓构建产物，故**决策由
 | **发现偏** | 记入报告「业务语义确认」段 | 进 [验证失败决策](#验证失败决策阻塞点) |
 | **明确跳过** | `semantics_review=skipped_by_user` + **原因必填** | `full` 下记 `No-Verification: 用户跳过业务语义确认`；不额外阻断 |
 
-- **不得默认跳过**（与 Step 15 的降级三选项同构：**可降级、必须标**）；跳过必须留原因 —— 否则报告会看起来「全绿」而这层根本没做
-- **与 Step 15 不可互相替代**：Step 15 是机器（独立 subagent）审「**代码写得对不对**」，本步是人审「**写的业务含义对不对**」—— Step 15 没有业务上下文，本步不做逐行代码审查
 - **落盘**：
   - `verify-report.md` 的「业务语义确认」段
   - 用脚本写 state（**禁止**直接编辑 `state.yaml`）：
@@ -644,38 +624,27 @@ node "$PLUGIN_ROOT/scripts/task-state-entry.mjs" set \
 
 ---
 
-## Constitution 注入点 D
+## 退出条件（按 Step 核对，不复述规则）
 
-- 原则来源：`openspec/memory/constitution.md`（路径以仓库约定为准）
-- 详细规则：`policies/constitution-audit.md`
-- 输出格式见该 policy；结果进入 metrics 的 `audit.*` 嵌套段与 `runtime.verify.constitution_valid`（执行位置：Step 6.1）
-
-## 退出条件
-
-- 轻量或完整清单通过（无未解决 Critical / Major）
-- Step 4 编译闸门已通过（或探不到构建入口并已记 `No-Verification`）
-- `runtime.verify.blocked=false`（或已合法 override）
-- `.polaris/metrics/<timestamp>-metrics.json`（**顶层**，勿写进 `tasks/<task_id>/`——ship 合回只扫顶层，写错会随 worktree 移除丢失）已写入且含 `task_id`
-- `verify-report.md` 存在且 `runtime.verify.verification_report` 指向它
-- **测试轨已结清**：所有红已归因（回 build 修掉，或记 `No-Verification`），测试证据链（命令 + 退出码 + 输出摘要 + commit SHA）已落盘
-- 代码评审已按 `review_mode` 处理完毕（`runtime.verify.codereview_status` 已写）；`done` 时 `code-review-report.md` 已落盘且**结构符合** `polaris{{SKN_SPR}}maintance{{SKN_SPR}}codereview` 的 `templates/review-report.md`（★ 行已填）；`15.3` 启用 SonarQube 时其扫描结论与门禁判定已记入该报告
-- **Step 16 已处理**：`runtime.verify.semantics_review` ∈ `{confirmed, skipped_by_user}`（跳过时原因已记入 `semantics_skip_reason`）
-- `runtime.verify.status=completed`，且 `workflow.phase=ship`
+- Step 14：清单全 OK，无未解决 Critical / Major；`verify-report.md` 已落盘且 `runtime.verify.verification_report` 指向它
+- Step 15：代码评审已按 `review_mode` 处理完毕（处置见 15.6 表）
+- Step 16：`runtime.verify.semantics_review` 已写入（跳过时原因必填）
+- Step 17：上方硬阻断清单全清，`runtime.verify.status=completed` 且 `workflow.phase=ship`
 
 ## 上下文压缩恢复
 
 重载：`task_id`、`work_dir`、**`requirement` 节点分级三字段 `complexity_level` / `risk_level` / `current_tier`**、`verify.*`（status / verify_mode / score_level / blocked / build_command / test_command / **test_source** / test_result / test_slots / semantics_review / risk_escalation_reason）、最新 metrics 文件、本 skill 停在哪一步、失败项清单（若有）、`test.*` 配置（`.polaris/config.yaml`，执行期只读）、`policies/response-posture.md`（回复姿态随上下文丢失，必须重读）。
 - **恢复依据就是落盘产物** —— `state.yaml` 只存身份与指针、不存进度（产物即状态）
 - 停在 Step 3 命令确认 → 从该回路续；`test.commands.build` / `commands.unit` **有值则直接读、勿重新探测**（否则会把用户否定的答案再探一遍）；「固化到 config / 仅本任务」的去向已选过则不重复问，未选则从去向选择续
-- 停在 Step 4 编译闸门 → 重跑闸门命令；**勿从 `workflow.verify_mode` 读强度**（唯一来源是 `runtime.verify.verify_mode`）
+- 停在 Step 4 编译闸门 → 重跑闸门命令
 - 停在 Step 5 / 6 → 从该步续，勿重复已写入的 metrics（可追加新 timestamp 文件）
 - 停在 Step 7 → 勿重复已产生证据的轨；三级分叉的判定看**有无测试结果摘要**，不看退出码记忆
 - 停在 `7.2` 红名单确认 → 从决策点续，**勿重跑全量**；`baseline-tests.*` 已在则复用
 - 停在 Step 8 → 覆盖率产物已在则直接打分；`overall_score` 已写入 metrics 则勿重算
-- 停在 Step 9 → `runtime.verify.verify_mode` 已写则直接用（含升格结果），勿重新启发式；`requirement.risk_level` / `requirement.current_tier` 与 `risk_escalation_reason` 已写则视为**复核已完成**（只升不降，勿重判下调）
+- 停在 Step 9 → `runtime.verify.verify_mode` 已写则直接用（含升格结果），勿重新启发式；`requirement.risk_level` / `requirement.current_tier` 与 `risk_escalation_reason` 已写则视为**复核已完成**，勿重判
 - 停在 Step 10 命令确认 → 同 Step 3 的规则（已有 confirmed 值直接读）
 - 停在 Step 11–13 → 勿重复已产生证据的轨；「两轨同源」已标记则复用
-- 停在 Step 15 → 代码评审报告在则从回报消费续，不在则重派；**勿把 `degraded_inline` 当独立评审**
+- 停在 Step 15 → 代码评审报告在则从回报消费续，不在则重派
 - 停在 Step 16 → 从人工确认续；`runtime.verify.semantics_review` 未写即视为**未处理**（不得因「上次好像确认过」而放行）
 - 停在失败决策 → 从决策点续，勿重跑已通过的检查项（除非用户要求全量重跑）
 - 勿重新跑 build apply；勿进入 ship 直到出口校验通过

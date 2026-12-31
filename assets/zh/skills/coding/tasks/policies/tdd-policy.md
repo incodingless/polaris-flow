@@ -15,7 +15,7 @@
 | **C** | `prefer_direct` | **从宽**：默认非 TDD（三步）；仅当 `detailed-design` 测试策略点名（若已深化）、或用户在本决策中另行指定的任务标 TDD | hotfix、探索性小改、明确不要求测试覆盖时 |
 
 - 按 `./decision-point.md` 暂停询问；**推荐只能说明，不能代选**，选定前禁止进入 Step 4。
-- `normal` / `strict` 档：不询问，档位派生 `prefer_tdd`（记录为「档位派生」，非用户选择）。
+- `strict` / `tweak` 档：不询问，档位派生 `prefer_tdd`（记录为「档位派生」，非用户选择）。
 
 ## 2. 标注规则（Step 5.2 消费；唯一源）
 

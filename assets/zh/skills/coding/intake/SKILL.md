@@ -1,7 +1,7 @@
 ---
 name: polaris{{SKN_SPR}}coding{{SKN_SPR}}intake
 description: "coding 工作流的任务管理与调度中心：恢复在途任务 → 入口判档 → 任务初始化 → 转交阶段技能。由入口技能（tweak / normal / strict）加载，或在用户新建 / 续写 / 恢复 coding 任务时直接使用。不要用于：判断需求是否合格（specify 的职责）、判断档位升降（specify 出口的职责）、产出任何需求 / 设计 / 代码产物。"
-version: 0.15
+version: 0.16
 ---
 
 # Polaris 工作流 - 任务管理与调度（intake）
@@ -32,9 +32,7 @@ version: 0.15
 > （含阶段出口的"自动衔接"—— 那一跳同样回本技能，见 `./policies/auto-transition.md`）。
 > 因此执行层的 Step 1 只**接收交接**，不做任何任务判定。
 >
-> ⚠️ **链外技能（不受本技能调度、也不受上面那条约束）**：`retro`（复盘）是**服务型只读技能** ——
-> 它不在任何档的阶段序列里（`skill: null`）、不需要 `task_id`、只读主仓全局 metrics / overrides。
-> ⇒ 它**由用户直接调用**（说「看度量 / 复盘」）：本技能**不转交它**，任何技能的「自动衔接」也**不得**指向它。
+> ⚠️ **链外技能**：`retro`（复盘）链外只读、不经调度，**不转交**（处置见 Step 1 的 `skill=null` 分支）。
 
 ## 判定依据（全部来自代码 / 共享 policy，本技能不内联映射表）
 
@@ -85,8 +83,8 @@ RTID_EXIT=$?
 - <root_id> (工作流：一般(normal)，阶段：指定(specify))（拆分承接任务）
 ```
 
-- ⚠️ **拆分承接任务（`split_status=completed`）按 `skill` 正常转交**：承接模型下它就是 specify 4.4 选定的活动任务本身（无独立纯容器父任务）。`skill=specify` = 它的 specify 出口还没走完（兄弟子任务已建成、9.1 未推进）→ 正常转交 specify 续跑（断点定位见其恢复表；8.1 对已建子任务幂等跳过）；`skill` 已推进（如 `plan`）→ 常规路由。它不再有「不转交」的特殊情形 —— 收尾与普通任务同规：档案随自身 ship 归档，ship 时经 `finish-child` 从自己的拆分清单移除自己。
-- ⚠️ **`blocked_by` 非空的子任务不转交**：用户选它时，告知「它依赖的 <ids> 还没 ship，先完成 <ids>」并**停下等用户改选**；**不得**用「先做一半也行」为它开路 —— 依赖未完成就开工，业务项会建在被推翻的接口上。判据由 `workflow-entry` 算好（= `depends_on` ∩ 父任务未完成的 `task_splitting.pending_children`），**本技能不自己推导、也不缓存**：依赖项 ship 后 `finish-child` 会把它从父清单移除，下次读到的 `blocked_by` 自然为空。**上游已指定 `task_id` 时本条同样生效**（不因「上游指定」就跳过拦截），此时回落到 A/B/C 让用户改选。
+- ⚠️ **拆分承接任务（`split_status=completed`）按 `skill` 正常转交**：承接模型下它就是 specify 4.4 选定的活动任务本身（无独立纯容器父任务）。`skill=specify` = 它的 specify 出口还没走完（兄弟子任务已建成、9.1 未推进）→ 正常转交 specify 续跑（断点定位见其恢复表；8.1 对已建子任务幂等跳过）；`skill` 已推进（如 `plan`）→ 常规路由。收尾与普通任务同规（档案随自身 ship 归档）。
+- ⚠️ **`blocked_by` 非空的子任务不转交**：用户选它时，告知「它依赖的 <ids> 还没 ship，先完成 <ids>」并**停下等用户改选**；**不得**用「先做一半也行」为它开路。判据由 `workflow-entry` 算好（= `depends_on` ∩ 父任务未完成的 `task_splitting.pending_children`），**本技能不自己推导、也不缓存**：依赖项 ship 后 `finish-child` 会把它从父清单移除，下次读到的 `blocked_by` 自然为空。**上游已指定 `task_id` 时本条同样生效**（不因「上游指定」就跳过拦截），此时回落到 A/B/C 让用户改选。
 - ⚠️ 该行 `state_readable=false` 或 `phase` 为空 → **阻断**：把 `state_path` 交给用户人工确认，不得猜。`worktree_path` 指向的目录已不存在时属**游标悬空**（worktree 已移除、游标未清理，常见于 ship 中断），脚本会自动回退主仓 `tasks/<id>` / `archive/<id>` 副本；回退后仍读不到才需人工介入，此时**不要**让用户去「修 state.yaml」——文件本身没坏，坏的是指向。
 - ⚠️ 该行 `skill` 为 `null` → **阻断**：没有可路由的技能，把 `phase` / `state_path` 交给用户。两种情形：
   - **`retro`（旁路，刻意豁免调度）** → 告诉用户「该行不该由本技能接手 —— 让它**自己**跑（说『看度量 / 复盘』）」。
@@ -161,7 +159,7 @@ CREATE_EXIT=$?
 
 - `CREATE_EXIT != 0` → **阻断**（按 H12）；stderr 写明原因（缺 `--mode` / 缺 `--requirement-type` / 非法档 / 环境问题）。
   - stderr 提示「项目未纳入 git 版本管理」时 → **提示用户先执行 `git init`** 完成初始化，再重试本步；**不得**继续建任务。
-- **git-flow 可选（简单分支模式）**：项目未做 git-flow 初始化时**照常建任务**——建任务时已把分支模型快照落盘 state（`git.branch_mode`：`flow` = git-flow；`bare` = 简单分支模式，功能分支 `feature/<task_id>`、基于主干），**任务生命周期内冻结**：中途启用 / 失效 git-flow 都不改变在途任务的分支模型，新建任务才采用新模型。可用 `node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$REPO_ROOT"` 的 `gitflow_initialized` 字段识别当前模式；为 `false` 时告知用户一次「未启用 git-flow，本任务将走简单分支模式（建议执行 `git flow init`，可选；启用后获得多分支并行开发能力。交互式配置分支模型，Polaris 不代跑）」，**不阻断**。
+- **git-flow 可选（简单分支模式）**：项目未做 git-flow 初始化时**照常建任务**（分支模型快照落盘 state `git.branch_mode`：`flow` / `bare`）。用 `node "$PLUGIN_ROOT/scripts/git-workspace-status.mjs" "$REPO_ROOT"` 的 `gitflow_initialized` 识别当前模式；为 `false` 时告知用户一次「未启用 git-flow，本任务将走简单分支模式（建议执行 `git flow init`，可选；交互式配置分支模型，Polaris 不代跑）」，**不阻断**。
 
 - 按返回的 `action` 分派：
 
@@ -214,8 +212,3 @@ CREATE_EXIT=$?
 
 本技能到此结束。
 
-## 与其他层的边界
-
-1. **需求够不够详细** → 不归本技能，归 `specify` 的澄清。
-2. **档位准不准** → 不归本技能，归 `specify` 的**出口**。
-3. **本技能只管**：任务有几个、在哪、该谁接手、怎么把控制权交出去。
